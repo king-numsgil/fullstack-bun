@@ -1,6 +1,5 @@
 {
     "name": "fullstack-bun",
-    "module": "index.ts",
     "type": "module",
     "private": true,
     "scripts": {
