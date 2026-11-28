@@ -1,0 +1,42 @@
+import { createMemo, onCleanup, refresh, type SourceAccessor } from "solid-js";
+import type { InputOf, OutputOf, QueryKey, RpcClient } from "./client.ts";
+
+/**
+ * Calls a query and keeps the result up to date. Whenever any mutation (from this
+ * tab, another tab, or a plain HTTP request) invalidates one of the query's tags,
+ * it refetches by itself, and so does every page showing it.
+ *
+ * Use it inside a component or a route loader: it stops listening when that is
+ * unmounted. The result is read like a signal, `todos()`. The first time, reading it
+ * shows the nearest <Loading> fallback until data arrives; later refetches keep the
+ * old data on screen until the new data is in. A failed call is thrown where the
+ * result is read, so the nearest <Errored> boundary shows it.
+ *
+ * Pass the input as a function: when the signals it reads change (a route param,
+ * say), the query is called again with the new input.
+ *
+ * ```tsx
+ * const todos = createLiveQuery(rpc, "listTodos");
+ * const todo = createLiveQuery(rpc, "getTodo", () => ({ id: props.id }));
+ * ```
+ */
+export function createLiveQuery<R, K extends QueryKey<R>>(
+    client: RpcClient<R>,
+    key: K,
+    input?: () => InputOf<R[K]>,
+): SourceAccessor<OutputOf<R[K]>> {
+    let stopListening: (() => void) | undefined;
+    onCleanup(() => stopListening?.());
+
+    const result = createMemo(async () => {
+        // Read before the first await so the input is tracked.
+        const value = input?.() as InputOf<R[K]>;
+        const { data, tags } = await client.call(key, value);
+        stopListening?.();
+        stopListening = client.onInvalidate(tags, () => {
+            void refresh(result);
+        });
+        return data;
+    });
+    return result;
+}

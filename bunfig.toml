@@ -1,0 +1,15 @@
+[serve.static]
+plugins = ["./framework/plugins/solid.ts"]
+
+[fmt]
+printWidth = 120
+semi = true
+singleQuote = false
+tabWidth = 4
+useTabs = false
+trailingComma = "all"
+quoteProps = "as-needed"
+bracketSpacing = true
+bracketSameLine = false
+arrowParens = "always"
+endOfLine = "lf"

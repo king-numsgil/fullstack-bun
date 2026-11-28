@@ -1,0 +1,32 @@
+{
+    "name": "fullstack-bun",
+    "module": "index.ts",
+    "type": "module",
+    "private": true,
+    "scripts": {
+        "dev": "bun run --parallel dev:css dev:server",
+        "dev:css": "panda dev",
+        "dev:server": "bun server.ts",
+        "codegen": "panda",
+        "build": "panda && bun framework/build.ts",
+        "start": "bun --cwd dist server.js",
+        "test": "panda && bun test",
+        "typecheck": "panda && bun check"
+    },
+    "devDependencies": {
+        "@pandacss/dev": "^2.6.0",
+        "@pandacss/preset-base": "^2.6.0",
+        "@pandacss/preset-panda": "^2.6.0",
+        "@solidjs/compiler": "^2.0.3",
+        "@types/bun": "latest"
+    },
+    "peerDependencies": {
+        "typescript": "^7"
+    },
+    "dependencies": {
+        "@solidjs/web": "^2.0.4",
+        "seroval": "1.8.2",
+        "solid-js": "^2.0.4",
+        "valibot": "^1.5.0"
+    }
+}

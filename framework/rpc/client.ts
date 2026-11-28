@@ -1,0 +1,227 @@
+// Browser client: typed calls over one WebSocket, plus tag invalidation listeners.
+// It imports only the server's *types*, so no server code reaches the bundle.
+import { decode, encode } from "./codec.ts";
+import { RpcError } from "./errors.ts";
+import type { ClientMessage, ServerMessage } from "./protocol.ts";
+
+type TypesOf<P> = P extends { readonly "~types"?: infer T } ? NonNullable<T> : never;
+/** What a procedure takes from the client (before validation). */
+export type InputOf<P> = TypesOf<P> extends { input: infer I } ? I : never;
+/** What a procedure gives back. */
+export type OutputOf<P> = TypesOf<P> extends { output: infer O } ? O : never;
+/** "query" or "mutation". */
+export type KindOf<P> = TypesOf<P> extends { kind: infer K } ? K : never;
+
+type Call<P> = [InputOf<P>] extends [void] ? () => Promise<OutputOf<P>> : (input: InputOf<P>) => Promise<OutputOf<P>>;
+
+/** One typed async function per procedure. */
+export type Api<R> = { readonly [K in keyof R]: Call<R[K]> };
+/** The names of the procedures that are queries (the ones that can be live). */
+export type QueryKey<R> = { [K in keyof R]: KindOf<R[K]> extends "query" ? K : never }[keyof R] & string;
+
+export interface RpcClient<R> {
+    /** `rpc.api.addTodo({ title })`: resolves with the result or rejects with an RpcError. */
+    readonly api: Api<R>;
+    /** Lower level: also returns the tags a query result depends on. */
+    call<K extends keyof R & string>(key: K, input: InputOf<R[K]>): Promise<{ data: OutputOf<R[K]>; tags: string[] }>;
+    /** Runs `listener` when any of the tags is invalidated, or after a reconnect. Returns an unsubscribe. */
+    onInvalidate(tags: readonly string[], listener: () => void): () => void;
+    close(): void;
+}
+
+export interface RpcClientOptions {
+    /** Default: `ws(s)://<current host>/_rpc`. */
+    url?: string;
+}
+
+interface Pending {
+    resolve: (value: { data: unknown; tags: string[] }) => void;
+    reject: (error: RpcError) => void;
+    sent: boolean;
+}
+
+/**
+ * Connects the browser to your procedures over one WebSocket.
+ *
+ * Give it your procedures' *type* (`typeof procedures`, imported with `import type`)
+ * and every call is checked: input, output, and the procedure name. No server code
+ * ends up in the browser bundle.
+ *
+ * It connects right away and reconnects by itself (waiting a little longer after each
+ * failure, up to 5 seconds). Calls made while disconnected wait and are sent once
+ * connected. A call already sent when the connection drops fails with DISCONNECTED
+ * rather than being resent, since a mutation might otherwise run twice. After a
+ * reconnect, every live query refetches, in case it missed a change.
+ *
+ * Create one per app, at module level, so it survives hot reloads.
+ *
+ * @example
+ * import type { procedures } from "../server/api.ts";
+ * export const rpc = createRpcClient<typeof procedures>();
+ *
+ * const todo = await rpc.api.addTodo({ title: "milk" });
+ */
+export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R> {
+    const url = options.url ?? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/_rpc`;
+    const pending = new Map<number, Pending>();
+    const outbox: { id?: number; text: string }[] = [];
+    const listeners = new Map<string, Set<() => void>>();
+    let socket: WebSocket | null = null;
+    let nextId = 1;
+    let attempt = 0;
+    let connectedBefore = false;
+    let closed = false;
+
+    // Several tags of one query can be invalidated at once; run each listener once.
+    const due = new Set<() => void>();
+    function schedule(listener: () => void): void {
+        if (due.size === 0) {
+            queueMicrotask(() => {
+                const run = [...due];
+                due.clear();
+                for (const fn of run) {
+                    fn();
+                }
+            });
+        }
+        due.add(listener);
+    }
+
+    function transmit(text: string, id?: number): void {
+        if (socket?.readyState === WebSocket.OPEN) {
+            socket.send(text);
+            if (id !== undefined) {
+                const entry = pending.get(id);
+                if (entry) {
+                    entry.sent = true;
+                }
+            }
+        } else {
+            outbox.push({ id, text });
+        }
+    }
+
+    function send(message: ClientMessage): void {
+        transmit(JSON.stringify(message), message.t === "call" ? message.id : undefined);
+    }
+
+    function connect(): void {
+        const ws = new WebSocket(url);
+        socket = ws;
+        ws.onopen = () => {
+            attempt = 0;
+            if (listeners.size > 0) {
+                send({ t: "sub", tags: [...listeners.keys()] });
+            }
+            for (const { id, text } of outbox.splice(0)) {
+                transmit(text, id);
+            }
+            // Invalidations may have been missed while disconnected: refetch everything live.
+            if (connectedBefore) {
+                for (const set of listeners.values()) {
+                    set.forEach(schedule);
+                }
+            }
+            connectedBefore = true;
+        };
+        ws.onmessage = (event) => {
+            const message: ServerMessage = JSON.parse(String(event.data));
+            if (message.t === "invalidate") {
+                for (const tag of message.tags) {
+                    listeners.get(tag)?.forEach(schedule);
+                }
+                return;
+            }
+            const entry = pending.get(message.id);
+            if (!entry) {
+                return;
+            }
+            pending.delete(message.id);
+            if (message.ok) {
+                try {
+                    entry.resolve({ data: decode(message.data), tags: message.tags });
+                } catch (error) {
+                    entry.reject(error instanceof RpcError ? error : new RpcError("INTERNAL", "Malformed result"));
+                }
+            } else {
+                entry.reject(RpcError.fromPayload(message.error));
+            }
+        };
+        ws.onclose = () => {
+            // A call that reached the server may or may not have run: fail it rather
+            // than retry it (a mutation could run twice). Unsent calls wait in the outbox.
+            for (const [id, entry] of pending) {
+                if (entry.sent) {
+                    pending.delete(id);
+                    entry.reject(new RpcError("DISCONNECTED", "Connection lost"));
+                }
+            }
+            if (!closed) {
+                setTimeout(connect, Math.min(5000, 250 * 2 ** attempt++));
+            }
+        };
+    }
+
+    function call(key: string, input: unknown): Promise<{ data: unknown; tags: string[] }> {
+        const id = nextId++;
+        return new Promise((resolve, reject) => {
+            pending.set(id, { resolve, reject, sent: false });
+            send({ t: "call", id, key, ...(input === undefined ? {} : { input: encode(input) }) });
+        });
+    }
+
+    function onInvalidate(tags: readonly string[], listener: () => void): () => void {
+        const added: string[] = [];
+        for (const tag of tags) {
+            let set = listeners.get(tag);
+            if (!set) {
+                set = new Set();
+                listeners.set(tag, set);
+                added.push(tag);
+            }
+            set.add(listener);
+        }
+        if (added.length > 0) {
+            send({ t: "sub", tags: added });
+        }
+        return () => {
+            const removed: string[] = [];
+            for (const tag of tags) {
+                const set = listeners.get(tag);
+                if (set?.delete(listener) && set.size === 0) {
+                    listeners.delete(tag);
+                    removed.push(tag);
+                }
+            }
+            if (removed.length > 0) {
+                send({ t: "unsub", tags: removed });
+            }
+        };
+    }
+
+    const api = new Proxy(
+        {},
+        {
+            get(_target, key) {
+                // Not a thenable: `await rpc.api` must not call a procedure named "then".
+                if (typeof key !== "string" || key === "then") {
+                    return undefined;
+                }
+                return (input?: unknown) => call(key, input).then((result) => result.data);
+            },
+        },
+    );
+
+    connect();
+
+    return {
+        // The proxy builds each method from its key at runtime; the types come from R.
+        api: api as Api<R>,
+        call: call as RpcClient<R>["call"],
+        onInvalidate,
+        close() {
+            closed = true;
+            socket?.close();
+        },
+    };
+}
