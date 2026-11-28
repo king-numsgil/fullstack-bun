@@ -1,7 +1,7 @@
 // Compile-time checks for router types. Each "expect error" directive below
 // fails `bun check` if its line stops being a type error. Never executed.
-import type { navigate as appNavigate } from "../app/routes.ts";
-import { route, type Params, type RoutePaths, type RouteProps } from "../framework/router/router.tsx";
+import type { navigate as appNavigate } from "@/app/router.ts";
+import { route, type Params, type RoutePaths, type RouteProps } from "@/framework/router/router.tsx";
 
 declare const navigate: typeof appNavigate;
 

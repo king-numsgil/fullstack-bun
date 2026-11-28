@@ -1,0 +1,511 @@
+// File-based routing: turns the app/routes/ folder into two generated, committed files.
+//
+//   app/routes.gen.ts   the page tree, as route() calls for the router
+//   server/api.gen.ts   the procedure tree, for the RPC server (and its type for the client)
+//
+// Run `bun framework/routes/generate.ts` (or `bun run codegen`); the dev server also
+// runs it on startup and whenever app/routes/ changes (see watchRoutes).
+import { readdirSync, watch, type FSWatcher } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
+
+export interface RoutesConfig {
+    /** Project root; every other path is relative to it. Defaults to the working directory. */
+    root?: string;
+    /** Default "app/routes". */
+    routesDir?: string;
+    /** Default "app/routes.gen.ts". */
+    pagesFile?: string;
+    /** Default "server/api.gen.ts". */
+    apiFile?: string;
+}
+
+interface ResolvedConfig {
+    root: string;
+    routesDir: string;
+    pagesFile: string;
+    apiFile: string;
+}
+
+/** A mistake in the routes folder, explained in terms of the files involved. */
+export class RouteGenerationError extends Error {
+    override name = "RouteGenerationError";
+}
+
+function resolveConfig(config: RoutesConfig = {}): ResolvedConfig {
+    const root = resolve(config.root ?? process.cwd());
+    return {
+        root,
+        routesDir: resolve(root, config.routesDir ?? "app/routes"),
+        pagesFile: resolve(root, config.pagesFile ?? "app/routes.gen.ts"),
+        apiFile: resolve(root, config.apiFile ?? "server/api.gen.ts"),
+    };
+}
+
+const posix = (path: string) => path.replaceAll("\\", "/");
+/** Files and folders starting with "_" (helpers) or "." are not routes. */
+const isPrivate = (name: string) => name.startsWith("_") || name.startsWith(".");
+
+// ---------------------------------------------------------------------------
+// Pages
+// ---------------------------------------------------------------------------
+
+const ROUTE_EXPORTS = new Set(["load", "preload"]);
+
+interface PageFolder {
+    dir: string;
+    /** This folder's part of the URL pattern: "todos", ":id", "*", or "" for a (group). */
+    segment: string;
+    layout?: string;
+    page?: string;
+    error?: string;
+    /** route.ts, with the names it exports. */
+    route?: { file: string; exports: string[] };
+    children: PageFolder[];
+}
+
+function segmentFor(name: string, dir: string): string {
+    const group = /^\((.+)\)$/.exec(name);
+    if (group) {
+        return "";
+    }
+    if (/^\[\.\.\.[A-Za-z_][A-Za-z0-9_]*\]$/.test(name)) {
+        return "*";
+    }
+    const param = /^\[([A-Za-z_][A-Za-z0-9_]*)\]$/.exec(name);
+    if (param) {
+        return `:${param[1]}`;
+    }
+    if (!/^[A-Za-z0-9_.~-]+$/.test(name)) {
+        throw new RouteGenerationError(
+            `${dir}: "${name}" is not a valid route folder name. Use letters, digits, - _ . ~, or [param], [...rest], (group).`,
+        );
+    }
+    return name;
+}
+
+const findFile = (names: Set<string>, base: string, extensions: string[]) =>
+    extensions.map((extension) => `${base}${extension}`).find((file) => names.has(file));
+
+async function scanPages(dir: string, segment: string, isRoot: boolean): Promise<PageFolder> {
+    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    const files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
+    const folder: PageFolder = { dir, segment, children: [] };
+
+    const layout = findFile(files, "layout", [".tsx", ".jsx"]);
+    const page = findFile(files, "page", [".tsx", ".jsx"]);
+    const error = findFile(files, "error", [".tsx", ".jsx"]);
+    const routeFile = findFile(files, "route", [".ts", ".js"]);
+    if (layout) {
+        folder.layout = join(dir, layout);
+    }
+    if (page) {
+        folder.page = join(dir, page);
+    }
+    if (error) {
+        folder.error = join(dir, error);
+    }
+    if (routeFile) {
+        const file = join(dir, routeFile);
+        const exports = new Bun.Transpiler({ loader: "ts" }).scan(await Bun.file(file).text()).exports;
+        const unknown = exports.filter((name) => !ROUTE_EXPORTS.has(name));
+        if (unknown.length > 0) {
+            throw new RouteGenerationError(
+                `${file}: route.ts can only export ${[...ROUTE_EXPORTS].join(" and ")}, not ${unknown.join(", ")}.`,
+            );
+        }
+        folder.route = { file, exports };
+    }
+
+    for (const entry of entries) {
+        if (!entry.isDirectory() || isPrivate(entry.name) || (isRoot && entry.name === "api")) {
+            continue;
+        }
+        const childDir = join(dir, entry.name);
+        folder.children.push(await scanPages(childDir, segmentFor(entry.name, childDir), false));
+    }
+    return folder;
+}
+
+/** "" + "todos" → "todos", "users" + ":id" → "users/:id", "/" + "todos" → "/todos"; "" segments vanish. */
+function joinSegments(prefix: string, segment: string): string {
+    if (segment === "") {
+        return prefix;
+    }
+    if (prefix === "") {
+        return segment;
+    }
+    return prefix.endsWith("/") ? `${prefix}${segment}` : `${prefix}/${segment}`;
+}
+
+interface Imports {
+    lines: string[];
+    names: Map<string, string>;
+    from: string;
+}
+
+/**
+ * A stable import name for a file. Route files are named after their folder and role
+ * ("todos/[id]/route.ts" → "todos_id_route"); procedures after their path
+ * ("todos/add.ts" → "todos_add_procedure").
+ */
+function importName(imports: Imports, file: string, suffix: string): string {
+    const existing = imports.names.get(file);
+    if (existing) {
+        return existing;
+    }
+    const named = suffix === "procedure" ? file.replace(/\.[^.]+$/, "") : join(file, "..");
+    const base =
+        posix(relative(imports.from, named))
+            .replace(/[^A-Za-z0-9]+/g, "_")
+            .replace(/^_+|_+$/g, "") || "root";
+    let name = `${base}_${suffix}`;
+    for (let n = 2; [...imports.names.values()].includes(name); n++) {
+        name = `${base}_${suffix}${n}`;
+    }
+    imports.names.set(file, name);
+    return name;
+}
+
+function specifier(fromFile: string, file: string): string {
+    const path = posix(relative(join(fromFile, ".."), file));
+    return path.startsWith(".") ? path : `./${path}`;
+}
+
+function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
+    const imports: Imports = { lines: [], names: new Map(), from: config.routesDir };
+    const patterns = new Map<string, string>();
+
+    const component = (file: string, isRootLayout: boolean) => {
+        if (isRootLayout) {
+            // The root layout is on every page: bundle it with the app instead of lazy-loading it.
+            const name = importName(imports, file, "layout");
+            imports.lines.push(`import ${name} from ${JSON.stringify(specifier(config.pagesFile, file))};`);
+            return name;
+        }
+        return `lazy(() => import(${JSON.stringify(specifier(config.pagesFile, file))}))`;
+    };
+
+    const options = (folder: PageFolder) => {
+        const parts: string[] = [];
+        if (folder.route) {
+            const name = importName(imports, folder.route.file, "route");
+            imports.lines.push(
+                `import * as ${name} from ${JSON.stringify(specifier(config.pagesFile, folder.route.file))};`,
+            );
+            for (const exported of folder.route.exports) {
+                parts.push(`${exported}: ${name}.${exported}`);
+            }
+        }
+        if (folder.error) {
+            // Error screens are small and must show without another download.
+            const name = importName(imports, folder.error, "error");
+            imports.lines.push(`import ${name} from ${JSON.stringify(specifier(config.pagesFile, folder.error))};`);
+            parts.push(`error: ${name}`);
+        }
+        return parts;
+    };
+
+    const claim = (pattern: string, file: string) => {
+        const key =
+            pattern
+                .split("/")
+                .filter((part) => part !== "")
+                .join("/") || "/";
+        const previous = patterns.get(key);
+        if (previous) {
+            throw new RouteGenerationError(
+                `${posix(previous)} and ${posix(file)} both match /${key === "/" ? "" : key}.`,
+            );
+        }
+        patterns.set(key, file);
+    };
+
+    const routeCall = (fields: string[], children?: string[]) => {
+        const all = children ? [...fields, `children: [${children.join(", ")}]`] : fields;
+        return `route({ ${all.join(", ")} })`;
+    };
+
+    /** The route() calls for a folder. `prefix` carries the URL of parent folders without a layout. */
+    function routesFor(folder: PageFolder, prefix: string, absolute: string, isRoot: boolean): string[] {
+        const path = joinSegments(prefix, folder.segment);
+        const fullPath = joinSegments(absolute, folder.segment);
+        if (folder.layout) {
+            const children: string[] = [];
+            if (folder.page) {
+                claim(fullPath, folder.page);
+                children.push(routeCall([`path: ""`, `component: ${component(folder.page, false)}`]));
+            }
+            for (const child of folder.children) {
+                children.push(...routesFor(child, "", fullPath, false));
+            }
+            if (children.length === 0) {
+                throw new RouteGenerationError(
+                    `${posix(folder.layout)}: a layout needs a page.tsx or child routes to show.`,
+                );
+            }
+            return [
+                routeCall(
+                    [
+                        `path: ${JSON.stringify(path)}`,
+                        `component: ${component(folder.layout, isRoot)}`,
+                        ...options(folder),
+                    ],
+                    children,
+                ),
+            ];
+        }
+        const out: string[] = [];
+        if (folder.page) {
+            claim(fullPath, folder.page);
+            out.push(
+                routeCall([
+                    `path: ${JSON.stringify(path)}`,
+                    `component: ${component(folder.page, false)}`,
+                    ...options(folder),
+                ]),
+            );
+        } else if (folder.route || folder.error) {
+            const orphan = folder.route?.file ?? folder.error ?? folder.dir;
+            throw new RouteGenerationError(
+                `${posix(orphan)}: route.ts and error.tsx need a page.tsx or layout.tsx next to them.`,
+            );
+        }
+        for (const child of folder.children) {
+            out.push(...routesFor(child, path, fullPath, false));
+        }
+        return out;
+    }
+
+    const routes = routesFor(rootFolder, "", "/", true);
+    const header = `// Generated by framework/routes/generate.ts from ${posix(relative(config.root, config.routesDir))}/. Do not edit:\n// it is rewritten when that folder changes (\`bun run codegen\`, or automatically in dev).\n`;
+    return [
+        header,
+        `import { lazy } from "solid-js";`,
+        `import { route } from "@/framework/router/router.tsx";`,
+        ...imports.lines,
+        "",
+        `export const routeTree = [${routes.join(", ")}] as const;`,
+        "",
+    ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// API procedures
+// ---------------------------------------------------------------------------
+
+interface ApiNode {
+    [name: string]: string | ApiNode;
+}
+
+const API_NAME = /^[A-Za-z0-9_-]+$/;
+
+async function scanApi(dir: string): Promise<ApiNode> {
+    const node: ApiNode = {};
+    const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+        if (isPrivate(entry.name)) {
+            continue;
+        }
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+            if (!API_NAME.test(entry.name)) {
+                throw new RouteGenerationError(
+                    `${posix(path)}: API folders are plain names (letters, digits, _ and -). Procedures take typed input instead of URL params.`,
+                );
+            }
+            node[entry.name] = await scanApi(path);
+            continue;
+        }
+        if (!/\.[jt]s$/.test(entry.name) || entry.name.endsWith(".d.ts")) {
+            continue;
+        }
+        const name = entry.name.replace(/\.[jt]s$/, "");
+        if (!API_NAME.test(name)) {
+            throw new RouteGenerationError(
+                `${posix(path)}: procedure file names are plain names (letters, digits, _ and -).`,
+            );
+        }
+        node[name] = path;
+    }
+    for (const name of Object.keys(node)) {
+        // "todos.ts" next to "todos/" would be both a procedure and a namespace.
+        if (typeof node[name] === "string" && entries.some((entry) => entry.isDirectory() && entry.name === name)) {
+            throw new RouteGenerationError(
+                `${posix(join(dir, name))}: a procedure file and a folder share the name "${name}".`,
+            );
+        }
+    }
+    return node;
+}
+
+function emitApi(tree: ApiNode, config: ResolvedConfig): string {
+    const imports: Imports = { lines: [], names: new Map(), from: join(config.routesDir, "api") };
+    const toAlias = (file: string) => `@/${posix(relative(config.root, file))}`;
+
+    const object = (node: ApiNode): string => {
+        const fields = Object.entries(node).map(([name, value]) => {
+            if (typeof value === "string") {
+                const local = importName(imports, value, "procedure");
+                imports.lines.push(`import ${local} from ${JSON.stringify(toAlias(value))};`);
+                return `${JSON.stringify(name)}: ${local}`;
+            }
+            return `${JSON.stringify(name)}: ${object(value)}`;
+        });
+        return `{ ${fields.join(", ")} }`;
+    };
+
+    const body = object(tree);
+    const header = `// Generated by framework/routes/generate.ts from ${posix(relative(config.root, join(config.routesDir, "api")))}/. Do not edit:\n// it is rewritten when that folder changes (\`bun run codegen\`, or automatically in dev).\n`;
+    return [
+        header,
+        `import type { ProcedureTree } from "@/framework/rpc/procedure.ts";`,
+        ...imports.lines,
+        "",
+        "/** Every procedure, by its place in app/routes/api/: `todos.add` is app/routes/api/todos/add.ts. */",
+        `export const procedures = ${body} satisfies ProcedureTree;`,
+        "",
+    ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
+
+/** Formats with `bun fmt` and the project's [fmt] settings, so generated files pass `bun fmt --check`. */
+function format(code: string, file: string, root: string): string {
+    const result = Bun.spawnSync(["bun", "fmt", "--no-script", "--stdin-filepath", file], {
+        cwd: root,
+        stdin: new TextEncoder().encode(code),
+        stdout: "pipe",
+        stderr: "pipe",
+    });
+    if (result.exitCode !== 0) {
+        throw new Error(`bun fmt failed on generated ${file}: ${result.stderr.toString()}`);
+    }
+    return result.stdout.toString();
+}
+
+async function writeIfChanged(file: string, code: string): Promise<boolean> {
+    const target = Bun.file(file);
+    if ((await target.exists()) && (await target.text()) === code) {
+        return false;
+    }
+    await Bun.write(file, code);
+    return true;
+}
+
+/**
+ * Generates `app/routes.gen.ts` and `server/api.gen.ts` from the `app/routes/` folder.
+ * Files are only written when their content changes, so running it again (or from a
+ * watcher) costs nothing and never triggers a pointless reload. Resolves with the
+ * files it rewrote.
+ *
+ * Conventions, folder by folder:
+ * - `layout.tsx`: a layout around the child routes, which it shows with `<Outlet />`.
+ * - `page.tsx`: the page at this folder's URL.
+ * - `error.tsx`: what to show when this route fails.
+ * - `route.ts`: route options: `export const load` and `export const preload`.
+ * - `[id]`: a URL param, `[...rest]`: the rest of the URL, `(name)`: a group (no URL part).
+ * - `api/`: procedures, one file each, exporting `query()` or `mutation()` as default.
+ * - Anything starting with `_` is private: helpers, stores, components.
+ */
+export async function generateRoutes(config: RoutesConfig = {}): Promise<string[]> {
+    const resolved = resolveConfig(config);
+    const written: string[] = [];
+
+    const pagesRoot = await scanPages(resolved.routesDir, "/", true);
+    const pages = format(emitPages(pagesRoot, resolved), resolved.pagesFile, resolved.root);
+    if (await writeIfChanged(resolved.pagesFile, pages)) {
+        written.push(resolved.pagesFile);
+    }
+
+    const apiDir = join(resolved.routesDir, "api");
+    const apiTree = (await exists(apiDir)) ? await scanApi(apiDir) : {};
+    const api = format(emitApi(apiTree, resolved), resolved.apiFile, resolved.root);
+    if (await writeIfChanged(resolved.apiFile, api)) {
+        written.push(resolved.apiFile);
+    }
+    return written;
+}
+
+async function exists(dir: string): Promise<boolean> {
+    try {
+        await readdir(dir);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Regenerates whenever something changes under `app/routes/`, for the dev server.
+ * A burst of changes (a save, a folder rename) triggers one run. Errors, such as a
+ * misnamed folder, are reported and watching continues, so fixing the file fixes the
+ * app. Returns a function that stops watching.
+ *
+ * Bun 1.4.5's dev server does not watch folders created after it started: a new route
+ * appears right away (the generated tree changes), but later edits to files in its
+ * folder are only picked up after a restart. The first time that happens for a
+ * folder, this logs a warning saying so.
+ */
+export function watchRoutes(config: RoutesConfig = {}, onError: (error: unknown) => void = console.error): () => void {
+    const resolved = resolveConfig(config);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let running: Promise<unknown> = Promise.resolve();
+
+    const knownFolders = new Set<string>([resolved.routesDir]);
+    for (const entry of readdirSync(resolved.routesDir, { recursive: true, withFileTypes: true })) {
+        if (entry.isDirectory()) {
+            knownFolders.add(join(entry.parentPath, entry.name));
+        }
+    }
+    const warned = new Set<string>();
+    const warnIfNewFolder = (file: string) => {
+        const folder = dirname(join(resolved.routesDir, file));
+        if (knownFolders.has(folder) || warned.has(folder) || folder.includes(`${join(resolved.routesDir, "api")}`)) {
+            return;
+        }
+        warned.add(folder);
+        console.warn(
+            `routes: ${posix(relative(resolved.root, folder))}/ was created after the dev server started. ` +
+                `Bun's dev server does not watch new folders: restart it for edits there to hot-reload.`,
+        );
+    };
+
+    const run = () => {
+        running = running
+            .then(() => generateRoutes(config))
+            .then((written) => {
+                for (const file of written) {
+                    console.log(`routes: regenerated ${posix(relative(resolved.root, file))}`);
+                }
+            })
+            .catch(onError);
+    };
+
+    const watcher: FSWatcher = watch(resolved.routesDir, { recursive: true }, (event, file) => {
+        if (file && basename(String(file)).startsWith(".")) {
+            return;
+        }
+        // A "change" (an edit) in a folder that did not exist at startup: Bun misses it.
+        if (file && event === "change") {
+            warnIfNewFolder(String(file));
+        }
+        clearTimeout(timer);
+        timer = setTimeout(run, 50);
+    });
+    return () => {
+        clearTimeout(timer);
+        watcher.close();
+    };
+}
+
+if (import.meta.main) {
+    const written = await generateRoutes();
+    console.log(
+        written.length > 0
+            ? `routes: wrote ${written.map((file) => posix(relative(process.cwd(), file))).join(", ")}`
+            : "routes: up to date",
+    );
+}

@@ -8,14 +8,15 @@ on [Bun](https://bun.com) and [Solid 2](https://www.solidjs.com).
 
 ## What you get
 
+- **File-based routing** for pages and for the backend: a folder in `app/routes/` is a URL, a file in
+  `app/routes/api/` is a backend function. Everything stays fully typed.
 - **Solid 2 for the UI**, compiled by Solid's native compiler through a small Bun plugin. No Vite, no Babel.
-- **Backend functions you call like local functions.** Define a procedure once on the server; call it from the browser
-  with full type checking, over a single WebSocket. The same procedure is also a plain HTTP endpoint, for curl,
-  scripts and webhooks.
+- **Backend functions you call like local functions**, over a single WebSocket, with full type checking. Each one is
+  also a plain HTTP endpoint, for curl, scripts and webhooks.
 - **Live data.** Mutations announce what they changed; every open tab showing affected data refreshes it by itself,
   whether the change came from that tab, another tab, or an HTTP request.
-- **A typed router** with nested layouts, loaders, per-route error screens and lazy-loaded pages. Links to routes that
-  do not exist fail type checking.
+- **Fast navigation**: nested layouts that stay on screen, data that starts loading the moment a URL matches, and
+  pages whose code downloads in parallel instead of one after the other.
 - **Panda CSS** for styling, with design tokens checked at type-check time.
 - **Bun for everything else**: dev server with hot reload, production build, tests in a real headless browser, type
   checking and formatting.
@@ -27,84 +28,125 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:3000. Edit a file in `app/` and the page updates without reloading.
+Open http://localhost:3000. Edit a file in `app/` and the page updates without reloading. Add a folder to
+`app/routes/` and its route exists right away.
 
-| Command             | What it does                                |
-| ------------------- | ------------------------------------------- |
-| `bun run dev`       | Development server with hot reload          |
-| `bun run test`      | All tests, including browser tests          |
-| `bun run typecheck` | Type checking                               |
-| `bun fmt`           | Format the code (settings in `bunfig.toml`) |
-| `bun run build`     | Production build into `dist/`               |
-| `bun run start`     | Run the production build                    |
+| Command             | What it does                                                |
+| ------------------- | ----------------------------------------------------------- |
+| `bun run dev`       | Development server with hot reload                          |
+| `bun run test`      | All tests, including browser tests and the production build |
+| `bun run typecheck` | Type checking                                               |
+| `bun run codegen`   | Regenerate the route files (dev and the scripts do it too)  |
+| `bun fmt`           | Format the code (settings in `bunfig.toml`)                 |
+| `bun run build`     | Production build into `dist/`                               |
+| `bun run start`     | Run the production build                                    |
 
 ## How it works, by example
 
-The repository contains a small todo app that uses every feature. The snippets below come from it, slightly
-simplified.
+The repository contains a small todo app that uses every feature. The snippets below come from it.
 
-### 1. Write backend procedures
+### Routes are folders
 
-`server/api.ts` holds the backend. A **query** reads data; a **mutation** changes it. Inputs are validated with a
-schema (here [valibot](https://valibot.dev)) before your code runs.
+```
+app/routes/
+  layout.tsx              the layout around every page (nav + <Outlet />)
+  page.tsx                /
+  [...rest]/page.tsx      any other URL: "not found", inside the layout
+  todos/
+    layout.tsx            the layout of /todos/... (the list + <Outlet />)
+    route.ts              its loader: fetches the list
+    page.tsx              /todos
+    [id]/
+      page.tsx            /todos/12
+      route.ts            its loader: fetches that todo
+      error.tsx           shown if that fails
+  api/
+    ping.ts               the backend function rpc.api.ping(), also GET /api/ping
+    todos/
+      add.ts              rpc.api.todos.add(), also POST /api/todos/add
+      list.ts             ...
+      _store.ts           a private helper: files starting with _ are not routes
+```
+
+| Name         | Meaning                                                                    |
+| ------------ | -------------------------------------------------------------------------- |
+| `page.tsx`   | The page at this folder's URL                                              |
+| `layout.tsx` | Wraps the pages below it; shows the current one where it puts `<Outlet />` |
+| `route.ts`   | `export const load` (the data) and optionally `export const preload`       |
+| `error.tsx`  | What to show when this route fails; the layouts around it stay             |
+| `[id]`       | A URL parameter                                                            |
+| `[...rest]`  | The rest of the URL                                                        |
+| `(name)`     | A group: shares a layout without adding to the URL                         |
+| `_anything`  | Private: components, helpers, stores                                       |
+
+A generator turns the folder into two files, `app/routes.gen.ts` and `server/api.gen.ts`, which are committed and
+never edited by hand. The dev server regenerates them as you add, rename or delete files.
+
+### 1. Write backend functions
+
+Each file in `app/routes/api/` is one backend function: a **query** reads data, a **mutation** changes it. Inputs are
+validated with a schema (here [valibot](https://valibot.dev)) before your code runs.
 
 ```ts
-const { query, mutation } = createProcedures<AppContext>();
+// app/routes/api/todos/add.ts
+import * as v from "valibot";
+import { mutation } from "@/server/procedures.ts";
+import { store } from "./_store.ts";
 
-export const procedures = {
-    listTodos: query({
-        namespace: "todos",
-        name: "list",
-        tags: ["todos"], // what this result depends on
-        handler: () => todos,
-    }),
+export default mutation({
+    input: v.object({ title: v.pipe(v.string(), v.trim(), v.minLength(1)) }),
+    invalidates: ["todos"], // what this changes
+    handler: (ctx, input) => store.add(input.title),
+});
+```
 
-    addTodo: mutation({
-        namespace: "todos",
-        name: "add",
-        input: v.object({ title: v.pipe(v.string(), v.trim(), v.minLength(1)) }),
-        invalidates: ["todos"], // what this changes
-        handler: (ctx, input) => createTodo(input.title),
-    }),
-};
+```ts
+// app/routes/api/todos/list.ts
+export default query({
+    tags: ["todos"], // what this result depends on
+    handler: () => store.list(),
+});
 ```
 
 To fail on purpose, throw an `RpcError` with a code such as `NOT_FOUND`; the caller receives that code.
 
+These files run on the server only. If a page imports one by mistake, the build stops with an error saying so
+(`import type` is fine: types never reach the browser).
+
 ### 2. Call them from the browser
 
-`app/rpc.ts` creates one client for the app. It only imports the procedures' _types_, so no server code reaches the
-browser.
+The folder structure is the API: `api/todos/add.ts` is `rpc.api.todos.add()`.
 
 ```ts
-import type { procedures } from "../server/api.ts";
-export const rpc = createRpcClient<typeof procedures>();
+const todo = await rpc.api.todos.add({ title: "milk" });
 ```
 
-Calls are checked: a missing `title` or a misspelled procedure name is a type error.
+Calls are checked: a missing `title` or a misspelled name is a type error.
+
+### 3. Load data for a page, and keep it live
+
+A route's `route.ts` says what data it needs. `createLiveQuery` calls a query and keeps the result current: when
+`todos.add` runs anywhere, every list showing `todos.list` refreshes, because their tags match.
 
 ```ts
-const todo = await rpc.api.addTodo({ title: "milk" });
+// app/routes/todos/[id]/route.ts
+export const load = ({ params }: LoadArgs<":id">) =>
+    createLiveQuery(rpc, "todos.get", () => ({ id: Number(params().id) }));
 ```
-
-### 3. Show live data
-
-`createLiveQuery` calls a query and keeps the result current. When `addTodo` runs anywhere, every list showing
-`listTodos` refreshes, because their tags match.
 
 ```tsx
-const todos = createLiveQuery(rpc, "listTodos");
-
-<Loading fallback={<p>Loading…</p>}>
-    <For each={todos()}>{(todo) => <li>{todo.title}</li>}</For>
-</Loading>;
+// app/routes/todos/[id]/page.tsx
+export default function TodoPage(props: RouteProps<":id", ReturnType<typeof load>>) {
+    return <h2>{props.data().title}</h2>;
+}
 ```
 
-Values like `Date` arrive as real `Date`s in the browser, not strings.
+The loader starts as soon as the URL matches, while the page's code is still downloading. Values like `Date` arrive
+as real `Date`s in the browser, not strings.
 
-### 4. Use the same procedures over HTTP
+### 4. Use the same functions over HTTP
 
-Every procedure is also an HTTP endpoint at `/api/<namespace>/<name>`:
+Every backend function is also an HTTP endpoint at `/api/` plus its path:
 
 ```bash
 curl http://localhost:3000/api/todos/list
@@ -119,45 +161,19 @@ found...). A mutation made with curl updates the open browser tabs too.
 Responses are plain JSON, so a `Date` becomes an ISO string. JavaScript clients that want real `Date`s can send
 `Accept: application/vnd.seroval+json` and decode the answer with [seroval](https://github.com/lxsmnsyc/seroval).
 
-### 5. Add pages with the router
+### 5. Navigate
 
-`app/routes.ts` declares the routes as a tree. Child paths are relative to their parent, layouts render their child
-where they put `<Outlet />`, and pages loaded with `lazy()` are only downloaded when first visited.
+```tsx
+import { Link } from "@/app/router.ts";
 
-```ts
-export const { Router, Link, navigate } = createRouter([
-    route({
-        path: "/",
-        component: App, // nav + <Outlet />
-        children: [
-            route({ path: "", component: lazy(() => import("./pages/Home.tsx")) }),
-            route({
-                path: "todos",
-                component: lazy(() => import("./pages/TodosLayout.tsx")), // list + <Outlet />
-                load: () => createLiveQuery(rpc, "listTodos"),
-                children: [
-                    route({ path: "", component: lazy(() => import("./pages/TodosIndex.tsx")) }),
-                    route({
-                        path: ":id",
-                        component: lazy(() => import("./pages/TodoPage.tsx")),
-                        load: ({ params }) => createLiveQuery(rpc, "getTodo", () => ({ id: Number(params().id) })),
-                        error: TodoError,
-                    }),
-                ],
-            }),
-            route({ path: "*", component: NotFound }),
-        ],
-    }),
-]);
+<Link href={`/todos/${todo.id}`}>{todo.title}</Link>;
 ```
 
-- **Loaders** (`load`) start fetching as soon as you navigate, while the page's code downloads. The page receives the
-  result as `props.data`.
-- **Layouts stay mounted** while you move between their children: the todo list above does not reload when you switch
-  todos.
-- **Errors** in a page or its loader show the route's `error` component (or a default one) while the layouts around
-  it stay on screen. Its `retry` runs the loader again.
 - **Links are typed**: `<Link href="/todos/12">` is fine, `<Link href="/todoz">` fails type checking.
+- **Layouts stay mounted** while you move between their pages: the todo list does not reload when you switch todos.
+- **Code downloads in parallel**: opening `/todos/12` fetches the todos layout and the todo page at the same time,
+  and the data alongside them. Layouts are downloaded in the background once the first page has loaded; pages when a
+  link to them is hovered. `route.ts` can change that with `export const preload = "eager" | "intent" | "none"`.
 
 ### 6. Style with Panda CSS
 
@@ -165,19 +181,25 @@ Styles are written with `css()` from the generated `styled-system/` folder. Desi
 in `panda.config.ts`, and only tokens are accepted: `color: "acent"` is a type error with a "did you mean" hint.
 
 ```ts
+import { css } from "@/styled-system/css";
+
 const button = css({ background: "brand", color: "white", paddingInline: "4", borderRadius: "md" });
 ```
+
+Imports start with `@/` from the project root (`@/server/procedures.ts`), set up in `tsconfig.json`.
 
 ## Project layout
 
 ```
-server.ts          Starts the server: procedures, WebSocket, and the app's HTML for every other URL
-server/api.ts      Your backend procedures
-app/               Your frontend: main.tsx, routes.ts, rpc.ts, App.tsx and pages/
-framework/         The framework itself: Solid plugin, RPC, router, production build
+app/routes/        Your pages and backend functions (see above)
+app/router.ts      The router, built from the generated route tree
+app/rpc.ts         The browser's connection to the backend
+server/            Server-only code: procedures.ts (context and builders), api.gen.ts (generated)
+server.ts          Starts the server: backend functions, WebSocket, and the app for every other URL
+framework/         The framework itself: plugins, route generator, RPC, router, production build
 tests/             Browser tests (*.test.ts) and type tests (*.types.ts)
 panda.config.ts    Design tokens and Panda settings
-bunfig.toml        Bun settings: dev server plugin and formatter
+bunfig.toml        Bun settings: dev server plugins and formatter
 ```
 
 ## Deploying
@@ -188,8 +210,9 @@ bun run start   # listens on $PORT, default 3000
 ```
 
 The build writes everything to `dist/`; only that folder and Bun are needed to run it. `bun run start` runs it from
-inside `dist/`, which the build requires. JavaScript and CSS files are cached by browsers for a year (their names
-change when their content does); the HTML is re-checked on every visit, so a new deploy shows up right away.
+inside `dist/`, which the build requires. The home page's code is preloaded by the HTML so it arrives with the app.
+JavaScript and CSS files are cached by browsers for a year (their names change when their content does); the HTML is
+re-checked on every visit, so a new deploy shows up right away.
 
 ## Limits
 
@@ -199,4 +222,6 @@ change when their content does); the HTML is re-checked on every visit, so a new
 - Over plain JSON HTTP, values like `Date` become strings.
 - After hot-reloading a component, that component's own local state resets (state in modules and parent components
   survives).
+- In dev, edits inside a route folder created after the dev server started are only picked up after a restart (a Bun
+  limitation; the dev server prints a reminder).
 - Built and tested on Bun 1.4.5 and Solid 2.0.4 only.

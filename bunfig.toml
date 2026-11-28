@@ -1,5 +1,5 @@
 [serve.static]
-plugins = ["./framework/plugins/solid.ts"]
+plugins = ["./framework/plugins/server-only.ts", "./framework/plugins/solid.ts"]
 
 [fmt]
 printWidth = 120

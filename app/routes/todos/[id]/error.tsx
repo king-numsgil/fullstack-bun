@@ -1,8 +1,8 @@
-import type { ErrorProps } from "../../framework/router/router.tsx";
-import { RpcError } from "../../framework/rpc/errors.ts";
+import type { ErrorProps } from "@/framework/router/router.tsx";
+import { RpcError } from "@/framework/rpc/errors.ts";
 
 /** Error boundary of the todo detail route; the todos layout around it stays on screen. */
-export function TodoError(props: ErrorProps) {
+export default function TodoError(props: ErrorProps) {
     const message = () => {
         if (props.error instanceof RpcError) {
             return props.error.code === "NOT_FOUND"

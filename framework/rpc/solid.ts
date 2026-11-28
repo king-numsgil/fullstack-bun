@@ -1,5 +1,5 @@
 import { createMemo, onCleanup, refresh, type SourceAccessor } from "solid-js";
-import type { InputOf, OutputOf, QueryKey, RpcClient } from "./client.ts";
+import type { InputOf, OutputOf, ProcedureAt, QueryKey, RpcClient } from "./client.ts";
 
 /**
  * Calls a query and keeps the result up to date. Whenever any mutation (from this
@@ -15,22 +15,26 @@ import type { InputOf, OutputOf, QueryKey, RpcClient } from "./client.ts";
  * Pass the input as a function: when the signals it reads change (a route param,
  * say), the query is called again with the new input.
  *
+ * The key is the query's dotted name, as in `rpc.api`: "todos.list" for `rpc.api.todos.list`.
+ *
  * ```tsx
- * const todos = createLiveQuery(rpc, "listTodos");
- * const todo = createLiveQuery(rpc, "getTodo", () => ({ id: props.id }));
+ * const todos = createLiveQuery(rpc, "todos.list");
+ * const todo = createLiveQuery(rpc, "todos.get", () => ({ id: props.id }));
  * ```
  */
-export function createLiveQuery<R, K extends QueryKey<R>>(
+// `const K`: K's constraint depends on R, inferred in the same call, and without
+// `const` TypeScript widens the key to every query key at once.
+export function createLiveQuery<R, const K extends QueryKey<R>>(
     client: RpcClient<R>,
     key: K,
-    input?: () => InputOf<R[K]>,
-): SourceAccessor<OutputOf<R[K]>> {
+    input?: () => InputOf<ProcedureAt<R, K>>,
+): SourceAccessor<OutputOf<ProcedureAt<R, K>>> {
     let stopListening: (() => void) | undefined;
     onCleanup(() => stopListening?.());
 
     const result = createMemo(async () => {
         // Read before the first await so the input is tracked.
-        const value = input?.() as InputOf<R[K]>;
+        const value = input?.() as InputOf<ProcedureAt<R, K>>;
         const { data, tags } = await client.call(key, value);
         stopListening?.();
         stopListening = client.onInvalidate(tags, () => {

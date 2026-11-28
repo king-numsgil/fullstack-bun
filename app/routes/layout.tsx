@@ -1,6 +1,6 @@
-import { css } from "../styled-system/css";
-import { Outlet } from "../framework/router/router.tsx";
-import { Link } from "./routes.ts";
+import { Outlet } from "@/framework/router/router.tsx";
+import { css } from "@/styled-system/css";
+import { Link } from "@/app/router.ts";
 
 const styles = {
     page: css({
@@ -18,8 +18,8 @@ const styles = {
     }),
 };
 
-/** Root layout: every page renders in its <Outlet />. */
-export function App() {
+/** Root layout (on every page, so it is bundled with the app rather than lazy-loaded). */
+export default function RootLayout() {
     return (
         <main class={styles.page}>
             <h1 class={styles.title}>fullstack-bun</h1>

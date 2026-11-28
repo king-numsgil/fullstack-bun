@@ -14,16 +14,41 @@ export type KindOf<P> = TypesOf<P> extends { kind: infer K } ? K : never;
 
 type Call<P> = [InputOf<P>] extends [void] ? () => Promise<OutputOf<P>> : (input: InputOf<P>) => Promise<OutputOf<P>>;
 
-/** One typed async function per procedure. */
-export type Api<R> = { readonly [K in keyof R]: Call<R[K]> };
-/** The names of the procedures that are queries (the ones that can be live). */
-export type QueryKey<R> = { [K in keyof R]: KindOf<R[K]> extends "query" ? K : never }[keyof R] & string;
+/** A procedure, as opposed to a branch of the procedure tree. */
+type IsProcedure<T> = T extends { readonly kind: "query" | "mutation"; readonly handler: unknown } ? true : false;
+
+/** The procedure tree as typed async functions: `api.todos.add(input)`. */
+export type Api<R> = {
+    readonly [K in keyof R]: IsProcedure<R[K]> extends true ? Call<R[K]> : Api<R[K]>;
+};
+
+/** Every procedure's dotted key: "ping" | "todos.add" | "todos.list" | ... */
+export type ProcedureKey<R, Prefix extends string = ""> = {
+    [K in keyof R & string]: IsProcedure<R[K]> extends true ? `${Prefix}${K}` : ProcedureKey<R[K], `${Prefix}${K}.`>;
+}[keyof R & string];
+
+/** The keys of the procedures that are queries (the ones that can be live): "todos.list" | ... */
+export type QueryKey<R> = {
+    [K in ProcedureKey<R>]: KindOf<ProcedureAt<R, K>> extends "query" ? K : never;
+}[ProcedureKey<R>];
+
+/** The procedure at a dotted key: ProcedureAt<typeof procedures, "todos.add">. */
+export type ProcedureAt<R, K extends string> = K extends `${infer Head}.${infer Rest}`
+    ? Head extends keyof R
+        ? ProcedureAt<R[Head], Rest>
+        : never
+    : K extends keyof R
+      ? R[K]
+      : never;
 
 export interface RpcClient<R> {
-    /** `rpc.api.addTodo({ title })`: resolves with the result or rejects with an RpcError. */
+    /** `rpc.api.todos.add({ title })`: resolves with the result or rejects with an RpcError. */
     readonly api: Api<R>;
-    /** Lower level: also returns the tags a query result depends on. */
-    call<K extends keyof R & string>(key: K, input: InputOf<R[K]>): Promise<{ data: OutputOf<R[K]>; tags: string[] }>;
+    /** Lower level: call by dotted key, and also get the tags a query result depends on. */
+    call<K extends ProcedureKey<R>>(
+        key: K,
+        input: InputOf<ProcedureAt<R, K>>,
+    ): Promise<{ data: OutputOf<ProcedureAt<R, K>>; tags: string[] }>;
     /** Runs `listener` when any of the tags is invalidated, or after a reconnect. Returns an unsubscribe. */
     onInvalidate(tags: readonly string[], listener: () => void): () => void;
     close(): void;
@@ -56,7 +81,7 @@ interface Pending {
  * Create one per app, at module level, so it survives hot reloads.
  *
  * @example
- * import type { procedures } from "../server/api.ts";
+ * import type { procedures } from "@/server/api.gen.ts";
  * export const rpc = createRpcClient<typeof procedures>();
  *
  * const todo = await rpc.api.addTodo({ title: "milk" });
@@ -199,18 +224,24 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
         };
     }
 
-    const api = new Proxy(
-        {},
-        {
-            get(_target, key) {
-                // Not a thenable: `await rpc.api` must not call a procedure named "then".
-                if (typeof key !== "string" || key === "then") {
+    /**
+     * `api.todos.add(input)`: each property access adds a level to the path, and
+     * calling it sends the dotted key ("todos.add"). The client does not know which
+     * names exist; the types do, and the server answers NOT_FOUND for the rest.
+     */
+    function branch(path: string[]): unknown {
+        const callAtPath = (input?: unknown) => call(path.join("."), input).then((result) => result.data);
+        return new Proxy(callAtPath, {
+            get(_target, name) {
+                // Not a thenable: `await rpc.api.todos` must not call a procedure named "then".
+                if (typeof name !== "string" || name === "then") {
                     return undefined;
                 }
-                return (input?: unknown) => call(key, input).then((result) => result.data);
+                return branch([...path, name]);
             },
-        },
-    );
+        });
+    }
+    const api = branch([]);
 
     connect();
 

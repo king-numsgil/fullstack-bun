@@ -2,9 +2,11 @@ import { Dynamic } from "@solidjs/web";
 import {
     createContext,
     createMemo,
+    createRoot,
     createSignal,
     Errored,
     Loading,
+    onCleanup,
     Show,
     untrack,
     useContext,
@@ -33,12 +35,28 @@ export interface ErrorProps {
     retry: () => void;
 }
 
+/**
+ * When a lazy route's code is downloaded ahead of a visit:
+ * - "eager": once the current page has loaded, while the browser is idle.
+ * - "intent": when a link to it is hovered or focused.
+ * - "none": only when it is actually visited.
+ * Defaults: "eager" for layouts (many pages need them), "intent" for pages.
+ * Whatever the policy, a route being visited loads its whole chain at once.
+ */
+export type PreloadPolicy = "eager" | "intent" | "none";
+
+/** What a route's `load` receives. `params` is a signal: read it inside the queries it starts. */
+export interface LoadArgs<P extends string> {
+    params: Accessor<Params<P>>;
+}
+
 /** A route with its own types erased, as the router stores it. */
 export interface AnyRoute {
     path: string;
     component: Component<never>;
     load?: (context: never) => unknown;
     error?: Component<ErrorProps>;
+    preload?: PreloadPolicy;
     children?: readonly AnyRoute[];
 }
 
@@ -48,12 +66,16 @@ export interface RouteDefinition<P extends string, D, C extends readonly AnyRout
     /** For a route with children, the layout: it renders the matched child with <Outlet />. */
     component: Component<RouteProps<P, D>>;
     /**
-     * Runs when the route becomes active, alongside loading its (lazy) component,
-     * inside an owner that is disposed when the route is left. `params` is reactive.
+     * Fetches the route's data. It starts as soon as the URL matches, for every route
+     * of the chain at once and while their code downloads, instead of waiting for each
+     * layout to render. It runs in its own owner, disposed when the route is left, so
+     * live queries started here stop listening then.
      */
-    load?: (context: { params: Accessor<Params<P>> }) => D;
+    load?: (context: LoadArgs<P>) => D;
     /** Rendered instead of this route (its layouts above stay) when it throws or its data fails. */
     error?: Component<ErrorProps>;
+    /** When to download this route's code ahead of a visit; see PreloadPolicy. */
+    preload?: PreloadPolicy;
     /** A route with children only matches through one of them. */
     children?: C;
 }
@@ -112,6 +134,38 @@ function flatten(routes: readonly AnyRoute[], parentPattern = "", parentChain: A
         }
     }
     return out;
+}
+
+/** Starts downloading a route's code; true if it is lazy (made with lazy()), false otherwise. */
+function preloadComponent(definition: AnyRoute): boolean {
+    const component = definition.component;
+    if ("preload" in component && typeof component.preload === "function") {
+        void component.preload();
+        return true;
+    }
+    return false;
+}
+
+function policyOf(definition: AnyRoute): PreloadPolicy {
+    return definition.preload ?? (definition.children && definition.children.length > 0 ? "eager" : "intent");
+}
+
+function eachRoute(routes: readonly AnyRoute[], visit: (definition: AnyRoute) => void): void {
+    for (const definition of routes) {
+        visit(definition);
+        eachRoute(definition.children ?? [], visit);
+    }
+}
+
+/** Runs `task` once the page has finished loading and the browser has a quiet moment. */
+function whenIdle(task: () => void): void {
+    const schedule = () =>
+        "requestIdleCallback" in window ? window.requestIdleCallback(() => task()) : setTimeout(task, 200);
+    if (document.readyState === "complete") {
+        schedule();
+    } else {
+        window.addEventListener("load", schedule, { once: true });
+    }
 }
 
 function DefaultError(props: ErrorProps) {
@@ -190,9 +244,6 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
 
     const branches = flatten(routes).sort((a, b) => b.path.score - a.path.score || a.order - b.order);
 
-    const [current, setCurrent] = createSignal(readLocation());
-    window.addEventListener("popstate", () => setCurrent(readLocation()));
-
     function resolve(pathname: string) {
         for (const branch of branches) {
             const params = matchPath(branch.path, pathname);
@@ -202,6 +253,27 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
         }
         return null;
     }
+
+    /**
+     * Starts downloading every lazy route of the chain `pathname` matches, all at once.
+     * Without it, a nested layout's child is only discovered once the layout's own code
+     * has arrived and rendered: one network round trip per level.
+     */
+    function preloadChain(pathname: string): void {
+        for (const definition of resolve(pathname)?.branch.chain ?? []) {
+            preloadComponent(definition);
+        }
+    }
+
+    const [current, setCurrent] = createSignal(readLocation());
+    const goTo = (next: CurrentLocation) => {
+        preloadChain(next.pathname);
+        setCurrent(next);
+    };
+    window.addEventListener("popstate", () => goTo(readLocation()));
+
+    preloadChain(location.pathname);
+    whenIdle(() => eachRoute(routes, (definition) => policyOf(definition) === "eager" && preloadComponent(definition)));
 
     /**
      * Goes to `href` without reloading the page, adding a browser history entry (or
@@ -215,19 +287,20 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
             return;
         }
         history[navigateOptions.replace ? "replaceState" : "pushState"](null, "", url);
-        setCurrent(readLocation());
+        goTo(readLocation());
         if (!navigateOptions.replace) {
             window.scrollTo(0, 0);
         }
     }
 
-    /** Starts downloading the chunks of every lazy route on the way to `href`, e.g. on hover. */
+    /**
+     * Downloads the code of the routes `href` leads to, skipping those whose policy is
+     * "none". Links call it on hover and focus; call it yourself for likely next steps.
+     */
     function preload(href: string): void {
         for (const definition of resolve(new URL(href, location.href).pathname)?.branch.chain ?? []) {
-            const component = definition.component;
-            // Components made with lazy() carry a preload(); plain components do not.
-            if ("preload" in component && typeof component.preload === "function") {
-                void component.preload();
+            if (policyOf(definition) !== "none") {
+                preloadComponent(definition);
             }
         }
     }
@@ -239,11 +312,53 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
         const params = createMemo(() => matched()?.params ?? {});
         const NotFound = options.notFound;
 
+        // Loader results per route, each in its own root: started when the route joins
+        // the matched chain, disposed when it leaves (or on retry).
+        const loaded = new Map<AnyRoute, { data: unknown; dispose: () => void }>();
+        function dataFor(definition: AnyRoute): unknown {
+            let entry = loaded.get(definition);
+            if (!entry) {
+                const load = definition.load as ErasedLoad | undefined;
+                entry = createRoot((dispose) => ({ data: load?.({ params }), dispose }));
+                loaded.set(definition, entry);
+            }
+            return entry.data;
+        }
+        function unload(definition: AnyRoute): void {
+            loaded.get(definition)?.dispose();
+            loaded.delete(definition);
+        }
+        // Starts the loaders of the whole chain at once, as soon as the URL matches.
+        const loaders = createMemo(() => {
+            const active = chain() ?? [];
+            untrack(() => {
+                for (const definition of [...loaded.keys()]) {
+                    if (!active.includes(definition)) {
+                        unload(definition);
+                    }
+                }
+                for (const definition of active) {
+                    dataFor(definition);
+                }
+            });
+            return active;
+        });
+        onCleanup(() => {
+            for (const definition of [...loaded.keys()]) {
+                unload(definition);
+            }
+        });
+
         /** Renders the route at `depth` of the matched chain; its <Outlet /> renders depth + 1. */
         function Level(props: { depth: number }) {
-            // The same route object while it stays matched, so this level (and its loader)
-            // only re-runs when its own route changes, not when a deeper one does.
-            const definition = createMemo(() => chain()?.[props.depth] ?? null);
+            // The same route object while it stays matched, so this level only re-runs
+            // when its own route changes, not when a deeper one does. Reading `loaders`
+            // here starts the whole chain's loaders first; since this memo's value only
+            // changes with this level's route, other levels are not disturbed.
+            const definition = createMemo(() => {
+                loaders();
+                return chain()?.[props.depth] ?? null;
+            });
             const [attempt, setAttempt] = createSignal(0);
             const view = createMemo(() => {
                 attempt();
@@ -251,13 +366,19 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
                 if (!active) {
                     return null;
                 }
-                const load = active.load as ErasedLoad | undefined;
                 return {
                     component: active.component as ErasedComponent,
                     error: active.error ?? options.error ?? DefaultError,
-                    data: untrack(() => load?.({ params })),
+                    data: untrack(() => dataFor(active)),
                 };
             });
+            const retry = () => {
+                const active = untrack(definition);
+                if (active) {
+                    unload(active);
+                }
+                setAttempt((n) => n + 1);
+            };
             const fallback = () => (props.depth === 0 && NotFound ? <NotFound pathname={current().pathname} /> : null);
 
             return (
@@ -265,12 +386,9 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
                     {(active) => {
                         const Fallback = active.error;
                         return (
-                            // Retrying bumps `attempt`: a fresh view, so the loader runs again.
-                            <Errored
-                                fallback={(error) => (
-                                    <Fallback error={error()} retry={() => setAttempt((n) => n + 1)} />
-                                )}
-                            >
+                            // Retrying drops the loader's result and bumps `attempt`: a fresh
+                            // view, so the loader runs again.
+                            <Errored fallback={(error) => <Fallback error={error()} retry={retry} />}>
                                 <OutletContext value={{ depth: props.depth + 1, Level }}>
                                     <Dynamic component={active.component} params={params()} data={active.data} />
                                 </OutletContext>

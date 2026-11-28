@@ -1,9 +1,9 @@
-// Mounts a router on Bun.serve twice: as RPC-over-HTTP routes and over one WebSocket.
-// Invalidations are published here, whichever transport ran the mutation.
+// Mounts a procedure tree on Bun.serve twice: as RPC-over-HTTP routes and over one
+// WebSocket. Invalidations are published here, whichever transport ran the mutation.
 import { decode, encode, SEROVAL_MEDIA_TYPE } from "./codec.ts";
 import { runProcedure } from "./core.ts";
 import { httpStatus, RpcError, toPayload } from "./errors.ts";
-import type { AnyProcedure, Router } from "./procedure.ts";
+import { flattenProcedures, type AnyProcedure, type ProcedureTree } from "./procedure.ts";
 import { topicFor, type ClientMessage, type ServerMessage } from "./protocol.ts";
 
 /** What each WebSocket connection carries: the context built once, from its upgrade request. */
@@ -11,11 +11,12 @@ export interface SocketData<Ctx> {
     ctx: Ctx;
 }
 
-export interface RpcServerOptions<R extends Router, Ctx> {
+export interface RpcServerOptions<R extends ProcedureTree, Ctx> {
+    /** The procedure tree: `todos.add` is served at `<prefix>/todos/add`. */
     procedures: R;
     /** Builds the handler context from the HTTP request (for sockets: the upgrade request). */
     context: (request: Request) => Ctx | Promise<Ctx>;
-    /** Default "/api": procedures live at `<prefix>/<namespace>/<name>`. */
+    /** Default "/api". */
     prefix?: string;
     /** Default "/_rpc". */
     socketPath?: string;
@@ -32,9 +33,10 @@ type MethodRoutes<Ctx> = { GET: RouteHandler<Ctx>; POST: RouteHandler<Ctx> };
  * Serves your procedures from `Bun.serve`, over HTTP and over one WebSocket at once.
  *
  * Returns three things:
- * - `routes`: spread into `Bun.serve`'s routes. One route per procedure at
- *   `/api/<namespace>/<name>`, a JSON 404 for unknown procedures under `/api/`, and
- *   the WebSocket endpoint (`/_rpc`). Your own routes still take precedence.
+ * - `routes`: spread into `Bun.serve`'s routes. One route per procedure, following
+ *   the tree (`todos.add` at `/api/todos/add`), a JSON 404 for unknown procedures
+ *   under `/api/`, and the WebSocket endpoint (`/_rpc`). Your own routes still take
+ *   precedence.
  * - `websocket`: pass as `Bun.serve`'s `websocket` option.
  * - `invalidate(tags)`: announce a change yourself, for example from a webhook route.
  *
@@ -48,10 +50,13 @@ type MethodRoutes<Ctx> = { GET: RouteHandler<Ctx>; POST: RouteHandler<Ctx> };
  * const rpc = createRpcServer({ procedures, context: (request) => ({ user: getUser(request) }) });
  * Bun.serve({ routes: { ...rpc.routes, "/*": index }, websocket: rpc.websocket });
  */
-export function createRpcServer<R extends Router, Ctx>(options: RpcServerOptions<R, Ctx>) {
+export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServerOptions<R, Ctx>) {
     const prefix = options.prefix ?? "/api";
     const socketPath = options.socketPath ?? "/_rpc";
     const exposeInternal = options.exposeInternalErrors ?? process.env.NODE_ENV !== "production";
+    const flat = flattenProcedures(options.procedures);
+    /** WebSocket calls name procedures by dotted key: "todos.add". */
+    const byKey = new Map(flat.map(({ key, procedure }) => [key, procedure]));
     let server: Server<Ctx> | null = null;
 
     /** Publish to every socket subscribed to any of the tags, the caller's own included. */
@@ -133,12 +138,8 @@ export function createRpcServer<R extends Router, Ctx>(options: RpcServerOptions
     };
 
     const routes: Record<string, MethodRoutes<Ctx> | RouteHandler<Ctx> | UpgradeHandler<Ctx>> = {};
-    for (const [key, procedure] of Object.entries(options.procedures)) {
-        const segments = [procedure.namespace, procedure.name ?? key].filter((s) => s !== undefined);
+    for (const { path: segments, procedure } of flat) {
         const path = `${prefix}/${segments.join("/")}`;
-        if (path in routes) {
-            throw new Error(`rpc: two procedures map to ${path}`);
-        }
         const handler = httpHandler(procedure);
         // Queries also accept POST, for inputs too large for a query string.
         routes[path] = { GET: procedure.kind === "query" ? handler : methodNotAllowed, POST: handler };
@@ -178,9 +179,7 @@ export function createRpcServer<R extends Router, Ctx>(options: RpcServerOptions
             }
             let reply: ServerMessage;
             try {
-                const procedure = Object.hasOwn(options.procedures, message.key)
-                    ? options.procedures[message.key]
-                    : undefined;
+                const procedure = byKey.get(message.key);
                 if (!procedure) {
                     throw new RpcError("NOT_FOUND", `No such procedure: ${message.key}`);
                 }

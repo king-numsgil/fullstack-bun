@@ -10,8 +10,11 @@ export default defineConfig({
     // Solid 1), and ignore style props on JSX elements.
     jsxStyleProps: "none",
     include: ["./app/**/*.{ts,tsx}"],
-    exclude: [],
+    // Server code (procedures) has no styles.
+    exclude: ["./app/routes/api/**"],
     outdir: "styled-system",
+    // Code imports the generated helpers through the tsconfig alias: "@/styled-system/css".
+    importMap: "@/styled-system",
     theme: {
         extend: {
             tokens: {

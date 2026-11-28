@@ -1,6 +1,6 @@
 import { render } from "@solidjs/web";
-import "../styled-system/styles.css";
-import { Router } from "./routes.ts";
+import "@/styled-system/styles.css";
+import { Router } from "./router.ts";
 
 const root = document.getElementById("root");
 if (!root) {

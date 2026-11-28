@@ -1,9 +1,9 @@
-import { createSignal, For, type SourceAccessor } from "solid-js";
-import { css } from "../../styled-system/css";
-import { Outlet, type RouteProps } from "../../framework/router/router.tsx";
-import type { Todo } from "../../server/api.ts";
-import { Link } from "../routes.ts";
-import { rpc } from "../rpc.ts";
+import { createSignal, For } from "solid-js";
+import { Outlet, type RouteProps } from "@/framework/router/router.tsx";
+import { css } from "@/styled-system/css";
+import { Link } from "@/app/router.ts";
+import { rpc } from "@/app/rpc.ts";
+import type { load } from "./route.ts";
 
 const styles = {
     columns: css({ display: "flex", gap: "8" }),
@@ -13,7 +13,7 @@ const styles = {
 };
 
 /** Layout for /todos/*: the list stays mounted while the outlet switches between todos. */
-export default function TodosLayout(props: RouteProps<"todos", SourceAccessor<Todo[]>>) {
+export default function TodosLayout(props: RouteProps<"todos", ReturnType<typeof load>>) {
     const [title, setTitle] = createSignal("");
 
     async function add(event: SubmitEvent) {
@@ -22,7 +22,7 @@ export default function TodosLayout(props: RouteProps<"todos", SourceAccessor<To
         if (value === "") {
             return;
         }
-        await rpc.api.addTodo({ title: value });
+        await rpc.api.todos.add({ title: value });
         setTitle("");
     }
 

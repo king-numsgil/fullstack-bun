@@ -5,12 +5,12 @@
     "scripts": {
         "dev": "bun run --parallel dev:css dev:server",
         "dev:css": "panda dev",
-        "dev:server": "bun server.ts",
-        "codegen": "panda",
+        "dev:server": "bun --hot server.ts",
+        "codegen": "panda && bun framework/routes/generate.ts",
         "build": "panda && bun framework/build.ts",
         "start": "bun --cwd dist server.js",
-        "test": "panda && bun test",
-        "typecheck": "panda && bun check"
+        "test": "bun run codegen && bun test",
+        "typecheck": "bun run codegen && bun check"
     },
     "devDependencies": {
         "@pandacss/dev": "^2.6.0",
