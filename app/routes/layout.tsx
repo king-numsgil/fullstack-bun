@@ -1,3 +1,4 @@
+import { Title } from "@solidjs/meta";
 import { Outlet } from "@/framework/router/router.tsx";
 import { css } from "@/styled-system/css";
 import { Link } from "@/app/router.ts";
@@ -22,6 +23,8 @@ const styles = {
 export default function RootLayout() {
     return (
         <main class={styles.page}>
+            {/* The default; a page's own <Title> wins while it is on screen. */}
+            <Title>fullstack-bun</Title>
             <h1 class={styles.title}>fullstack-bun</h1>
             <nav class={styles.nav}>
                 <Link href="/">Home</Link>

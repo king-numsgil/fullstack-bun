@@ -189,7 +189,21 @@ import { Link } from "@/app/router.ts";
   and the data alongside them. Routes with children are downloaded in the background once the first page has
   loaded; the others when a link to them is hovered. `route.ts` can change that with `export const preload = "eager" | "intent" | "none"`.
 
-### 6. Style with Panda CSS
+### 6. Set the page title (and other head tags)
+
+Render `<Title>`, `<Meta>` or `<Link>` from [`@solidjs/meta`](https://github.com/solidjs/solid-meta) anywhere in
+a page. The deepest route on screen wins, and leaving it brings back the one above:
+
+```tsx
+// app/routes/layout.tsx: the default
+<Title>fullstack-bun</Title>
+// app/routes/todos/[id]/page.tsx: while this todo is open
+<Title>{props.data().title} · Todos</Title>
+```
+
+This is an SPA, so crawlers and link previews (Discord, Slack...) only see the static head of `app/index.html`.
+
+### 7. Style with Panda CSS
 
 Styles are written with `css()` from the generated `styled-system/` folder. Design tokens (colors, spacing...) live
 in `panda.config.ts`, and only tokens are accepted: `color: "acent"` is a type error with a "did you mean" hint.

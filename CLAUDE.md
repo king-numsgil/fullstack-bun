@@ -91,6 +91,9 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - **Route params**: `RouteProps<P>` and `LoadArgs<P>` take the page's whole URL pattern (`"/todos/:id"`), parents
   included. The generator writes a type-only `fullPath` on every `route()`, and the component and loader are
   checked against it, so a wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
+- **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages, decided with the user. Solid 2
+  does the work (`useHead` in `@solidjs/web`; no provider): the most recently mounted tag wins and the previous one
+  returns on unmount. Client-only for now, so link previews see only `app/index.html`'s static head.
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
   starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: routes
   with children "eager" (idle download), the others "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the

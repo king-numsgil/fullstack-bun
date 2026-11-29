@@ -143,3 +143,21 @@ test("deep links load the whole chain; unknown paths render inside the root layo
     await waitFor("document.querySelector('#not-found')?.textContent === 'Nothing at /no/such/page'");
     expect(await view.evaluate("!!document.querySelector('nav')")).toBe(true);
 });
+
+test("the document title follows the deepest route, from its loader's data, and comes back on leaving", async () => {
+    const title = `titled ${crypto.randomUUID().slice(0, 6)}`;
+    const id = await addTodo(title);
+    const titleIs = (expected: string) => `document.title === ${JSON.stringify(expected)}`;
+
+    await view.navigate(new URL(`/todos/${id}`, server.url).href);
+    await waitFor(titleIs(`${title} · Todos`));
+    // One <title> in the head, not one per route that set it (index.html's included).
+    expect(await view.evaluate("document.head.querySelectorAll('title').length")).toBe(1);
+
+    await pushPath("/todos");
+    await waitFor(titleIs("Todos"));
+    await pushPath("/");
+    await waitFor(titleIs("fullstack-bun"));
+    await view.evaluate("(history.back(), true)");
+    await waitFor(titleIs("Todos"));
+});

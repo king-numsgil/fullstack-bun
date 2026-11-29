@@ -1,3 +1,4 @@
+import { Title } from "@solidjs/meta";
 import { createSignal, For } from "solid-js";
 import { Outlet, type RouteProps } from "@/framework/router/router.tsx";
 import { css } from "@/styled-system/css";
@@ -31,6 +32,7 @@ export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof 
 
     return (
         <div class={styles.columns}>
+            <Title>Todos</Title>
             <section>
                 <form class={styles.form} onSubmit={add}>
                     <input id="todo-title" value={title()} onInput={(event) => setTitle(event.currentTarget.value)} />
