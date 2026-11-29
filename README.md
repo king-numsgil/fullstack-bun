@@ -156,7 +156,8 @@ left to right, and only compiles if each accepts what the one before it gives. N
 own `_middleware.ts`, also stack.
 
 Browser pages on other sites cannot open the WebSocket or POST to procedures (they would carry your users' cookies).
-List extra origins with `allowedOrigins` in `createRpcServer` if you need them.
+List extra origins with `allowedOrigins` in `createRpcServer` if you need them, and see "Behind a proxy" under
+[Deploying](#deploying): an HTTPS proxy can make your own site look like another one.
 
 ### 2. Call them from the browser
 
@@ -276,6 +277,22 @@ The build writes everything to `dist/`; only that folder and Bun are needed to r
 inside `dist/`, which the build requires. The home page's code is preloaded by the HTML so it arrives with the app.
 JavaScript and CSS files are cached by browsers for a year (their names change when their content does); the HTML is
 re-checked on every visit, so a new deploy shows up right away.
+
+### Behind a proxy: list your site's address
+
+The RPC server refuses WebSocket connections and POSTs from browser pages on other sites. It compares the page's
+address (the browser's `Origin` header) with its own, which it works out from the request it receives. Behind a proxy
+that handles HTTPS (Cloudflare, nginx, a hosting platform), Bun usually receives plain `http://` while the browser says
+`https://yoursite`. They don't match, so **live data and every mutation fail with 403 in production** while everything
+works locally.
+
+The fix is one line in `server.ts`:
+
+```ts
+createRpcServer({ procedures, context: createContext, allowedOrigins: ["https://numsgil.co"] });
+```
+
+How a host forwards requests varies, so try one mutation on the deployed site before relying on it.
 
 ## Limits
 
