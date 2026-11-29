@@ -123,6 +123,41 @@ To fail on purpose, throw an `RpcError` with a code such as `NOT_FOUND`; the cal
 These files run on the server only. If a page imports one by mistake, the build stops with an error saying so
 (`import type` is fine: types never reach the browser).
 
+#### Guarding folders with middleware
+
+A `_middleware.ts` runs around every procedure in its folder and below it, over HTTP and over the WebSocket. It can
+refuse the call, or hand a narrower context to what is below it. A `(group)` folder adds nothing to procedure names,
+so part of a namespace can sit behind middleware:
+
+```
+app/routes/api/
+  ping.ts                  public: rpc.api.ping()
+  (authed)/
+    _middleware.ts         checks the session, adds ctx.user
+    todos/add.ts           rpc.api.todos.add(), only for logged-in users
+```
+
+```ts
+// app/routes/api/(authed)/_middleware.ts
+export default middleware<AuthedContext>(async ({ ctx, next }) => {
+    const user = await sessions.userFor(ctx.sessionId);
+    if (!user) throw new RpcError("UNAUTHORIZED", "Log in first");
+    return next({ ...ctx, user });
+});
+```
+
+The folder decides what runs: a procedure cannot skip its folder's middleware, whatever it imports. Its builder decides
+the types: one made with `createProcedures<AuthedContext>()` has `ctx.user` typed in its handlers, and fails type
+checking anywhere no middleware provides it. Middleware runs before input validation, and code after `await next()`
+runs once the procedure is done.
+
+For several middlewares in one folder, export them combined: `export default chain(requireUser, rateLimit)` runs them
+left to right, and only compiles if each accepts what the one before it gives. Nested `(group)` folders, each with its
+own `_middleware.ts`, also stack.
+
+Browser pages on other sites cannot open the WebSocket or POST to procedures (they would carry your users' cookies).
+List extra origins with `allowedOrigins` in `createRpcServer` if you need them.
+
 ### 2. Call them from the browser
 
 The folder structure is the API: `api/todos/add.ts` is `rpc.api.todos.add()`.

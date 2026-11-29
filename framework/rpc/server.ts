@@ -3,7 +3,13 @@
 import { decode, encode, SEROVAL_MEDIA_TYPE } from "./codec.ts";
 import { runProcedure } from "./core.ts";
 import { httpStatus, RpcError, toPayload } from "./errors.ts";
-import { flattenProcedures, type AnyProcedure, type ProcedureTree } from "./procedure.ts";
+import {
+    flattenProcedures,
+    type AnyProcedure,
+    type CallInfo,
+    type ProcedureTree,
+    type ProcedureTreeFor,
+} from "./procedure.ts";
 import { topicFor, type ClientMessage, type ServerMessage } from "./protocol.ts";
 
 /** What each WebSocket connection carries: the context built once, from its upgrade request. */
@@ -12,8 +18,12 @@ export interface SocketData<Ctx> {
 }
 
 export interface RpcServerOptions<R extends ProcedureTree, Ctx> {
-    /** The procedure tree: `todos.add` is served at `<prefix>/todos/add`. */
-    procedures: R;
+    /**
+     * The procedure tree: `todos.add` is served at `<prefix>/todos/add`. Every procedure
+     * must accept the context `context` builds (or sit behind middleware that turns it
+     * into what the procedure expects): this is checked when type checking.
+     */
+    procedures: R & ProcedureTreeFor<Ctx>;
     /** Builds the handler context from the HTTP request (for sockets: the upgrade request). */
     context: (request: Request) => Ctx | Promise<Ctx>;
     /** Default "/api". */
@@ -22,6 +32,13 @@ export interface RpcServerOptions<R extends ProcedureTree, Ctx> {
     socketPath?: string;
     /** Send unexpected error messages to clients. Default: not in production. */
     exposeInternalErrors?: boolean;
+    /**
+     * Browser pages allowed to open the WebSocket and POST to procedures, as origins
+     * ("https://app.example.com"). The server's own origin is always allowed. Requests
+     * without an Origin header (curl, servers, scripts) are not browsers acting for a
+     * user, and are let through. Needed behind a proxy that changes the Host header.
+     */
+    allowedOrigins?: readonly string[];
 }
 
 type Server<Ctx> = Bun.Server<SocketData<Ctx>>;
@@ -44,6 +61,9 @@ type MethodRoutes<Ctx> = { GET: RouteHandler<Ctx>; POST: RouteHandler<Ctx> };
  * `Accept: application/vnd.seroval+json` gets seroval instead (Dates stay Dates), and
  * may send its input the same way with a matching `Content-Type`.
  *
+ * Browser pages from other origins are refused (the WebSocket and every POST), unless
+ * listed in `allowedOrigins`.
+ *
  * Create one per `Bun.serve` call: invalidations go out through that server.
  *
  * @example
@@ -58,6 +78,22 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
     /** WebSocket calls name procedures by dotted key: "todos.add". */
     const byKey = new Map(flat.map(({ key, procedure }) => [key, procedure]));
     let server: Server<Ctx> | null = null;
+    const allowedOrigins = new Set(options.allowedOrigins ?? []);
+
+    /**
+     * Whether a request comes from this site's own pages (or an allowed origin). Browsers
+     * send cookies with WebSocket handshakes and cross-site form POSTs whatever page
+     * starts them, so without this check another site could call procedures as your
+     * logged-in user (cross-site WebSocket hijacking, CSRF). Cross-origin GETs are not
+     * checked: queries change nothing, and CORS keeps the answer from that page.
+     */
+    function originAllowed(request: Request): boolean {
+        const origin = request.headers.get("origin");
+        if (origin === null) {
+            return true;
+        }
+        return allowedOrigins.has(origin) || origin === new URL(request.url).origin;
+    }
 
     /** Publish to every socket subscribed to any of the tags, the caller's own included. */
     function invalidate(tags: readonly string[]): void {
@@ -70,8 +106,8 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
         }
     }
 
-    async function execute(procedure: AnyProcedure, ctx: Ctx, input: unknown) {
-        const result = await runProcedure(procedure, ctx, input);
+    async function execute(procedure: AnyProcedure, ctx: Ctx, input: unknown, call: CallInfo) {
+        const result = await runProcedure(procedure, ctx, input, call);
         if (procedure.kind === "mutation") {
             invalidate(result.tags);
         }
@@ -117,13 +153,17 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
         return Response.json(data ?? null);
     }
 
-    function httpHandler(procedure: AnyProcedure): RouteHandler<Ctx> {
+    function httpHandler(key: string, procedure: AnyProcedure): RouteHandler<Ctx> {
+        const call: CallInfo = { key, kind: procedure.kind, transport: "http" };
         return async (request, srv) => {
             server ??= srv;
             try {
+                if (request.method === "POST" && !originAllowed(request)) {
+                    throw new RpcError("FORBIDDEN", "Cross-origin call refused");
+                }
                 const input = await readInput(request);
                 const ctx = await options.context(request);
-                const { data } = await execute(procedure, ctx, input);
+                const { data } = await execute(procedure, ctx, input, call);
                 return writeOutput(request, data);
             } catch (error) {
                 return errorResponse(error);
@@ -138,9 +178,9 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
     };
 
     const routes: Record<string, MethodRoutes<Ctx> | RouteHandler<Ctx> | UpgradeHandler<Ctx>> = {};
-    for (const { path: segments, procedure } of flat) {
+    for (const { key, path: segments, procedure } of flat) {
         const path = `${prefix}/${segments.join("/")}`;
-        const handler = httpHandler(procedure);
+        const handler = httpHandler(key, procedure);
         // Queries also accept POST, for inputs too large for a query string.
         routes[path] = { GET: procedure.kind === "query" ? handler : methodNotAllowed, POST: handler };
     }
@@ -149,6 +189,9 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
 
     routes[socketPath] = async (request, srv) => {
         server ??= srv;
+        if (!originAllowed(request)) {
+            return new Response("Cross-origin WebSocket refused", { status: 403 });
+        }
         const ctx = await options.context(request);
         if (srv.upgrade(request, { data: { ctx } })) {
             return undefined;
@@ -184,7 +227,8 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
                     throw new RpcError("NOT_FOUND", `No such procedure: ${message.key}`);
                 }
                 const input = message.input === undefined ? undefined : decode(message.input);
-                const { data, tags } = await execute(procedure, ws.data.ctx, input);
+                const call: CallInfo = { key: message.key, kind: procedure.kind, transport: "socket" };
+                const { data, tags } = await execute(procedure, ws.data.ctx, input, call);
                 reply = {
                     t: "result",
                     id: message.id,

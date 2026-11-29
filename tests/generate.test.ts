@@ -141,6 +141,35 @@ test("api/ becomes the procedure tree; private files are skipped", async () => {
     expect(await pagesOf(root)).not.toContain("api");
 });
 
+test("_middleware.ts guards its folder and below; (groups) add no name", async () => {
+    const middleware = "export default middleware(async ({ ctx, next }) => next(ctx));\n";
+    const root = await project({
+        "layout.tsx": component,
+        "page.tsx": component,
+        "api/_middleware.ts": middleware,
+        "api/ping.ts": procedure,
+        "api/todos/list.ts": procedure,
+        "api/(authed)/_middleware.ts": middleware,
+        "api/(authed)/todos/add.ts": procedure,
+        "api/(authed)/admin/_middleware.ts": middleware,
+        "api/(authed)/admin/purge.ts": procedure,
+    });
+    await generateRoutes({ root });
+    const code = flat(await apiOf(root));
+
+    expect(code).toContain('import { guard, type ProcedureTree } from "@/framework/rpc/procedure.ts";');
+    expect(code).toContain('import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";');
+    // Outermost folder first: api/, then (authed)/, then admin/.
+    expect(code).toContain(
+        "admin: { purge: guard(root_middleware, guard(authed_middleware, guard(authed_admin_middleware, authed_admin_purge_procedure))) }",
+    );
+    expect(code).toContain("ping: guard(root_middleware, ping_procedure)");
+    // The group's todos/ and the public todos/ are one namespace, each file behind its own folders.
+    expect(code).toContain(
+        "todos: { add: guard(root_middleware, guard(authed_middleware, authed_todos_add_procedure)), list: guard(root_middleware, todos_list_procedure) }",
+    );
+});
+
 test("unchanged output is not rewritten", async () => {
     const root = await project({ "layout.tsx": component, "page.tsx": component });
     expect(await generateRoutes({ root })).toHaveLength(2);
@@ -157,6 +186,16 @@ test.each([
         "a file and folder with the same API name",
         { "page.tsx": component, "api/todos.ts": procedure, "api/todos/add.ts": procedure },
         'share the name "todos"',
+    ],
+    [
+        "the same procedure in two groups",
+        { "page.tsx": component, "api/(a)/todos/add.ts": procedure, "api/(b)/todos/add.ts": procedure },
+        'both define "todos.add"',
+    ],
+    [
+        "a _middleware.ts without a default export",
+        { "page.tsx": component, "api/_middleware.ts": "export const check = 1;\n", "api/ping.ts": procedure },
+        "must `export default middleware(...)`",
     ],
     [
         "an unknown export in route.ts",

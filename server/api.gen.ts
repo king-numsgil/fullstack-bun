@@ -8,7 +8,11 @@ import todos_get_procedure from "@/app/routes/api/todos/get.ts";
 import todos_list_procedure from "@/app/routes/api/todos/list.ts";
 import todos_toggle_procedure from "@/app/routes/api/todos/toggle.ts";
 
-/** Every procedure, by its place in app/routes/api/: `todos.add` is app/routes/api/todos/add.ts. */
+/**
+ * Every procedure, by its place in app/routes/api/: `todos.add` is app/routes/api/todos/add.ts.
+ * guard() puts a procedure behind the _middleware.ts files of its folders, and fails to
+ * compile if the procedure expects more context than they provide.
+ */
 export const procedures = {
     ping: ping_procedure,
     todos: {

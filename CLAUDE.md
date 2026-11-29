@@ -53,7 +53,8 @@ and **committed**; never edit them, change `app/routes/` and run `bun run codege
 
 ```
 app/routes/               File-based routes: page.tsx, layout.tsx, route.ts (load, preload), error.tsx,
-                          [param], [...rest], (group), _private; api/ holds one procedure per file
+                          [param], [...rest], (group), _private; api/ holds one procedure per file,
+                          _middleware.ts guards, (group) folders
 app/routes.gen.ts         GENERATED route tree (route() calls)
 app/router.ts             createRouter(routeTree): Router, Link, navigate, preload
 app/rpc.ts                createRpcClient<typeof procedures>()
@@ -76,6 +77,14 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - **Procedures** are files in `app/routes/api/`, each `export default query(...)` or `mutation(...)`. Their place in
   the folder is their name: `api/todos/add.ts` is `rpc.api.todos.add()`, `/api/todos/add` over HTTP, and the key
   `"todos.add"` on the WebSocket and in `createLiveQuery`. Handlers never see a Request or socket, only `ctx`.
+- **Middleware** (decided with the user): `_middleware.ts` in `app/routes/api/` guards its folder and below; `(group)`
+  folders add no name. The folder is the runtime boundary: the generator wraps each procedure in `guard()` calls in
+  `server/api.gen.ts`, outermost folder first. Builders (`createProcedures<Ctx>()`) only carry types; `guard()`
+  and `createRpcServer`'s `ProcedureTreeFor<Ctx>` check that each procedure gets the context it expects. It runs
+  per call (both transports), before input validation. Several in one folder: `export default chain(a, b, ...)`
+  (typed overloads, up to 6). Tag subscriptions are not calls and are not guarded yet.
+- **Origin check**: built into `createRpcServer`. The WebSocket upgrade and every POST from a browser page on
+  another origin are refused (`allowedOrigins` to extend); requests without an Origin header pass.
 - **Server-only code** (`app/routes/api/`, `server/`) must never reach the browser: the dev plugin rejects it, and
   `buildApp()` fails if a browser chunk contains it. `import type` is always fine.
 - **Invalidation** is tag-based and lives in the server core: after any mutation (either transport), its tags are

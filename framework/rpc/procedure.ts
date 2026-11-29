@@ -28,6 +28,118 @@ export interface AnyProcedure {
     readonly input: StandardSchemaV1 | undefined;
     readonly tags: readonly string[] | ((input: never, output: never) => readonly string[]) | undefined;
     readonly handler: (ctx: never, input: never) => unknown;
+    /** The middleware it runs behind, outermost first. Set by `guard()`, which the route generator calls. */
+    readonly middleware?: readonly AnyMiddleware[];
+}
+
+// ---------------------------------------------------------------------------
+// Middleware
+// ---------------------------------------------------------------------------
+
+/** Which call a middleware is running for. */
+export interface CallInfo {
+    /** Dotted, as the client names it: "todos.add". */
+    key: string;
+    kind: ProcedureKind;
+    transport: "http" | "socket";
+}
+
+declare const resultBrand: unique symbol;
+/** What `next()` resolves with; a middleware returns it (or throws). Opaque on purpose. */
+export interface CallResult {
+    readonly [resultBrand]: true;
+}
+
+export interface MiddlewareArgs<In, Out> {
+    /** The context so far: from `createContext`, as narrowed by the middleware outside this one. */
+    ctx: In;
+    call: CallInfo;
+    /** Runs the rest of the chain, then the procedure, with the context it is given. */
+    next: (ctx: Out) => Promise<CallResult>;
+}
+
+/**
+ * Code that runs around every procedure call in a folder of `app/routes/api/`,
+ * over HTTP and over the WebSocket alike. See `middleware` from `createProcedures()`.
+ */
+export interface Middleware<In, Out> {
+    readonly "~middleware": (args: MiddlewareArgs<In, Out>) => Promise<CallResult>;
+}
+
+/** Any middleware, as the server runs it. */
+export interface AnyMiddleware {
+    readonly "~middleware": (args: MiddlewareArgs<never, never>) => Promise<CallResult>;
+}
+
+/**
+ * Combines middlewares into one, run left to right, each receiving the context the
+ * previous one passed to `next()`. It only compiles if every middleware accepts what
+ * the one before it gives. Use it to export several from a single `_middleware.ts`,
+ * keeping each reusable on its own (in a private `_` file, or in server/).
+ *
+ * @example
+ * // app/routes/api/(authed)/_middleware.ts
+ * export default chain(requireUser, rateLimit, auditLog);
+ */
+export function chain<A, B, C>(m1: Middleware<A, B>, m2: Middleware<B, C>): Middleware<A, C>;
+export function chain<A, B, C, D>(m1: Middleware<A, B>, m2: Middleware<B, C>, m3: Middleware<C, D>): Middleware<A, D>;
+export function chain<A, B, C, D, E>(
+    m1: Middleware<A, B>,
+    m2: Middleware<B, C>,
+    m3: Middleware<C, D>,
+    m4: Middleware<D, E>,
+): Middleware<A, E>;
+export function chain<A, B, C, D, E, F>(
+    m1: Middleware<A, B>,
+    m2: Middleware<B, C>,
+    m3: Middleware<C, D>,
+    m4: Middleware<D, E>,
+    m5: Middleware<E, F>,
+): Middleware<A, F>;
+export function chain<A, B, C, D, E, F, G>(
+    m1: Middleware<A, B>,
+    m2: Middleware<B, C>,
+    m3: Middleware<C, D>,
+    m4: Middleware<D, E>,
+    m5: Middleware<E, F>,
+    m6: Middleware<F, G>,
+): Middleware<A, G>;
+export function chain(...middleware: { readonly "~middleware": unknown }[]): { readonly "~middleware": unknown } {
+    type Erased = (args: MiddlewareArgs<unknown, unknown>) => Promise<CallResult>;
+    // The overloads checked that each step accepts the previous step's output.
+    const steps = middleware.map((entry) => entry["~middleware"] as unknown as Erased);
+    const run: Erased = (args) => {
+        const step = (index: number, ctx: unknown): Promise<CallResult> => {
+            const current = steps[index];
+            return current ? current({ ctx, call: args.call, next: (next) => step(index + 1, next) }) : args.next(ctx);
+        };
+        return step(0, args.ctx);
+    };
+    return { "~middleware": run };
+}
+
+/** The same procedure, as seen from outside a middleware: it now takes `In` as its context. */
+export type Guarded<P, In> =
+    P extends Procedure<infer Kind, infer _Ctx, infer ClientInput, infer Input, infer Output>
+        ? Procedure<Kind, In, ClientInput, Input, Output>
+        : never;
+
+/**
+ * Puts a procedure behind a middleware: every call runs the middleware first, and the
+ * handler receives the context it passes to `next()`. The route generator writes these
+ * calls into server/api.gen.ts for each `_middleware.ts` above a procedure, so a
+ * procedure cannot opt out of its folder's middleware.
+ *
+ * It is also the type check that keeps folders and builders in agreement: it fails to
+ * compile when the procedure's handler expects more context than the middleware gives
+ * (`authed.query` in a folder without the session check, for example).
+ */
+export function guard<In, Out, P extends AnyProcedure>(
+    middleware: Middleware<In, Out>,
+    procedure: P & { handler: (ctx: Out, input: never) => unknown },
+): Guarded<P, In> {
+    const chain = [middleware as unknown as AnyMiddleware, ...(procedure.middleware ?? [])];
+    return { ...procedure, middleware: chain } as unknown as Guarded<P, In>;
 }
 
 /**
@@ -38,6 +150,17 @@ export interface AnyProcedure {
  */
 export interface ProcedureTree {
     readonly [name: string]: AnyProcedure | ProcedureTree;
+}
+
+/**
+ * A procedure tree whose every procedure accepts `Ctx` as its context, directly or
+ * through the middleware guard() put in front of it. createRpcServer requires it of
+ * its procedures, with `Ctx` being what its `context` option builds: a procedure that
+ * expects more (`ctx.user`) without a middleware above it to provide it fails to compile.
+ */
+export interface ProcedureTreeFor<Ctx> {
+    readonly [name: string]:
+        (AnyProcedure & { readonly handler: (ctx: Ctx, input: never) => unknown }) | ProcedureTreeFor<Ctx>;
 }
 
 /** Tells a procedure apart from a branch of the tree. */
@@ -95,9 +218,14 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
 
 /**
  * Gives you `query` and `mutation`, the two ways to define a backend procedure,
- * with handlers typed to receive your app's context (who is calling, a database...).
- * Call it once (the app does, in server/procedures.ts) and define every procedure
- * with the result.
+ * with handlers typed to receive your app's context (who is calling, a database...),
+ * and `middleware` to guard folders of them. Call it once per kind of context (the
+ * app does, in server/procedures.ts) and define every procedure with the result.
+ *
+ * The builders only carry types. What actually runs before a procedure is decided by
+ * the `_middleware.ts` files in its folders, and server/api.gen.ts checks the two
+ * agree: a procedure built for a context with a `user` must sit below a middleware
+ * that provides one.
  *
  * Each procedure can have:
  * - `input`: a schema (valibot, zod, anything implementing Standard Schema). The raw
@@ -155,5 +283,25 @@ export function createProcedures<Ctx>() {
         return build("mutation", definition);
     }
 
-    return { query, mutation };
+    /**
+     * Defines a middleware that receives this builder's context and passes `Out` on.
+     * Export it as the default of a `_middleware.ts` in `app/routes/api/`: it then runs
+     * around every procedure in that folder and below, over both transports. Throw an
+     * `RpcError` to refuse the call; call `next(ctx)` to go on, with a narrower context
+     * if you like, and return what it gives back. Code after `await next()` runs once the
+     * procedure is done (timing, logging).
+     *
+     * @example
+     * // app/routes/api/(authed)/_middleware.ts
+     * export default middleware<AuthedContext>(async ({ ctx, next }) => {
+     *     const user = await sessions.userFor(ctx.sessionId);
+     *     if (!user) throw new RpcError("UNAUTHORIZED", "Log in first");
+     *     return next({ ...ctx, user });
+     * });
+     */
+    function middleware<Out = Ctx>(run: (args: MiddlewareArgs<Ctx, Out>) => Promise<CallResult>): Middleware<Ctx, Out> {
+        return { "~middleware": run };
+    }
+
+    return { query, mutation, middleware };
 }

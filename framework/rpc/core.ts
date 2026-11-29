@@ -1,6 +1,6 @@
-// Transport-agnostic execution: validate, run, compute tags. Both adapters call this.
+// Transport-agnostic execution: middleware, validate, run, compute tags. Both adapters call this.
 import { RpcError, toIssues } from "./errors.ts";
-import type { AnyProcedure } from "./procedure.ts";
+import type { AnyProcedure, CallInfo, CallResult, MiddlewareArgs } from "./procedure.ts";
 
 export interface ProcedureResult {
     data: unknown;
@@ -8,13 +8,56 @@ export interface ProcedureResult {
     tags: string[];
 }
 
+type ErasedMiddleware = (args: MiddlewareArgs<unknown, unknown>) => Promise<CallResult>;
+
 /**
- * Runs one procedure call, the same way for every transport: validates the raw input
- * with the procedure's schema (throwing INVALID_INPUT with the issues if it does not
- * fit), calls the handler with the context and the validated input, and works out
- * the tags. Publishing invalidations is left to the caller.
+ * Runs one procedure call, the same way for every transport: its middleware first,
+ * outermost first, each passing a context to the next; then the procedure itself.
+ * Middleware runs before input validation, so a refused caller learns nothing about
+ * the input's expected shape. Publishing invalidations is left to the caller.
  */
-export async function runProcedure(procedure: AnyProcedure, ctx: unknown, rawInput: unknown): Promise<ProcedureResult> {
+export async function runProcedure(
+    procedure: AnyProcedure,
+    ctx: unknown,
+    rawInput: unknown,
+    call: CallInfo,
+): Promise<ProcedureResult> {
+    // guard() checked at compile time that each middleware hands the next one the
+    // context it expects; at runtime they are chained as they were declared.
+    const chain = (procedure.middleware ?? []).map(
+        (middleware) => middleware["~middleware"] as unknown as ErasedMiddleware,
+    );
+    // CallResult is opaque to middleware authors; here it is the ProcedureResult underneath.
+    const step = async (index: number, current: unknown): Promise<ProcedureResult> => {
+        const run = chain[index];
+        if (!run) {
+            return runHandler(procedure, current, rawInput);
+        }
+        let called = false;
+        const result = await run({
+            ctx: current,
+            call,
+            next: async (nextCtx) => {
+                if (called) {
+                    throw new Error(`Middleware for ${call.key} called next() twice`);
+                }
+                called = true;
+                return (await step(index + 1, nextCtx)) as unknown as CallResult;
+            },
+        });
+        if (!called) {
+            throw new Error(`Middleware for ${call.key} returned without calling next() or throwing`);
+        }
+        return result as unknown as ProcedureResult;
+    };
+    return step(0, ctx);
+}
+
+/**
+ * Validates the raw input with the procedure's schema (throwing INVALID_INPUT with the
+ * issues if it does not fit), calls the handler, and works out the tags.
+ */
+async function runHandler(procedure: AnyProcedure, ctx: unknown, rawInput: unknown): Promise<ProcedureResult> {
     let input: unknown = undefined;
     if (procedure.input) {
         const result = await procedure.input["~standard"].validate(rawInput);
