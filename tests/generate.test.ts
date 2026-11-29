@@ -24,6 +24,11 @@ async function project(files: Record<string, string>): Promise<string> {
 }
 
 const component = "export default function Component() { return null; }\n";
+const withOutlet = [
+    'import { Outlet } from "@/framework/router/router.tsx";',
+    "export default function Component() { return <Outlet />; }",
+    "",
+].join("\n");
 const procedure = 'export default query({ handler: () => "ok" });\n';
 
 const pagesOf = (root: string) => Bun.file(join(root, "app", "routes.gen.ts")).text();
@@ -45,9 +50,13 @@ test("folders become nested routes; the root layout is static, everything else l
     const root = await project({
         "layout.tsx": component,
         "page.tsx": component,
-        "todos/layout.tsx": component,
-        "todos/page.tsx": component,
-        "todos/route.ts": "export const load = () => 1;\nexport const preload = 'none';\n",
+        "route.ts": "export const load = () => 1;\n",
+        "settings/layout.tsx": withOutlet,
+        "settings/page.tsx": component,
+        "settings/error.tsx": component,
+        "settings/profile/page.tsx": component,
+        "todos/page.tsx": withOutlet,
+        "todos/route.ts": 'export const load = () => 1;\nexport const preload = "none";\n',
         "todos/[id]/page.tsx": component,
         "todos/[id]/error.tsx": component,
         "[...rest]/page.tsx": component,
@@ -59,9 +68,16 @@ test("folders become nested routes; the root layout is static, everything else l
 
     expect(code).toContain('import root_layout from "./routes/layout.tsx";');
     expect(code).toContain('route({ path: "/", component: root_layout, children: [');
-    expect(code).toContain('route({ path: "", component: lazy(() => import("./routes/page.tsx")) })');
+    // route.ts and error.tsx next to a layout belong to the page, the layout's "" child.
     expect(code).toContain(
-        'path: "todos", component: lazy(() => import("./routes/todos/layout.tsx")), load: todos_route.load, preload: todos_route.preload',
+        'route({ path: "", component: lazy(() => import("./routes/page.tsx")), load: root_route.load })',
+    );
+    expect(code).toContain(
+        'route({ path: "settings", component: lazy(() => import("./routes/settings/layout.tsx")), children: [ route({ path: "", component: lazy(() => import("./routes/settings/page.tsx")), error: settings_error })',
+    );
+    // Without a layout, child folders nest inside the page itself.
+    expect(code).toContain(
+        'path: "todos", component: lazy(() => import("./routes/todos/page.tsx")), load: todos_route.load, preload: todos_route.preload, page: true, children: [',
     );
     expect(code).toContain(
         'path: ":id", component: lazy(() => import("./routes/todos/[id]/page.tsx")), error: todos_id_error',
@@ -74,16 +90,31 @@ test("folders become nested routes; the root layout is static, everything else l
     expect(code).not.toContain("_components");
 });
 
+test("an outlet imported under another name counts", async () => {
+    const root = await project({
+        "layout.tsx": component,
+        "page.tsx": component,
+        "spells/page.tsx": [
+            'import { Outlet as Modal } from "@/framework/router/router.tsx";',
+            "export default function Spells() { return <Modal />; }",
+            "",
+        ].join("\n"),
+        "spells/[id]/page.tsx": component,
+    });
+    await generateRoutes({ root });
+    expect(flat(await pagesOf(root))).toContain("page: true");
+});
+
 test("folders without a layout add their segment to the routes below", async () => {
     const root = await project({
         "layout.tsx": component,
         "users/[name]/page.tsx": component,
-        "users/[name]/posts/page.tsx": component,
+        "users/new/page.tsx": component,
     });
     await generateRoutes({ root });
     const code = flat(await pagesOf(root));
     expect(code).toContain('path: "users/:name", component: lazy(() => import("./routes/users/[name]/page.tsx"))');
-    expect(code).toContain('path: "users/:name/posts", component:');
+    expect(code).toContain('path: "users/new", component:');
 });
 
 test("api/ becomes the procedure tree; private files are skipped", async () => {
@@ -130,7 +161,48 @@ test.each([
     [
         "route.ts without a page",
         { "layout.tsx": component, "page.tsx": component, "settings/route.ts": "export const load = () => 1;\n" },
-        "need a page.tsx or layout.tsx",
+        "need a page.tsx next to them",
+    ],
+    [
+        "route.ts for a layout",
+        {
+            "layout.tsx": component,
+            "page.tsx": component,
+            "todos/layout.tsx": withOutlet,
+            "todos/route.ts": "export const load = () => 1;\n",
+            "todos/[id]/page.tsx": component,
+        },
+        "a layout has no loader or error screen of its own",
+    ],
+    [
+        "a page with child routes but no outlet",
+        {
+            "layout.tsx": component,
+            "page.tsx": component,
+            "todos/page.tsx": component,
+            "todos/[id]/page.tsx": component,
+        },
+        "never renders <Outlet />",
+    ],
+    [
+        "a page whose outlet is only mentioned in a comment",
+        {
+            "layout.tsx": component,
+            "page.tsx": component,
+            "todos/page.tsx": `// renders <Outlet /> one day\n${component}`,
+            "todos/[id]/page.tsx": component,
+        },
+        "never renders <Outlet />",
+    ],
+    [
+        "an index group inside a page with children",
+        {
+            "layout.tsx": component,
+            "page.tsx": component,
+            "todos/page.tsx": withOutlet,
+            "todos/(index)/page.tsx": component,
+        },
+        "both match /todos",
     ],
     [
         "two routes for one URL",

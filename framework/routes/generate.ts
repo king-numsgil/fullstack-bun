@@ -58,6 +58,8 @@ interface PageFolder {
     segment: string;
     layout?: string;
     page?: string;
+    /** Whether page.tsx renders an <Outlet />, which it must if child folders nest inside it. */
+    pageRendersOutlet: boolean;
     error?: string;
     /** route.ts, with the names it exports. */
     route?: { file: string; exports: string[] };
@@ -87,10 +89,32 @@ function segmentFor(name: string, dir: string): string {
 const findFile = (names: Set<string>, base: string, extensions: string[]) =>
     extensions.map((extension) => `${base}${extension}`).find((file) => names.has(file));
 
+/**
+ * Whether a component file uses `Outlet` (or the name it imports it as) outside its
+ * imports. It reads the transpiled code, so comments and type-only mentions do not
+ * count. It cannot see an outlet rendered by another file's component: render it in
+ * the page itself.
+ */
+function rendersOutlet(source: string): boolean {
+    const code = new Bun.Transpiler({ loader: "tsx" }).transformSync(source);
+    const names = new Set<string>();
+    for (const [, specifiers] of code.matchAll(/import\s*\{([^}]*)\}\s*from/g)) {
+        for (const specifier of (specifiers ?? "").split(",")) {
+            const [imported, local] = specifier.trim().split(/\s+as\s+/);
+            if (imported === "Outlet") {
+                names.add(local ?? imported);
+            }
+        }
+    }
+    const body = code.replace(/^\s*import\b[^;]*;/gm, "");
+    // `.Outlet` covers a namespace import (`router.Outlet`).
+    return /\.Outlet\b/.test(body) || [...names].some((name) => new RegExp(`\\b${name}\\b`).test(body));
+}
+
 async function scanPages(dir: string, segment: string, isRoot: boolean): Promise<PageFolder> {
     const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
     const files = new Set(entries.filter((entry) => entry.isFile()).map((entry) => entry.name));
-    const folder: PageFolder = { dir, segment, children: [] };
+    const folder: PageFolder = { dir, segment, pageRendersOutlet: false, children: [] };
 
     const layout = findFile(files, "layout", [".tsx", ".jsx"]);
     const page = findFile(files, "page", [".tsx", ".jsx"]);
@@ -101,6 +125,7 @@ async function scanPages(dir: string, segment: string, isRoot: boolean): Promise
     }
     if (page) {
         folder.page = join(dir, page);
+        folder.pageRendersOutlet = rendersOutlet(await Bun.file(folder.page).text());
     }
     if (error) {
         folder.error = join(dir, error);
@@ -176,10 +201,10 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
     const imports: Imports = { lines: [], names: new Map(), from: config.routesDir };
     const patterns = new Map<string, string>();
 
-    const component = (file: string, isRootLayout: boolean) => {
-        if (isRootLayout) {
-            // The root layout is on every page: bundle it with the app instead of lazy-loading it.
-            const name = importName(imports, file, "layout");
+    const component = (file: string, isRoot: boolean, role: "layout" | "page") => {
+        if (isRoot) {
+            // The root route is on every page: bundle it with the app instead of lazy-loading it.
+            const name = importName(imports, file, role);
             imports.lines.push(`import ${name} from ${JSON.stringify(specifier(config.pagesFile, file))};`);
             return name;
         }
@@ -226,15 +251,34 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
         return `route({ ${all.join(", ")} })`;
     };
 
-    /** The route() calls for a folder. `prefix` carries the URL of parent folders without a layout. */
+    /**
+     * The route() calls for a folder. `prefix` carries the URL of parent folders without
+     * a route of their own. route.ts and error.tsx always belong to page.tsx.
+     * - With layout.tsx: a layout route; page.tsx is its "" child, and child folders
+     *   are its other children, replacing the page in the layout's outlet.
+     * - With only page.tsx: a page route; child folders nest inside it (`page: true`),
+     *   rendering in its outlet while it stays on screen.
+     * - With neither: the folder only adds its segment to the routes below.
+     */
     function routesFor(folder: PageFolder, prefix: string, absolute: string, isRoot: boolean): string[] {
         const path = joinSegments(prefix, folder.segment);
         const fullPath = joinSegments(absolute, folder.segment);
+        const orphan = folder.route?.file ?? folder.error;
+        if (orphan && !folder.page) {
+            throw new RouteGenerationError(
+                folder.layout
+                    ? `${posix(orphan)}: route.ts and error.tsx belong to a page.tsx next to them; a layout has no loader or error screen of its own. Move the data into a page that renders <Outlet />.`
+                    : `${posix(orphan)}: route.ts and error.tsx need a page.tsx next to them.`,
+            );
+        }
+
         if (folder.layout) {
             const children: string[] = [];
             if (folder.page) {
                 claim(fullPath, folder.page);
-                children.push(routeCall([`path: ""`, `component: ${component(folder.page, false)}`]));
+                children.push(
+                    routeCall([`path: ""`, `component: ${component(folder.page, false, "page")}`, ...options(folder)]),
+                );
             }
             for (const child of folder.children) {
                 children.push(...routesFor(child, "", fullPath, false));
@@ -246,35 +290,32 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
             }
             return [
                 routeCall(
-                    [
-                        `path: ${JSON.stringify(path)}`,
-                        `component: ${component(folder.layout, isRoot)}`,
-                        ...options(folder),
-                    ],
+                    [`path: ${JSON.stringify(path)}`, `component: ${component(folder.layout, isRoot, "layout")}`],
                     children,
                 ),
             ];
         }
-        const out: string[] = [];
+
         if (folder.page) {
             claim(fullPath, folder.page);
-            out.push(
-                routeCall([
-                    `path: ${JSON.stringify(path)}`,
-                    `component: ${component(folder.page, false)}`,
-                    ...options(folder),
-                ]),
-            );
-        } else if (folder.route || folder.error) {
-            const orphan = folder.route?.file ?? folder.error ?? folder.dir;
-            throw new RouteGenerationError(
-                `${posix(orphan)}: route.ts and error.tsx need a page.tsx or layout.tsx next to them.`,
-            );
+            const children = folder.children.flatMap((child) => routesFor(child, "", fullPath, false));
+            const fields = [
+                `path: ${JSON.stringify(path)}`,
+                `component: ${component(folder.page, isRoot, "page")}`,
+                ...options(folder),
+            ];
+            if (children.length === 0) {
+                return [routeCall(fields)];
+            }
+            if (!folder.pageRendersOutlet) {
+                throw new RouteGenerationError(
+                    `${posix(folder.page)}: this page has child routes in its folder but never renders <Outlet />, so they could never show. Render <Outlet /> in the page, or add a layout.tsx if the children should replace the page instead.`,
+                );
+            }
+            return [routeCall([...fields, "page: true"], children)];
         }
-        for (const child of folder.children) {
-            out.push(...routesFor(child, path, fullPath, false));
-        }
-        return out;
+
+        return folder.children.flatMap((child) => routesFor(child, path, fullPath, false));
     }
 
     const routes = routesFor(rootFolder, "", "/", true);
@@ -402,10 +443,13 @@ async function writeIfChanged(file: string, code: string): Promise<boolean> {
  * files it rewrote.
  *
  * Conventions, folder by folder:
- * - `layout.tsx`: a layout around the child routes, which it shows with `<Outlet />`.
- * - `page.tsx`: the page at this folder's URL.
- * - `error.tsx`: what to show when this route fails.
- * - `route.ts`: route options: `export const load` and `export const preload`.
+ * - `page.tsx`: the page at this folder's URL. Without a layout.tsx, child folders
+ *   render inside it, in its `<Outlet />` (which it must render), while it stays on screen.
+ * - `layout.tsx`: a shell around the child routes, which replace each other in its
+ *   `<Outlet />`; page.tsx is then the child shown at the folder's own URL.
+ * - `error.tsx`: what to show when the page fails.
+ * - `route.ts`: the page's options: `export const load` and `export const preload`.
+ *   Layouts have no route.ts or error.tsx of their own.
  * - `[id]`: a URL param, `[...rest]`: the rest of the URL, `(name)`: a group (no URL part).
  * - `api/`: procedures, one file each, exporting `query()` or `mutation()` as default.
  * - Anything starting with `_` is private: helpers, stores, components.

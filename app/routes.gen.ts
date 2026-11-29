@@ -17,10 +17,10 @@ export const routeTree = [
             route({ path: "*", component: lazy(() => import("./routes/[...rest]/page.tsx")) }),
             route({
                 path: "todos",
-                component: lazy(() => import("./routes/todos/layout.tsx")),
+                component: lazy(() => import("./routes/todos/page.tsx")),
                 load: todos_route.load,
+                page: true,
                 children: [
-                    route({ path: "", component: lazy(() => import("./routes/todos/page.tsx")) }),
                     route({
                         path: ":id",
                         component: lazy(() => import("./routes/todos/[id]/page.tsx")),

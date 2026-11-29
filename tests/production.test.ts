@@ -84,8 +84,8 @@ test("the / page arrives through the preload and renders", async () => {
     expect(scripts).toContain(build.preloaded[0] ?? "");
 });
 
-test("once the page has loaded, layouts download in the background; pages wait for intent", async () => {
-    const layout = build.chunks.get("app/routes/todos/layout.tsx");
+test("once the page has loaded, routes with children download in the background; others wait for intent", async () => {
+    const layout = build.chunks.get("app/routes/todos/page.tsx");
     const todoPage = build.chunks.get("app/routes/todos/[id]/page.tsx");
     expect(layout).toBeDefined();
     expect(todoPage).toBeDefined();

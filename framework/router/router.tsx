@@ -40,7 +40,7 @@ export interface ErrorProps {
  * - "eager": once the current page has loaded, while the browser is idle.
  * - "intent": when a link to it is hovered or focused.
  * - "none": only when it is actually visited.
- * Defaults: "eager" for layouts (many pages need them), "intent" for pages.
+ * Defaults: "eager" for routes with children (many pages need them), "intent" for the others.
  * Whatever the policy, a route being visited loads its whole chain at once.
  */
 export type PreloadPolicy = "eager" | "intent" | "none";
@@ -57,13 +57,14 @@ export interface AnyRoute {
     load?: (context: never) => unknown;
     error?: Component<ErrorProps>;
     preload?: PreloadPolicy;
+    page?: boolean;
     children?: readonly AnyRoute[];
 }
 
-export interface RouteDefinition<P extends string, D, C extends readonly AnyRoute[]> {
+export interface RouteDefinition<P extends string, D, C extends readonly AnyRoute[], Page extends boolean = boolean> {
     /** Relative to the parent route: "todos" under "/" is "/todos", "" is the parent's own URL. */
     path: P;
-    /** For a route with children, the layout: it renders the matched child with <Outlet />. */
+    /** For a route with children, it renders the matched child with <Outlet />. */
     component: Component<RouteProps<P, D>>;
     /**
      * Fetches the route's data. It starts as soon as the URL matches, for every route
@@ -76,7 +77,14 @@ export interface RouteDefinition<P extends string, D, C extends readonly AnyRout
     error?: Component<ErrorProps>;
     /** When to download this route's code ahead of a visit; see PreloadPolicy. */
     preload?: PreloadPolicy;
-    /** A route with children only matches through one of them. */
+    /**
+     * For a route with children. Without it, the route is a layout: it only matches
+     * through one of its children, which replace each other in its outlet. With
+     * `page: true`, it is a page of its own that also matches its own URL, with an
+     * empty outlet; its children render inside it while it stays on screen (a modal
+     * over a list, a detail pane next to it).
+     */
+    page?: Page;
     children?: C;
 }
 
@@ -86,14 +94,24 @@ export interface RouteDefinition<P extends string, D, C extends readonly AnyRout
  * contextually typed as AnyRoute, and TypeScript would otherwise infer a leaf's C from
  * that (readonly AnyRoute[]) instead of defaulting to [], erasing every path below.
  */
-export function route<const P extends string, D = undefined, const C extends readonly AnyRoute[] = []>(
-    definition: RouteDefinition<P, D, C>,
-): RouteDefinition<NoInfer<P>, NoInfer<D>, NoInfer<C>> {
+export function route<
+    const P extends string,
+    D = undefined,
+    const C extends readonly AnyRoute[] = [],
+    const Page extends boolean = false,
+>(definition: RouteDefinition<P, D, C, Page>): RouteDefinition<NoInfer<P>, NoInfer<D>, NoInfer<C>, NoInfer<Page>> {
     return definition;
 }
 
 /** Remaining nesting depth for RoutePaths: without a bound, the generic AnyRoute recurses forever. */
 type Deeper = [never, 0, 1, 2, 3, 4, 5, 6, 7];
+
+/** The route's own path if it matches by itself despite having children (`page: true`). */
+type OwnPath<T, P extends string> = T extends { page?: infer Page }
+    ? [Exclude<Page, undefined>] extends [true]
+        ? P
+        : never
+    : never;
 
 /** Every full path a route tree can match: "/" + "todos" + ":id" → "/todos/:id". Up to 8 levels deep. */
 export type RoutePaths<T, Depth extends number = 8> = [Depth] extends [never]
@@ -102,7 +120,7 @@ export type RoutePaths<T, Depth extends number = 8> = [Depth] extends [never]
       ? NonNullable<C> extends readonly []
           ? P
           : NonNullable<C> extends readonly (infer Child)[]
-            ? JoinPath<P, RoutePaths<Child, Deeper[Depth]>>
+            ? JoinPath<P, RoutePaths<Child, Deeper[Depth]>> | OwnPath<T, P>
             : P
       : never;
 
@@ -128,6 +146,10 @@ function flatten(routes: readonly AnyRoute[], parentPattern = "", parentChain: A
         const pattern = joinPaths(parentPattern, definition.path);
         const chain = [...parentChain, definition];
         if (definition.children && definition.children.length > 0) {
+            if (definition.page) {
+                // First, so that it wins a tie against a "*" child at the same URL.
+                out.push({ chain, path: compilePath(pattern), order: out.length });
+            }
             flatten(definition.children, pattern, chain, out);
         } else {
             out.push({ chain, path: compilePath(pattern), order: out.length });
@@ -181,24 +203,30 @@ function DefaultError(props: ErrorProps) {
 interface OutletState {
     depth: number;
     Level: Component<{ depth: number }>;
+    /** Whether a child route is matched at this depth. */
+    filled: Accessor<boolean>;
 }
 
 const OutletContext = createContext<OutletState | null>(null);
 
 /**
- * Where a layout renders its matched child route. `fallback` shows while the
- * child's chunk or data loads, keeping the layout itself on screen.
+ * Where a route renders its matched child route. `fallback` shows while the
+ * child's chunk or data loads, keeping the route itself on screen. `empty` shows
+ * when no child is matched, which happens on a `page: true` route's own URL
+ * (/spells, with /spells/:id as its child).
  */
-export function Outlet(props: { fallback?: SolidElement }) {
+export function Outlet(props: { fallback?: SolidElement; empty?: SolidElement }) {
     const outlet = useContext(OutletContext);
     if (!outlet) {
         return null;
     }
     const Next = outlet.Level;
     return (
-        <Loading fallback={props.fallback}>
-            <Next depth={outlet.depth} />
-        </Loading>
+        <Show when={outlet.filled()} fallback={props.empty}>
+            <Loading fallback={props.fallback}>
+                <Next depth={outlet.depth} />
+            </Loading>
+        </Show>
     );
 }
 
@@ -389,7 +417,13 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
                             // Retrying drops the loader's result and bumps `attempt`: a fresh
                             // view, so the loader runs again.
                             <Errored fallback={(error) => <Fallback error={error()} retry={retry} />}>
-                                <OutletContext value={{ depth: props.depth + 1, Level }}>
+                                <OutletContext
+                                    value={{
+                                        depth: props.depth + 1,
+                                        Level,
+                                        filled: () => !!chain()?.[props.depth + 1],
+                                    }}
+                                >
                                     <Dynamic component={active.component} params={params()} data={active.data} />
                                 </OutletContext>
                             </Errored>

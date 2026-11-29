@@ -69,7 +69,7 @@ test("links navigate without a page load; the root layout stays", async () => {
     );
 });
 
-test("an index route fills the layout's outlet", async () => {
+test("a page with children shows its outlet's empty state at its own URL", async () => {
     expect(await text("#todos-index")).toBe("Pick a todo to see it here.");
 });
 

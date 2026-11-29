@@ -49,15 +49,14 @@ The repository contains a small todo app that uses every feature. The snippets b
 
 ```
 app/routes/
-  layout.tsx              the layout around every page (nav + <Outlet />)
+  layout.tsx              the shell around every page (nav + <Outlet />)
   page.tsx                /
-  [...rest]/page.tsx      any other URL: "not found", inside the layout
+  [...rest]/page.tsx      any other URL: "not found", inside the shell
   todos/
-    layout.tsx            the layout of /todos/... (the list + <Outlet />)
+    page.tsx              /todos: the list, plus an <Outlet /> where a todo opens
     route.ts              its loader: fetches the list
-    page.tsx              /todos
     [id]/
-      page.tsx            /todos/12
+      page.tsx            /todos/12, shown inside the list page
       route.ts            its loader: fetches that todo
       error.tsx           shown if that fails
   api/
@@ -68,16 +67,27 @@ app/routes/
       _store.ts           a private helper: files starting with _ are not routes
 ```
 
-| Name         | Meaning                                                                    |
-| ------------ | -------------------------------------------------------------------------- |
-| `page.tsx`   | The page at this folder's URL                                              |
-| `layout.tsx` | Wraps the pages below it; shows the current one where it puts `<Outlet />` |
-| `route.ts`   | `export const load` (the data) and optionally `export const preload`       |
-| `error.tsx`  | What to show when this route fails; the layouts around it stay             |
-| `[id]`       | A URL parameter                                                            |
-| `[...rest]`  | The rest of the URL                                                        |
-| `(name)`     | A group: shares a layout without adding to the URL                         |
-| `_anything`  | Private: components, helpers, stores                                       |
+| Name         | Meaning                                                                         |
+| ------------ | ------------------------------------------------------------------------------- |
+| `page.tsx`   | The page at this folder's URL                                                   |
+| `layout.tsx` | A shell around the pages below it, shown where it puts `<Outlet />`             |
+| `route.ts`   | The page's `export const load` (its data) and optionally `export const preload` |
+| `error.tsx`  | What to show when the page fails; everything around it stays                    |
+| `[id]`       | A URL parameter                                                                 |
+| `[...rest]`  | The rest of the URL                                                             |
+| `(name)`     | A group: shares a layout without adding to the URL                              |
+| `_anything`  | Private: components, helpers, stores                                            |
+
+Child folders go in one of two places, and the folder decides which:
+
+- **Inside the page** (no `layout.tsx`): `/todos/12` opens _inside_ the `/todos` page, which stays on screen with
+  its data. Think of a detail pane next to a list, or a modal over a grid of cards. The page must render
+  `<Outlet />`, or the generator stops with an error, and `<Outlet empty={...} />` is what it shows at its own URL.
+- **Instead of the page** (with `layout.tsx`): the layout is a shell, and the page and the child folders take turns
+  in its outlet. The root folder works this way: the nav stays, and `/` and `/todos` replace each other below it.
+
+`route.ts` and `error.tsx` always belong to `page.tsx`; a layout has no loader of its own. When a shell needs data,
+make it a page with an outlet instead.
 
 A generator turns the folder into two files, `app/routes.gen.ts` and `server/api.gen.ts`, which are committed and
 never edited by hand. The dev server regenerates them as you add, rename or delete files.
@@ -170,10 +180,11 @@ import { Link } from "@/app/router.ts";
 ```
 
 - **Links are typed**: `<Link href="/todos/12">` is fine, `<Link href="/todoz">` fails type checking.
-- **Layouts stay mounted** while you move between their pages: the todo list does not reload when you switch todos.
-- **Code downloads in parallel**: opening `/todos/12` fetches the todos layout and the todo page at the same time,
-  and the data alongside them. Layouts are downloaded in the background once the first page has loaded; pages when a
-  link to them is hovered. `route.ts` can change that with `export const preload = "eager" | "intent" | "none"`.
+- **Parents stay mounted** while you move between their children: the todo list does not reload when you switch
+  todos.
+- **Code downloads in parallel**: opening `/todos/12` fetches the todos page and the todo page at the same time,
+  and the data alongside them. Routes with children are downloaded in the background once the first page has
+  loaded; the others when a link to them is hovered. `route.ts` can change that with `export const preload = "eager" | "intent" | "none"`.
 
 ### 6. Style with Panda CSS
 

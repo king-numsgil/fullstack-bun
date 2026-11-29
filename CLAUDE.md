@@ -82,15 +82,19 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   published through Bun pub/sub, and `createLiveQuery` refetches with Solid's `refresh()`.
 - **Wire format**: the WebSocket carries seroval trees (Dates, Maps... survive). HTTP is plain JSON unless the
   client asks for `application/vnd.seroval+json`.
-- **Router**: the root layout is bundled with the app, every other route is lazy. On every navigation the router
-  starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: layouts
-  "eager" (idle download), pages "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the
+- **Route folders** (decided with the user): `route.ts` and `error.tsx` always belong to `page.tsx`; layouts have no
+  loader. A folder with `layout.tsx` makes a shell whose children (page.tsx as `""`, plus child folders) replace
+  each other in its outlet. A folder with only `page.tsx` and child folders makes a `page: true` route: it matches
+  its own URL with an empty outlet (`<Outlet empty>`), and its children render inside it. Such a page must render
+  `<Outlet />`; the generator checks the transpiled page source and fails otherwise (an outlet rendered by another
+  file's component is not seen).
+- **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
+  starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: routes
+  with children "eager" (idle download), the others "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the
   HTML, so the server needs no route manifest.
 
 ## Open questions (discuss before building on them)
 
-- In a folder with both `layout.tsx` and `page.tsx`, `route.ts` and `error.tsx` attach to the **layout**, so that
-  folder's index page cannot have its own loader or error screen. This was chosen without the user; raise it.
 - In dev, a route folder created after the server started is not watched by Bun (see gotchas). A fix could be a
   supervising dev process that restarts the server when folders appear.
 

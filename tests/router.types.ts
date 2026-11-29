@@ -49,6 +49,26 @@ export function nestingChecks() {
     return { paths, layoutOnly };
 }
 
+export function pageWithChildrenChecks() {
+    const tree = route({
+        path: "/",
+        component: () => null,
+        children: [
+            route({
+                path: "spells",
+                component: () => null,
+                page: true,
+                children: [route({ path: ":id", component: () => null })],
+            }),
+        ],
+    });
+    // A page with children matches its own URL too.
+    const paths: RoutePaths<typeof tree>[] = ["/spells", "/spells/:id"];
+    // @ts-expect-error: the root is a layout without a "" child
+    const root: RoutePaths<typeof tree> = "/";
+    return { paths, root };
+}
+
 export function componentChecks() {
     const ok = route({ path: "/todos/:id", component: (props: RouteProps<"/todos/:id">) => props.params.id });
     // @ts-expect-error: the component reads params of a different path
