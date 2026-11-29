@@ -4,7 +4,7 @@ import { rpc } from "@/app/rpc.ts";
 import type { load } from "./route.ts";
 
 /** "/todos/:id": `props.data` is the live query route.ts started; failures go to error.tsx. */
-export default function TodoPage(props: RouteProps<":id", ReturnType<typeof load>>) {
+export default function TodoPage(props: RouteProps<"/todos/:id", ReturnType<typeof load>>) {
     return (
         <article>
             <h2 id="todo-detail-title">{props.data().title}</h2>

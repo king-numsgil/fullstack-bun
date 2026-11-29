@@ -18,12 +18,13 @@ import { compilePath, joinPaths, matchPath, type Href, type JoinPath, type Param
 
 export type { Href, Params } from "./paths.ts";
 
-/** Props every route component receives. */
+/**
+ * Props every route component receives. `P` is the route's whole URL pattern, parent
+ * segments included: `RouteProps<"/todos/:id">`. With file-based routes, it is checked
+ * against the route's folder, so a param the URL does not have is a type error.
+ */
 export interface RouteProps<P extends string, D = undefined> {
-    /**
-     * Typed from this route's own pattern; at runtime it also holds the params of
-     * parent routes. Updates in place when navigating within the same route.
-     */
+    /** Every param of the URL, parents' included. Updates in place when navigating within the same route. */
     params: Params<P>;
     /** Whatever the route's `load` returned (for example a live query). */
     data: D;
@@ -45,7 +46,10 @@ export interface ErrorProps {
  */
 export type PreloadPolicy = "eager" | "intent" | "none";
 
-/** What a route's `load` receives. `params` is a signal: read it inside the queries it starts. */
+/**
+ * What a route's `load` receives, for its whole URL pattern (`LoadArgs<"/todos/:id">`).
+ * `params` is a signal: read it inside the queries it starts.
+ */
 export interface LoadArgs<P extends string> {
     params: Accessor<Params<P>>;
 }
@@ -61,18 +65,30 @@ export interface AnyRoute {
     children?: readonly AnyRoute[];
 }
 
-export interface RouteDefinition<P extends string, D, C extends readonly AnyRoute[], Page extends boolean = boolean> {
+export interface RouteDefinition<
+    P extends string,
+    D,
+    C extends readonly AnyRoute[],
+    Page extends boolean = boolean,
+    Full extends string = P,
+> {
     /** Relative to the parent route: "todos" under "/" is "/todos", "" is the parent's own URL. */
     path: P;
+    /**
+     * Type-only: the whole URL pattern, parents included ("/todos/:id"), which the
+     * component's and loader's params are checked against. The route generator fills
+     * it in; without it, only this route's own `path` is known.
+     */
+    fullPath?: Full;
     /** For a route with children, it renders the matched child with <Outlet />. */
-    component: Component<RouteProps<P, D>>;
+    component: Component<RouteProps<NoInfer<Full>, D>>;
     /**
      * Fetches the route's data. It starts as soon as the URL matches, for every route
      * of the chain at once and while their code downloads, instead of waiting for each
      * layout to render. It runs in its own owner, disposed when the route is left, so
      * live queries started here stop listening then.
      */
-    load?: (context: LoadArgs<P>) => D;
+    load?: (context: LoadArgs<NoInfer<Full>>) => D;
     /** Rendered instead of this route (its layouts above stay) when it throws or its data fails. */
     error?: Component<ErrorProps>;
     /** When to download this route's code ahead of a visit; see PreloadPolicy. */
@@ -99,7 +115,10 @@ export function route<
     D = undefined,
     const C extends readonly AnyRoute[] = [],
     const Page extends boolean = false,
->(definition: RouteDefinition<P, D, C, Page>): RouteDefinition<NoInfer<P>, NoInfer<D>, NoInfer<C>, NoInfer<Page>> {
+    const Full extends string = P,
+>(
+    definition: RouteDefinition<P, D, C, Page, Full>,
+): RouteDefinition<NoInfer<P>, NoInfer<D>, NoInfer<C>, NoInfer<Page>, NoInfer<Full>> {
     return definition;
 }
 

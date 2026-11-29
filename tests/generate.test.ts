@@ -1,5 +1,5 @@
 // The route generator, on throwaway route folders in a temporary directory.
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,25 +67,28 @@ test("folders become nested routes; the root layout is static, everything else l
     const code = flat(await pagesOf(root));
 
     expect(code).toContain('import root_layout from "./routes/layout.tsx";');
-    expect(code).toContain('route({ path: "/", component: root_layout, children: [');
+    expect(code).toContain('route({ path: "/", fullPath: "/", component: root_layout, children: [');
     // route.ts and error.tsx next to a layout belong to the page, the layout's "" child.
     expect(code).toContain(
-        'route({ path: "", component: lazy(() => import("./routes/page.tsx")), load: root_route.load })',
+        'route({ path: "", fullPath: "/", component: lazy(() => import("./routes/page.tsx")), load: root_route.load })',
     );
     expect(code).toContain(
-        'route({ path: "settings", component: lazy(() => import("./routes/settings/layout.tsx")), children: [ route({ path: "", component: lazy(() => import("./routes/settings/page.tsx")), error: settings_error })',
+        'route({ path: "settings", fullPath: "/settings", component: lazy(() => import("./routes/settings/layout.tsx")), children: [ route({ path: "", fullPath: "/settings", component: lazy(() => import("./routes/settings/page.tsx")), error: settings_error })',
     );
     // Without a layout, child folders nest inside the page itself.
     expect(code).toContain(
-        'path: "todos", component: lazy(() => import("./routes/todos/page.tsx")), load: todos_route.load, preload: todos_route.preload, page: true, children: [',
+        'path: "todos", fullPath: "/todos", component: lazy(() => import("./routes/todos/page.tsx")), load: todos_route.load, preload: todos_route.preload, page: true, children: [',
+    );
+    // fullPath carries the parents' params, for the types.
+    expect(code).toContain(
+        'path: ":id", fullPath: "/todos/:id", component: lazy(() => import("./routes/todos/[id]/page.tsx")), error: todos_id_error',
     );
     expect(code).toContain(
-        'path: ":id", component: lazy(() => import("./routes/todos/[id]/page.tsx")), error: todos_id_error',
+        'route({ path: "*", fullPath: "/*", component: lazy(() => import("./routes/[...rest]/page.tsx")) })',
     );
-    expect(code).toContain('route({ path: "*", component: lazy(() => import("./routes/[...rest]/page.tsx")) })');
     // A group adds no URL segment; without a layout of its own, its routes join the parent.
     expect(code).toContain(
-        'route({ path: "about", component: lazy(() => import("./routes/(marketing)/about/page.tsx")) })',
+        'route({ path: "about", fullPath: "/about", component: lazy(() => import("./routes/(marketing)/about/page.tsx")) })',
     );
     expect(code).not.toContain("_components");
 });
@@ -113,8 +116,10 @@ test("folders without a layout add their segment to the routes below", async () 
     });
     await generateRoutes({ root });
     const code = flat(await pagesOf(root));
-    expect(code).toContain('path: "users/:name", component: lazy(() => import("./routes/users/[name]/page.tsx"))');
-    expect(code).toContain('path: "users/new", component:');
+    expect(code).toContain(
+        'path: "users/:name", fullPath: "/users/:name", component: lazy(() => import("./routes/users/[name]/page.tsx"))',
+    );
+    expect(code).toContain('path: "users/new", fullPath: "/users/new", component:');
 });
 
 test("api/ becomes the procedure tree; private files are skipped", async () => {
@@ -223,6 +228,8 @@ test("watchRoutes regenerates when a route is added", async () => {
     const root = await project({ "layout.tsx": component, "page.tsx": component });
     await generateRoutes({ root });
     const errors: unknown[] = [];
+    const warnings: string[] = [];
+    const warn = spyOn(console, "warn").mockImplementation((message: string) => void warnings.push(message));
     const stop = watchRoutes({ root }, (error) => errors.push(error));
     try {
         await Bun.sleep(100);
@@ -233,7 +240,10 @@ test("watchRoutes regenerates when a route is added", async () => {
         }
         expect(await pagesOf(root)).toContain('import("./routes/settings/page.tsx")');
         expect(errors).toEqual([]);
+        // The new folder is reported once, as Bun's dev server will not watch it.
+        expect(warnings.filter((message) => message.includes("app/routes/settings/ was created"))).toHaveLength(1);
     } finally {
         stop();
+        warn.mockRestore();
     }
 });

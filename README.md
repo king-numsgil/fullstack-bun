@@ -140,16 +140,19 @@ A route's `route.ts` says what data it needs. `createLiveQuery` calls a query an
 
 ```ts
 // app/routes/todos/[id]/route.ts
-export const load = ({ params }: LoadArgs<":id">) =>
+export const load = ({ params }: LoadArgs<"/todos/:id">) =>
     createLiveQuery(rpc, "todos.get", () => ({ id: Number(params().id) }));
 ```
 
 ```tsx
 // app/routes/todos/[id]/page.tsx
-export default function TodoPage(props: RouteProps<":id", ReturnType<typeof load>>) {
+export default function TodoPage(props: RouteProps<"/todos/:id", ReturnType<typeof load>>) {
     return <h2>{props.data().title}</h2>;
 }
 ```
+
+`RouteProps` and `LoadArgs` take the page's whole URL, so a page at `todos/[id]/comments/` sees `params.id` too.
+The generated route tree checks it against the folder: `RouteProps<"/todos/:todoId">` there is a type error.
 
 The loader starts as soon as the URL matches, while the page's code is still downloading. Values like `Date` arrive
 as real `Date`s in the browser, not strings.

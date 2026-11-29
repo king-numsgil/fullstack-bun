@@ -88,6 +88,9 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   its own URL with an empty outlet (`<Outlet empty>`), and its children render inside it. Such a page must render
   `<Outlet />`; the generator checks the transpiled page source and fails otherwise (an outlet rendered by another
   file's component is not seen).
+- **Route params**: `RouteProps<P>` and `LoadArgs<P>` take the page's whole URL pattern (`"/todos/:id"`), parents
+  included. The generator writes a type-only `fullPath` on every `route()`, and the component and loader are
+  checked against it, so a wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
   starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: routes
   with children "eager" (idle download), the others "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the

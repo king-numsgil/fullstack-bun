@@ -5,7 +5,7 @@
 //
 // Run `bun framework/routes/generate.ts` (or `bun run codegen`); the dev server also
 // runs it on startup and whenever app/routes/ changes (see watchRoutes).
-import { readdirSync, watch, type FSWatcher } from "node:fs";
+import { readdirSync, statSync, watch, type FSWatcher } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 
@@ -263,6 +263,8 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
     function routesFor(folder: PageFolder, prefix: string, absolute: string, isRoot: boolean): string[] {
         const path = joinSegments(prefix, folder.segment);
         const fullPath = joinSegments(absolute, folder.segment);
+        // For the types: what the component's and loader's params are checked against.
+        const fullPathField = `fullPath: ${JSON.stringify(`/${fullPath.split("/").filter(Boolean).join("/")}`)}`;
         const orphan = folder.route?.file ?? folder.error;
         if (orphan && !folder.page) {
             throw new RouteGenerationError(
@@ -277,7 +279,12 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
             if (folder.page) {
                 claim(fullPath, folder.page);
                 children.push(
-                    routeCall([`path: ""`, `component: ${component(folder.page, false, "page")}`, ...options(folder)]),
+                    routeCall([
+                        `path: ""`,
+                        fullPathField,
+                        `component: ${component(folder.page, false, "page")}`,
+                        ...options(folder),
+                    ]),
                 );
             }
             for (const child of folder.children) {
@@ -290,7 +297,11 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
             }
             return [
                 routeCall(
-                    [`path: ${JSON.stringify(path)}`, `component: ${component(folder.layout, isRoot, "layout")}`],
+                    [
+                        `path: ${JSON.stringify(path)}`,
+                        fullPathField,
+                        `component: ${component(folder.layout, isRoot, "layout")}`,
+                    ],
                     children,
                 ),
             ];
@@ -301,6 +312,7 @@ function emitPages(rootFolder: PageFolder, config: ResolvedConfig): string {
             const children = folder.children.flatMap((child) => routesFor(child, "", fullPath, false));
             const fields = [
                 `path: ${JSON.stringify(path)}`,
+                fullPathField,
                 `component: ${component(folder.page, isRoot, "page")}`,
                 ...options(folder),
             ];
@@ -490,8 +502,8 @@ async function exists(dir: string): Promise<boolean> {
  *
  * Bun 1.4.5's dev server does not watch folders created after it started: a new route
  * appears right away (the generated tree changes), but later edits to files in its
- * folder are only picked up after a restart. The first time that happens for a
- * folder, this logs a warning saying so.
+ * folder are only picked up after a restart. When a new folder appears, this logs a
+ * warning saying so, once per folder.
  */
 export function watchRoutes(config: RoutesConfig = {}, onError: (error: unknown) => void = console.error): () => void {
     const resolved = resolveConfig(config);
@@ -505,8 +517,7 @@ export function watchRoutes(config: RoutesConfig = {}, onError: (error: unknown)
         }
     }
     const warned = new Set<string>();
-    const warnIfNewFolder = (file: string) => {
-        const folder = dirname(join(resolved.routesDir, file));
+    const warnIfNewFolder = (folder: string) => {
         if (knownFolders.has(folder) || warned.has(folder) || folder.includes(`${join(resolved.routesDir, "api")}`)) {
             return;
         }
@@ -515,6 +526,13 @@ export function watchRoutes(config: RoutesConfig = {}, onError: (error: unknown)
             `routes: ${posix(relative(resolved.root, folder))}/ was created after the dev server started. ` +
                 `Bun's dev server does not watch new folders: restart it for edits there to hot-reload.`,
         );
+    };
+    const isFolder = (path: string) => {
+        try {
+            return statSync(path).isDirectory();
+        } catch {
+            return false;
+        }
     };
 
     const run = () => {
@@ -532,9 +550,11 @@ export function watchRoutes(config: RoutesConfig = {}, onError: (error: unknown)
         if (file && basename(String(file)).startsWith(".")) {
             return;
         }
-        // A "change" (an edit) in a folder that did not exist at startup: Bun misses it.
-        if (file && event === "change") {
-            warnIfNewFolder(String(file));
+        if (file) {
+            const path = join(resolved.routesDir, String(file));
+            // A folder appearing ("rename"), or a file showing up in one that did not
+            // exist at startup: either way, Bun's dev server will not watch it.
+            warnIfNewFolder(event === "rename" && isFolder(path) ? path : dirname(path));
         }
         clearTimeout(timer);
         timer = setTimeout(run, 50);

@@ -16,7 +16,7 @@ const styles = {
  * /todos, and the page around /todos/:id: the list stays mounted while its outlet
  * switches between todos (and shows a hint when none is open).
  */
-export default function TodosPage(props: RouteProps<"todos", ReturnType<typeof load>>) {
+export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof load>>) {
     const [title, setTitle] = createSignal("");
 
     async function add(event: SubmitEvent) {

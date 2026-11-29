@@ -1,7 +1,7 @@
 // Compile-time checks for router types. Each "expect error" directive below
 // fails `bun check` if its line stops being a type error. Never executed.
 import type { navigate as appNavigate } from "@/app/router.ts";
-import { route, type Params, type RoutePaths, type RouteProps } from "@/framework/router/router.tsx";
+import { route, type LoadArgs, type Params, type RoutePaths, type RouteProps } from "@/framework/router/router.tsx";
 
 declare const navigate: typeof appNavigate;
 
@@ -81,4 +81,33 @@ export function componentChecks() {
     // @ts-expect-error: the loader returns a number, the component wants a string
     const wrongData = route({ path: "/y", load: () => 42, component: (props: RouteProps<"/y", string>) => props.data });
     return { ok, mismatch, withData, wrongData };
+}
+
+export function fullPathChecks() {
+    // As the generator writes them: `path` relative, `fullPath` the whole URL.
+    const parentParam = route({
+        path: "comments",
+        fullPath: "/todos/:id/comments",
+        load: ({ params }: LoadArgs<"/todos/:id/comments">) => params().id,
+        component: (props: RouteProps<"/todos/:id/comments", string>) => props.params.id + props.data,
+    });
+    const fewerParams = route({
+        path: "comments",
+        fullPath: "/todos/:id/comments",
+        component: (props: RouteProps<"/todos">) => props.params,
+    });
+    const wrongName = route({
+        path: "comments",
+        fullPath: "/todos/:id/comments",
+        // @ts-expect-error: the URL's param is id, not todoId
+        component: (props: RouteProps<"/todos/:todoId/comments">) => props.params.todoId,
+    });
+    const wrongLoader = route({
+        path: "comments",
+        fullPath: "/todos/:id/comments",
+        // @ts-expect-error: the loader asks for a param the URL does not have
+        load: ({ params }: LoadArgs<"/users/:name">) => params().name,
+        component: () => null,
+    });
+    return { parentParam, fewerParams, wrongName, wrongLoader };
 }

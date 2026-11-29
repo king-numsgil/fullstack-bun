@@ -11,18 +11,21 @@ import root_layout from "./routes/layout.tsx";
 export const routeTree = [
     route({
         path: "/",
+        fullPath: "/",
         component: root_layout,
         children: [
-            route({ path: "", component: lazy(() => import("./routes/page.tsx")) }),
-            route({ path: "*", component: lazy(() => import("./routes/[...rest]/page.tsx")) }),
+            route({ path: "", fullPath: "/", component: lazy(() => import("./routes/page.tsx")) }),
+            route({ path: "*", fullPath: "/*", component: lazy(() => import("./routes/[...rest]/page.tsx")) }),
             route({
                 path: "todos",
+                fullPath: "/todos",
                 component: lazy(() => import("./routes/todos/page.tsx")),
                 load: todos_route.load,
                 page: true,
                 children: [
                     route({
                         path: ":id",
+                        fullPath: "/todos/:id",
                         component: lazy(() => import("./routes/todos/[id]/page.tsx")),
                         load: todos_id_route.load,
                         error: todos_id_error,
