@@ -16,6 +16,7 @@ export const routeTree = [
         children: [
             route({ path: "", fullPath: "/", component: lazy(() => import("./routes/page.tsx")) }),
             route({ path: "*", fullPath: "/*", component: lazy(() => import("./routes/[...rest]/page.tsx")) }),
+            route({ path: "login", fullPath: "/login", component: lazy(() => import("./routes/login/page.tsx")) }),
             route({
                 path: "todos",
                 fullPath: "/todos",

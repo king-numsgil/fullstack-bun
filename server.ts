@@ -1,17 +1,37 @@
+import { SQL } from "bun";
 import index from "./app/index.html";
+import type { AttemptLimiter } from "./framework/auth/limiter.ts";
+import { createAuthRoutes } from "./framework/auth/routes.ts";
 import { withCacheHeaders } from "./framework/cache.ts";
 import { createRpcServer } from "./framework/rpc/server.ts";
 import { procedures } from "./server/api.gen.ts";
 import { createContext } from "./server/procedures.ts";
 
-export function startServer(port: number = Number(process.env.PORT ?? 3000)) {
+export interface ServerOptions {
+    /** Default: the PORT variable, or 3000. 0 picks a free port (tests). */
+    port?: number;
+    /** The database procedures receive as `ctx.db`. */
+    db: SQL;
+    /** Counts failed logins and signups. Default: 10 per username or IP per 15 minutes. */
+    limiter?: AttemptLimiter;
+}
+
+export function startServer(options: ServerOptions) {
     // One RPC instance per server, so it publishes invalidations through that server.
-    const rpc = createRpcServer({ procedures, context: createContext });
+    const rpc = createRpcServer({
+        procedures,
+        context: (request) => createContext(request, options.db),
+        // A session's sockets are closed when it ends, and reconnect without its user.
+        socketGroup: (ctx) => ctx.sessionId,
+    });
+    const auth = createAuthRoutes({ db: options.db, onSessionEnded: rpc.disconnect, limiter: options.limiter });
 
     return Bun.serve({
-        port,
+        port: options.port ?? Number(process.env.PORT ?? 3000),
         routes: {
             ...rpc.routes,
+            // POST /auth/signup, /auth/login, /auth/logout, /auth/password
+            ...auth,
             // Hand-written routes live alongside the procedures.
             "/api/health": () => Response.json({ ok: true }),
             // SPA: every other path serves the app shell.
@@ -26,16 +46,32 @@ export function startServer(port: number = Number(process.env.PORT ?? 3000)) {
 }
 
 if (import.meta.main) {
+    let db: SQL;
     if (process.env.NODE_ENV !== "production") {
-        // Dev: keep app/routes.gen.ts and server/api.gen.ts in sync with app/routes/.
-        // Imported here so production bundles leave the generator out. `bun --hot`
-        // re-runs this file after every change, so only the first run starts a watcher.
+        // Dev: keep app/routes.gen.ts and server/api.gen.ts in sync with app/routes/, and
+        // have the database up and migrated before serving. Imported here so production
+        // bundles leave the generator and the local Postgres out. `bun --hot` re-runs
+        // this file after every change, so only the first run starts them.
         const { generateRoutes } = await import("./framework/routes/generate.ts");
         const { watchRoutes } = await import("./framework/routes/watch.ts");
+        const { startDevDatabase } = await import("./framework/db/dev.ts");
         await generateRoutes();
-        const dev = globalThis as { stopWatchingRoutes?: () => void };
+        const dev = globalThis as {
+            stopWatchingRoutes?: () => void;
+            devDatabase?: ReturnType<typeof startDevDatabase>;
+        };
         dev.stopWatchingRoutes ??= watchRoutes();
+        dev.devDatabase ??= startDevDatabase();
+        db = (await dev.devDatabase).db;
+    } else {
+        // Production: the database is the one DATABASE_URL names, migrated at deploy time
+        // (`bun run migrate`), never by the server itself.
+        const url = process.env.DATABASE_URL;
+        if (!url) {
+            throw new Error("DATABASE_URL is not set: the production server needs its database.");
+        }
+        db = new SQL(url);
     }
-    const server = startServer();
+    const server = startServer({ db });
     console.log(`Listening on ${server.url}`);
 }

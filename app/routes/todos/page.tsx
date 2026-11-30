@@ -1,6 +1,7 @@
 import { Title } from "@solidjs/meta";
-import { createSignal, For } from "solid-js";
+import { createSignal, For, Loading, Show } from "solid-js";
 import { Outlet, type RouteProps } from "@/framework/router/router.tsx";
+import { createLiveQuery } from "@/framework/rpc/solid.ts";
 import { css } from "@/styled-system/css";
 import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
@@ -19,6 +20,8 @@ const styles = {
  */
 export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof load>>) {
     const [title, setTitle] = createSignal("");
+    // Adding todos needs a login (the procedure sits below api/(authed)/).
+    const me = createLiveQuery(rpc, "auth.me");
 
     async function add(event: SubmitEvent) {
         event.preventDefault();
@@ -34,12 +37,27 @@ export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof 
         <div class={styles.columns}>
             <Title>Todos</Title>
             <section>
-                <form class={styles.form} onSubmit={add}>
-                    <input id="todo-title" value={title()} onInput={(event) => setTitle(event.currentTarget.value)} />
-                    <button id="todo-add" type="submit">
-                        Add
-                    </button>
-                </form>
+                <Loading fallback={null}>
+                    <Show
+                        when={me()}
+                        fallback={
+                            <p id="todos-login-hint">
+                                <Link href="/login">Log in</Link> to add todos.
+                            </p>
+                        }
+                    >
+                        <form class={styles.form} onSubmit={add}>
+                            <input
+                                id="todo-title"
+                                value={title()}
+                                onInput={(event) => setTitle(event.currentTarget.value)}
+                            />
+                            <button id="todo-add" type="submit">
+                                Add
+                            </button>
+                        </form>
+                    </Show>
+                </Loading>
                 <ul id="todos" class={styles.list}>
                     <For each={props.data()}>
                         {(todo) => (

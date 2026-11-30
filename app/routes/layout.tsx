@@ -1,7 +1,11 @@
 import { Title } from "@solidjs/meta";
+import { Loading, Show } from "solid-js";
 import { Outlet } from "@/framework/router/router.tsx";
+import { createLiveQuery } from "@/framework/rpc/solid.ts";
 import { css } from "@/styled-system/css";
+import { auth } from "@/app/auth.ts";
 import { Link } from "@/app/router.ts";
+import { rpc } from "@/app/rpc.ts";
 
 const styles = {
     page: css({
@@ -19,6 +23,21 @@ const styles = {
     }),
 };
 
+/** Who is logged in, with a logout button; or a link to log in. */
+function Account() {
+    const me = createLiveQuery(rpc, "auth.me");
+    return (
+        <Loading fallback={null}>
+            <Show when={me()} fallback={<Link href="/login">Log in</Link>}>
+                <span id="whoami">{me()?.username}</span>
+                <button id="logout" type="button" onClick={() => void auth.logout()}>
+                    Log out
+                </button>
+            </Show>
+        </Loading>
+    );
+}
+
 /** Root layout (on every page, so it is bundled with the app rather than lazy-loaded). */
 export default function RootLayout() {
     return (
@@ -29,6 +48,7 @@ export default function RootLayout() {
             <nav class={styles.nav}>
                 <Link href="/">Home</Link>
                 <Link href="/todos">Todos</Link>
+                <Account />
             </nav>
             <Outlet fallback={<p>Loading…</p>} />
         </main>

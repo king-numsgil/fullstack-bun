@@ -9,6 +9,7 @@
         "codegen": "panda && bun framework/routes/generate.ts",
         "build": "panda && bun framework/build.ts",
         "start": "bun --cwd dist server.js",
+        "migrate": "bun framework/db/migrate.ts",
         "test": "bun run codegen && bun test",
         "typecheck": "bun run codegen && bun check"
     },
@@ -17,7 +18,8 @@
         "@pandacss/preset-base": "^2.6.0",
         "@pandacss/preset-panda": "^2.6.0",
         "@solidjs/compiler": "^2.0.3",
-        "@types/bun": "latest"
+        "@types/bun": "latest",
+        "embedded-postgres": "18.7.0-beta.19"
     },
     "peerDependencies": {
         "typescript": "^7"

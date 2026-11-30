@@ -51,6 +51,13 @@ export interface RpcClient<R> {
     ): Promise<{ data: OutputOf<ProcedureAt<R, K>>; tags: string[] }>;
     /** Runs `listener` when any of the tags is invalidated, or after a reconnect. Returns an unsubscribe. */
     onInvalidate(tags: readonly string[], listener: () => void): () => void;
+    /**
+     * Closes the WebSocket and opens a new one right away. The server builds a socket's
+     * context when it opens, so call this after the session changes (login, logout):
+     * calls from then on run as the new user, and every live query refetches. A call
+     * already sent on the old socket fails with DISCONNECTED.
+     */
+    reconnect(): void;
     close(): void;
 }
 
@@ -91,11 +98,15 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
     const pending = new Map<number, Pending>();
     const outbox: { id?: number; text: string }[] = [];
     const listeners = new Map<string, Set<() => void>>();
+    /** Every live listener, tagged or not: all of them refetch after a reconnect. */
+    const live = new Set<() => void>();
     let socket: WebSocket | null = null;
     let nextId = 1;
     let attempt = 0;
     let connectedBefore = false;
     let closed = false;
+    /** Set by reconnect(): the next close reconnects at once instead of after a delay. */
+    let reconnectNow = false;
 
     // Several tags of one query can be invalidated at once; run each listener once.
     const due = new Set<() => void>();
@@ -141,11 +152,10 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
             for (const { id, text } of outbox.splice(0)) {
                 transmit(text, id);
             }
-            // Invalidations may have been missed while disconnected: refetch everything live.
+            // Invalidations may have been missed while disconnected, and the session may
+            // have changed (reconnect()): refetch everything live, with or without tags.
             if (connectedBefore) {
-                for (const set of listeners.values()) {
-                    set.forEach(schedule);
-                }
+                live.forEach(schedule);
             }
             connectedBefore = true;
         };
@@ -181,7 +191,13 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
                     entry.reject(new RpcError("DISCONNECTED", "Connection lost"));
                 }
             }
-            if (!closed) {
+            if (closed) {
+                return;
+            }
+            if (reconnectNow) {
+                reconnectNow = false;
+                connect();
+            } else {
                 setTimeout(connect, Math.min(5000, 250 * 2 ** attempt++));
             }
         };
@@ -196,6 +212,7 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
     }
 
     function onInvalidate(tags: readonly string[], listener: () => void): () => void {
+        live.add(listener);
         const added: string[] = [];
         for (const tag of tags) {
             let set = listeners.get(tag);
@@ -210,6 +227,7 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
             send({ t: "sub", tags: added });
         }
         return () => {
+            live.delete(listener);
             const removed: string[] = [];
             for (const tag of tags) {
                 const set = listeners.get(tag);
@@ -250,6 +268,13 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
         api: api as Api<R>,
         call: call as RpcClient<R>["call"],
         onInvalidate,
+        reconnect() {
+            if (closed || !socket || socket.readyState === WebSocket.CLOSED) {
+                return;
+            }
+            reconnectNow = true;
+            socket.close();
+        },
         close() {
             closed = true;
             socket?.close();

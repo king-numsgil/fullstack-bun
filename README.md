@@ -17,6 +17,8 @@ on [Bun](https://bun.com) and [Solid 2](https://www.solidjs.com).
   whether the change came from that tab, another tab, or an HTTP request.
 - **Fast navigation**: nested layouts that stay on screen, data that starts loading the moment a URL matches, and
   pages whose code downloads in parallel instead of one after the other.
+- **PostgreSQL**, queried with plain SQL through Bun's built-in client. Locally, a real Postgres starts with the dev
+  server and the tests, from npm: nothing to install. Migrations are plain `.sql` files.
 - **Panda CSS** for styling, with design tokens checked at type-check time.
 - **Bun for everything else**: dev server with hot reload, production build, tests in a real headless browser, type
   checking and formatting.
@@ -31,15 +33,19 @@ bun run dev
 Open http://localhost:3000. Edit a file in `app/` and the page updates without reloading. Add a folder to
 `app/routes/` and its route exists right away.
 
+The first start creates a local Postgres in `.data/postgres/` (a few seconds, once). After that, the dev server
+starts it, applies new migrations, and only then serves.
+
 | Command             | What it does                                                |
 | ------------------- | ----------------------------------------------------------- |
-| `bun run dev`       | Development server with hot reload                          |
+| `bun run dev`       | Development server with hot reload, and its local Postgres  |
 | `bun run test`      | All tests, including browser tests and the production build |
 | `bun run typecheck` | Type checking                                               |
 | `bun run codegen`   | Regenerate the route files (dev and the scripts do it too)  |
 | `bun fmt`           | Format the code (settings in `bunfig.toml`)                 |
 | `bun run build`     | Production build into `dist/`                               |
 | `bun run start`     | Run the production build                                    |
+| `bun run migrate`   | Apply new migrations to the database in `DATABASE_URL`      |
 
 ## How it works, by example
 
@@ -52,6 +58,7 @@ app/routes/
   layout.tsx              the shell around every page (nav + <Outlet />)
   page.tsx                /
   [...rest]/page.tsx      any other URL: "not found", inside the shell
+  login/page.tsx          /login: log in or sign up
   todos/
     page.tsx              /todos: the list, plus an <Outlet /> where a todo opens
     route.ts              its loader: fetches the list
@@ -61,10 +68,12 @@ app/routes/
       error.tsx           shown if that fails
   api/
     ping.ts               the backend function rpc.api.ping(), also GET /api/ping
+    auth/me.ts            rpc.api.auth.me(): the logged-in user, or null
     todos/
-      add.ts              rpc.api.todos.add(), also POST /api/todos/add
-      list.ts             ...
+      list.ts             rpc.api.todos.list(), also GET /api/todos/list
       _store.ts           a private helper: files starting with _ are not routes
+    (authed)/             a group: adds nothing to names, but its middleware requires a login
+      todos/add.ts        rpc.api.todos.add(), also POST /api/todos/add
 ```
 
 | Name         | Meaning                                                                         |
@@ -106,7 +115,7 @@ import { store } from "./_store.ts";
 export default mutation({
     input: v.object({ title: v.pipe(v.string(), v.trim(), v.minLength(1)) }),
     invalidates: ["todos"], // what this changes
-    handler: (ctx, input) => store.add(input.title),
+    handler: (ctx, input) => store.add(ctx.db, input.title),
 });
 ```
 
@@ -114,11 +123,44 @@ export default mutation({
 // app/routes/api/todos/list.ts
 export default query({
     tags: ["todos"], // what this result depends on
-    handler: () => store.list(),
+    handler: (ctx) => store.list(ctx.db),
 });
 ```
 
 To fail on purpose, throw an `RpcError` with a code such as `NOT_FOUND`; the caller receives that code.
+
+#### Talking to the database
+
+Handlers get the database as `ctx.db`, a [Bun SQL](https://bun.com/docs/runtime/sql) client for PostgreSQL. Queries
+are plain SQL in tagged templates; values are sent as parameters, never pasted into the SQL. Name the row type, since
+Bun cannot know it:
+
+```ts
+// app/routes/api/todos/_store.ts
+async add(db: SQL, title: string): Promise<Todo> {
+    const [todo] = await db<Todo[]>`
+        insert into todos (title) values (${title})
+        returning id, title, done, created_at as "createdAt"`;
+    ...
+}
+```
+
+Helpers take the database as their first argument, so a caller can hand them a transaction instead. Transactions are
+explicit: open one around the queries that must succeed or fail together, and keep slow work (calling another API)
+outside it, since it holds a connection while it is open.
+
+```ts
+handler: async (ctx, input) => {
+    const receipt = await payments.charge(input); // outside: no transaction waits on this
+    return ctx.db.begin(async (tx) => {
+        await tx`insert into payments ${tx(receipt)}`;
+        return store.markPaid(tx, input.orderId);
+    });
+},
+```
+
+Tables come from migrations: numbered `.sql` files in `db/migrations/` (`0001_create_todos.sql`, `0002_...`). Each
+runs once, in order, inside a transaction. To change something, add a migration rather than editing one that has run.
 
 These files run on the server only. If a page imports one by mistake, the build stops with an error saying so
 (`import type` is fine: types never reach the browser).
@@ -132,23 +174,26 @@ so part of a namespace can sit behind middleware:
 ```
 app/routes/api/
   ping.ts                  public: rpc.api.ping()
+  todos/list.ts            public: rpc.api.todos.list()
   (authed)/
-    _middleware.ts         checks the session, adds ctx.user
+    _middleware.ts         refuses calls without a logged-in user
     todos/add.ts           rpc.api.todos.add(), only for logged-in users
 ```
 
 ```ts
 // app/routes/api/(authed)/_middleware.ts
 export default middleware<AuthedContext>(async ({ ctx, next }) => {
-    const user = await sessions.userFor(ctx.sessionId);
-    if (!user) throw new RpcError("UNAUTHORIZED", "Log in first");
-    return next({ ...ctx, user });
+    if (!ctx.user) throw new RpcError("UNAUTHORIZED", "Log in first");
+    return next({ ...ctx, user: ctx.user });
 });
+
+// app/routes/api/(authed)/todos/add.ts
+export default authed.mutation({ ..., handler: (ctx, input) => ... ctx.user.id ... });
 ```
 
 The folder decides what runs: a procedure cannot skip its folder's middleware, whatever it imports. Its builder decides
-the types: one made with `createProcedures<AuthedContext>()` has `ctx.user` typed in its handlers, and fails type
-checking anywhere no middleware provides it. Middleware runs before input validation, and code after `await next()`
+the types: `authed` (from `createProcedures<AuthedContext>()`) types `ctx.user` as never null, and fails type checking
+anywhere no middleware provides it. Middleware runs before input validation, and code after `await next()`
 runs once the procedure is done.
 
 For several middlewares in one folder, export them combined: `export default chain(requireUser, rateLimit)` runs them
@@ -158,6 +203,38 @@ own `_middleware.ts`, also stack.
 Browser pages on other sites cannot open the WebSocket or POST to procedures (they would carry your users' cookies).
 List extra origins with `allowedOrigins` in `createRpcServer` if you need them, and see "Behind a proxy" under
 [Deploying](#deploying): an HTTPS proxy can make your own site look like another one.
+
+#### Accounts: username and password
+
+Users sign up and log in with a username and a password, on the `/login` page of the example app. Every procedure sees
+the logged-in user as `ctx.user` (or `null`), and `rpc.api.auth.me()` returns it to the browser.
+
+```ts
+import { auth } from "@/app/auth.ts";
+
+await auth.signup("ada", "a long passphrase");
+await auth.login("ada", "a long passphrase");
+await auth.logout();
+await auth.changePassword("a long passphrase", "an even longer one"); // logs out your other devices
+```
+
+How it is kept safe, with nothing but Bun:
+
+- Passwords are hashed with argon2id (`Bun.password`). Usernames are 3 to 32 letters, digits, `_ . -`, unique
+  whatever their case; passwords are 8 to 256 characters, with no other rule.
+- The session is a random token in an `HttpOnly`, `SameSite=Lax` cookie (also `Secure` in production). The database
+  keeps only the token's SHA-256, so leaked rows are not usable sessions. A session lasts 30 days from its last use.
+- Every login starts a new session. A wrong password and an unknown username get the same answer, in the same time.
+- After 10 failed logins for a username or from an IP, or 10 signups from an IP, within 15 minutes, further attempts
+  are refused with `TOO_MANY_REQUESTS`.
+- Logging out closes the WebSockets of that session in every tab, so none of them stays logged in.
+
+Logging in goes through plain HTTP routes (`POST /auth/signup`, `/auth/login`, `/auth/logout`, `/auth/password`),
+because only an HTTP answer can set a cookie. The browser's WebSocket then reconnects, so its calls run as the new user
+and every live query refetches.
+
+There is no email: no verification and no "forgot my password". This is meant for trying things out; an app in
+production would log in through an outside provider (OAuth) instead.
 
 ### 2. Call them from the browser
 
@@ -258,20 +335,26 @@ Imports start with `@/` from the project root (`@/server/procedures.ts`), set up
 app/routes/        Your pages and backend functions (see above)
 app/router.ts      The router, built from the generated route tree
 app/rpc.ts         The browser's connection to the backend
+db/migrations/     The database's tables, as numbered .sql files
 server/            Server-only code: procedures.ts (context and builders), api.gen.ts (generated)
 server.ts          Starts the server: backend functions, WebSocket, and the app for every other URL
-framework/         The framework itself: plugins, route generator, RPC, router, production build
-tests/             Browser tests (*.test.ts) and type tests (*.types.ts)
+framework/         The framework itself: plugins, route generator, RPC, router, database, production build
+tests/             Browser tests (*.test.ts), type tests (*.types.ts), setup.ts (starts the test database)
 panda.config.ts    Design tokens and Panda settings
-bunfig.toml        Bun settings: dev server plugins and formatter
+bunfig.toml        Bun settings: dev server plugins, test setup and formatter
+.data/             The local Postgres's files (git-ignored)
 ```
 
 ## Deploying
 
 ```bash
 bun run build
-bun run start   # listens on $PORT, default 3000
+DATABASE_URL=postgres://user:password@host:5432/app bun run migrate
+DATABASE_URL=postgres://user:password@host:5432/app bun run start   # listens on $PORT, default 3000
 ```
+
+The production server connects to the database in `DATABASE_URL` (Bun also reads it from a `.env` file) and never
+changes its tables: run `bun run migrate` when deploying, before starting the new version.
 
 The build writes everything to `dist/`; only that folder and Bun are needed to run it. `bun run start` runs it from
 inside `dist/`, which the build requires. The home page's code is preloaded by the HTML so it arrives with the app.
@@ -289,15 +372,21 @@ works locally.
 The fix is one line in `server.ts`:
 
 ```ts
-createRpcServer({ procedures, context: createContext, allowedOrigins: ["https://numsgil.co"] });
+createRpcServer({
+    procedures,
+    context: (request) => createContext(request, options.db),
+    allowedOrigins: ["https://numsgil.co"],
+});
 ```
 
 How a host forwards requests varies, so try one mutation on the deployed site before relying on it.
 
 ## Limits
 
-- No authentication yet: the request context only carries an id.
-- Data in the example app lives in memory and is lost on restart.
+- Login is username and password only: no email, no password reset, no OAuth yet.
+- Login attempt limits are counted in memory, per server process, and forgotten on restart. Behind a proxy, every
+  request seems to come from the proxy's IP, so the per-IP limit applies to everyone at once.
+- Query results are not checked against your tables: the row type you name is trusted.
 - No server-side rendering: the app is a single-page application.
 - Over plain JSON HTTP, values like `Date` become strings.
 - After hot-reloading a component, that component's own local state resets (state in modules and parent components

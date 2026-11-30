@@ -242,7 +242,7 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
  * export default mutation({
  *     input: v.object({ title: v.string() }),
  *     invalidates: ["todos"],
- *     handler: (ctx, input) => store.add(input.title),
+ *     handler: (ctx, input) => store.add(ctx.db, input.title),
  * });
  */
 export function createProcedures<Ctx>() {

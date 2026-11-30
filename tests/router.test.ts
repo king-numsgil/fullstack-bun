@@ -1,31 +1,41 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createTestDatabase, type TestDatabase } from "@/framework/db/testing.ts";
 import { startServer } from "../server.ts";
+import { logInView, signUp, type TestUser } from "./auth-helpers.ts";
 
+let database: TestDatabase;
 let server: ReturnType<typeof startServer>;
 let view: Bun.WebView;
+let user: TestUser;
 const ids: number[] = [];
 const titles: string[] = [];
 
 async function addTodo(title: string): Promise<number> {
     const response = await fetch(new URL("/api/todos/add", server.url), {
         method: "POST",
+        headers: { Cookie: user.cookie },
         body: JSON.stringify({ title }),
     });
     return (await response.json()).id;
 }
 
 beforeAll(async () => {
-    server = startServer(0);
+    database = await createTestDatabase();
+    server = startServer({ port: 0, db: database.db });
+    user = await signUp(server.url);
     for (const title of [`first ${crypto.randomUUID().slice(0, 6)}`, `second ${crypto.randomUUID().slice(0, 6)}`]) {
         titles.push(title);
         ids.push(await addTodo(title));
     }
     view = new Bun.WebView();
+    // Logged in, so the todo page shows its toggle button.
+    await logInView(view, server.url, user, "/");
 });
 
 afterAll(async () => {
     view.close();
     await server.stop(true);
+    await database.drop();
 });
 
 async function waitFor(script: string, timeoutMs = 5000): Promise<void> {
@@ -175,10 +185,12 @@ test("a late answer for the previous params neither shows nor steals the live su
     expect(await view.evaluate(detailIs(titles[1]))).toBe(true);
 
     // The page still follows the todo it shows.
-    await fetch(new URL("/api/todos/toggle", server.url), {
+    const toggled = await fetch(new URL("/api/todos/toggle", server.url), {
         method: "POST",
+        headers: { Cookie: user.cookie },
         body: JSON.stringify({ id: ids[1] }),
     });
+    expect(toggled.status).toBe(200);
     await waitFor(`document.querySelector('#todo-toggle')?.textContent !== ${JSON.stringify(toggleText)}`, 2000);
 });
 

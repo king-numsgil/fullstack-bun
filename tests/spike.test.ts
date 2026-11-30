@@ -1,11 +1,14 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createTestDatabase, type TestDatabase } from "@/framework/db/testing.ts";
 import { startServer } from "../server.ts";
 
+let database: TestDatabase;
 let server: ReturnType<typeof startServer>;
 let view: Bun.WebView;
 
 beforeAll(async () => {
-    server = startServer(0);
+    database = await createTestDatabase();
+    server = startServer({ port: 0, db: database.db });
     view = new Bun.WebView({ width: 800, height: 600, console: globalThis.console });
     await view.navigate(server.url.href);
 });
@@ -13,6 +16,7 @@ beforeAll(async () => {
 afterAll(async () => {
     view.close();
     await server.stop(true);
+    await database.drop();
 });
 
 async function waitFor(script: string, timeoutMs = 5000): Promise<unknown> {

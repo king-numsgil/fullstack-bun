@@ -10,12 +10,18 @@ import {
     type ProcedureTree,
     type ProcedureTreeFor,
 } from "./procedure.ts";
+import { createOriginCheck } from "./origin.ts";
 import { topicFor, type ClientMessage, type ServerMessage } from "./protocol.ts";
 
 /** What each WebSocket connection carries: the context built once, from its upgrade request. */
 export interface SocketData<Ctx> {
     ctx: Ctx;
+    /** From `socketGroup`: what `disconnect()` closes it by. */
+    group: string | null;
 }
+
+/** The close code sent by `disconnect()`. The client reconnects, with a fresh context. */
+export const DISCONNECTED_BY_SERVER = 4000;
 
 export interface RpcServerOptions<R extends ProcedureTree, Ctx> {
     /**
@@ -39,6 +45,13 @@ export interface RpcServerOptions<R extends ProcedureTree, Ctx> {
      * user, and are let through. Needed behind a proxy that changes the Host header.
      */
     allowedOrigins?: readonly string[];
+    /**
+     * Puts each WebSocket in a group, from its context (a session id, say), so that
+     * `disconnect(group)` can close them all. A socket's context is built once, when it
+     * opens: after a logout, closing the session's sockets makes their clients reconnect
+     * with a context that no longer has the user.
+     */
+    socketGroup?: (ctx: Ctx) => string | null;
 }
 
 type Server<Ctx> = Bun.Server<SocketData<Ctx>>;
@@ -49,13 +62,14 @@ type MethodRoutes<Ctx> = { GET: RouteHandler<Ctx>; POST: RouteHandler<Ctx> };
 /**
  * Serves your procedures from `Bun.serve`, over HTTP and over one WebSocket at once.
  *
- * Returns three things:
+ * Returns four things:
  * - `routes`: spread into `Bun.serve`'s routes. One route per procedure, following
  *   the tree (`todos.add` at `/api/todos/add`), a JSON 404 for unknown procedures
  *   under `/api/`, and the WebSocket endpoint (`/_rpc`). Your own routes still take
  *   precedence.
  * - `websocket`: pass as `Bun.serve`'s `websocket` option.
  * - `invalidate(tags)`: announce a change yourself, for example from a webhook route.
+ * - `disconnect(group)`: close every socket `socketGroup` put in that group.
  *
  * HTTP speaks plain JSON by default. A client that sends
  * `Accept: application/vnd.seroval+json` gets seroval instead (Dates stay Dates), and
@@ -78,21 +92,15 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
     /** WebSocket calls name procedures by dotted key: "todos.add". */
     const byKey = new Map(flat.map(({ key, procedure }) => [key, procedure]));
     let server: Server<Ctx> | null = null;
-    const allowedOrigins = new Set(options.allowedOrigins ?? []);
+    // Cross-origin GETs are not checked: queries change nothing, and CORS keeps the
+    // answer from the other page.
+    const originAllowed = createOriginCheck(options.allowedOrigins);
+    const groups = new Map<string, Set<Bun.ServerWebSocket<SocketData<Ctx>>>>();
 
-    /**
-     * Whether a request comes from this site's own pages (or an allowed origin). Browsers
-     * send cookies with WebSocket handshakes and cross-site form POSTs whatever page
-     * starts them, so without this check another site could call procedures as your
-     * logged-in user (cross-site WebSocket hijacking, CSRF). Cross-origin GETs are not
-     * checked: queries change nothing, and CORS keeps the answer from that page.
-     */
-    function originAllowed(request: Request): boolean {
-        const origin = request.headers.get("origin");
-        if (origin === null) {
-            return true;
+    function disconnect(group: string): void {
+        for (const ws of groups.get(group) ?? []) {
+            ws.close(DISCONNECTED_BY_SERVER, "Disconnected by the server");
         }
-        return allowedOrigins.has(origin) || origin === new URL(request.url).origin;
     }
 
     /** Publish to every socket subscribed to any of the tags, the caller's own included. */
@@ -193,7 +201,8 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
             return new Response("Cross-origin WebSocket refused", { status: 403 });
         }
         const ctx = await options.context(request);
-        if (srv.upgrade(request, { data: { ctx } })) {
+        const group = options.socketGroup?.(ctx) ?? null;
+        if (srv.upgrade(request, { data: { ctx, group } })) {
             return undefined;
         }
         return new Response("Expected a WebSocket upgrade", { status: 426 });
@@ -201,6 +210,24 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
 
     const websocket: Bun.WebSocketHandler<SocketData<Ctx>> = {
         data: {} as SocketData<Ctx>,
+        open(ws) {
+            const { group } = ws.data;
+            if (group !== null) {
+                let members = groups.get(group);
+                if (!members) {
+                    members = new Set();
+                    groups.set(group, members);
+                }
+                members.add(ws);
+            }
+        },
+        close(ws) {
+            const { group } = ws.data;
+            const members = group === null ? undefined : groups.get(group);
+            if (group !== null && members?.delete(ws) && members.size === 0) {
+                groups.delete(group);
+            }
+        },
         async message(ws, raw) {
             let message: ClientMessage;
             try {
@@ -243,5 +270,5 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
         },
     };
 
-    return { routes, websocket, invalidate };
+    return { routes, websocket, invalidate, disconnect };
 }

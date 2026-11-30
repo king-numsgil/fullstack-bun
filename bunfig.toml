@@ -1,6 +1,10 @@
 [serve.static]
 plugins = ["./framework/plugins/server-only.ts", "./framework/plugins/solid.ts"]
 
+[test]
+# Starts the local Postgres before the first test file, and stops it after the run.
+preload = ["./tests/setup.ts"]
+
 [fmt]
 printWidth = 120
 semi = true

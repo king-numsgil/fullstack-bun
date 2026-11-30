@@ -25,10 +25,15 @@ Choices made with the project's owner, with the reasons known at the time. How t
 
 ## Database: PostgreSQL, local through embedded-postgres (2026-11-30)
 
-Apps built with this framework use PostgreSQL in production (a v18 server). Locally, `embedded-postgres` runs the real
-Postgres binaries from npm as a child process: no Docker, WSL or system install. Its versions read like
-`18.7.0-beta.19` (Postgres 18.7; "beta" is the npm wrapper's own status) and its `latest` tag is a Postgres 19 beta, so
-the version is pinned. Its blocked postinstall only re-creates symlinks from a list that is empty on Windows.
+Apps built with this framework use PostgreSQL in production (a v18 server). Locally, `embedded-postgres` installs the
+real Postgres binaries from npm: no Docker, WSL or system install. Its versions read like `18.7.0-beta.19` (Postgres
+18.7; "beta" is the npm wrapper's own status) and its `latest` tag is a Postgres 19 beta, so the version is pinned. Its
+blocked postinstall only re-creates symlinks from a list that is empty on Windows.
+
+Only its binaries are used: the framework runs Postgres's own `initdb` and `pg_ctl`. On Windows, `embedded-postgres`
+stops the server with `taskkill /f /t` and does not wait for its child processes, and a leftover PG18 `io_worker` then
+kept the next start from working. `pg_ctl stop` shuts down cleanly, and the server it starts outlives a crashed dev
+server, to be reused by the next start.
 
 A spike compared it with PGlite (Postgres compiled to WASM, served to `Bun.SQL` through `pglite-socket`), with the same
 checks through `Bun.SQL`:
@@ -59,6 +64,23 @@ not speak. A dev database on the production server was ruled out too: it shares 
 - **Transactions are explicit**: a handler opens one with `ctx.db.begin(...)` around the queries that need it, and
   passes `tx` to helpers. Nothing is wrapped automatically, so a handler that awaits an external API never holds a
   transaction (and a pool connection) while it waits.
+
+## Auth: home-made username and password first, OAuth later (2026-11-30)
+
+The first login method is a username and a password, built on what Bun ships (`Bun.password`'s argon2id,
+`crypto.getRandomValues`, `Bun.CookieMap`), with sessions in Postgres. No email: no verification and no password reset.
+It keeps the whole stack local, so it can be built and tested without an outside service.
+
+OAuth (Discord first) comes later, as a second way to log in to the same users and sessions. OAuth was weighed first:
+it hands password storage, recovery and abuse handling to the provider, but needs a registered redirect URL and an
+outside service to try. An app that goes to production would turn password login off and use OAuth instead.
+
+- **Login, signup, logout and password change are HTTP routes** (`/auth/*`), not procedures: procedures never see the
+  request, and most calls arrive over the WebSocket, which cannot set a cookie. Afterwards the browser reconnects its
+  WebSocket, since a socket's context is built when it opens.
+- **Logging out closes that session's sockets** in every tab (the RPC server groups sockets by session), rather than
+  re-reading the session on every call: no tab stays logged in, at no cost per call.
+- **Tables**: `users`, `passwords` and `sessions`. OAuth will add its own accounts table next to `passwords`.
 
 ## Route folders: route.ts always belongs to the page
 

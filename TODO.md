@@ -31,6 +31,40 @@ to call the guarded query), but tag names like `todo:12` leak which records chan
 `@solidjs/meta` tags are set in the browser, so link previews and crawlers only see `app/index.html`'s static head.
 Fixing it means rendering head tags on the server, at least for the matched route's title and meta.
 
+### Query results are not checked against the tables
+
+Every query names its row type (`db<Todo[]>`), and nothing checks it: a renamed column still compiles. An idea: after
+migrating, codegen reads the dev database's schema and writes a type per table (`server/db.gen.ts`). That would still
+not check a query's own columns against the type it names.
+
+## Auth follow-ups
+
+- **The server-only guard does not cover `framework/`.** `framework/auth/routes.ts`, `sessions.ts` and
+  `framework/db/` are server code, but only `app/routes/api/` and `server/` are guarded: a page importing them by
+  mistake would not be caught (today none does; the build output was checked by hand). `framework/auth/` mixes in
+  `client.ts`, so the folder cannot simply be added: split server and browser files first.
+- **The per-IP attempt limit sees the proxy's IP behind a proxy**, so it would block everyone at once. It needs an
+  option to trust `X-Forwarded-For` from a known proxy.
+- **Attempt limits live in memory**, per process, and reset on restart.
+- **Expired sessions are only deleted when their user logs in again.** A periodic cleanup (or at server start) would
+  keep the table small.
+- **Tag subscriptions are open to anonymous sockets** (see "Tag subscriptions skip middleware" above): with logins,
+  this now matters for any data that is private to a user.
+
+## Database follow-ups
+
+- **Does Ctrl+C stop the dev server's Postgres on Windows?** The dev server stops it on SIGINT/SIGTERM, but this was
+  not verifiable here: `Bun.spawn(...).kill("SIGINT")` terminates the child without running its handler. Try it in a
+  real terminal, also through `bun run dev` (`--parallel`). If it does not work, Postgres keeps running and the next
+  start reuses it.
+- **Local text sorting may differ from production.** The local cluster uses Postgres's built-in `C.UTF-8` locale
+  (the same on every machine). Production's collation is whatever its cluster was created with
+  (`select datcollate from pg_database`); `order by` on text can differ between the two.
+- **Two test runs at once interfere.** Each run drops every leftover `test_` database when it starts, including those
+  of a run still going, and recreates `test_template`.
+- **Migrations are not checked for edits.** A migration edited after it ran, or deleted, goes unnoticed. A checksum
+  column in `_migrations` would catch both.
+
 ## Small things
 
 - **Live queries: test the late answer after unmount.** `createLiveQuery` ignores an answer that lands after its

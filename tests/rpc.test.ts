@@ -1,15 +1,22 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { fromJSON, type SerovalJSON } from "seroval/read";
 import { toJSON } from "seroval/write";
+import { createTestDatabase, type TestDatabase } from "@/framework/db/testing.ts";
 import { startServer } from "../server.ts";
+import { logInView, signUp, type TestUser } from "./auth-helpers.ts";
 
 const SEROVAL = "application/vnd.seroval+json";
 
+let database: TestDatabase;
 let server: ReturnType<typeof startServer>;
+/** Adding todos needs a login: every mutation below sends this user's cookie. */
+let user: TestUser;
 const views: Bun.WebView[] = [];
 
-beforeAll(() => {
-    server = startServer(0);
+beforeAll(async () => {
+    database = await createTestDatabase();
+    server = startServer({ port: 0, db: database.db });
+    user = await signUp(server.url);
 });
 
 afterAll(async () => {
@@ -17,6 +24,7 @@ afterAll(async () => {
         view.close();
     }
     await server.stop(true);
+    await database.drop();
 });
 
 const url = (path: string) => new URL(path, server.url);
@@ -38,6 +46,7 @@ const listContains = (title: string) =>
 test("REST defaults to plain JSON: Dates arrive as ISO strings", async () => {
     const response = await fetch(url("/api/todos/add"), {
         method: "POST",
+        headers: { Cookie: user.cookie },
         body: JSON.stringify({ title: "json date" }),
     });
     expect(response.headers.get("content-type")).toContain("application/json");
@@ -49,7 +58,7 @@ test("REST defaults to plain JSON: Dates arrive as ISO strings", async () => {
 test("REST speaks seroval on request: Dates survive both ways", async () => {
     const response = await fetch(url("/api/todos/add"), {
         method: "POST",
-        headers: { "Content-Type": SEROVAL, Accept: SEROVAL },
+        headers: { "Content-Type": SEROVAL, Accept: SEROVAL, Cookie: user.cookie },
         body: JSON.stringify(toJSON({ title: "seroval date" })),
     });
     expect(response.status).toBe(200);
@@ -81,17 +90,19 @@ test("procedure without namespace: /api/ping", async () => {
 });
 
 test("mutation over HTTP POST, with validation", async () => {
-    const ok = await fetch(url("/api/todos/add"), { method: "POST", body: JSON.stringify({ title: "  via http  " }) });
+    const post = (body: string) =>
+        fetch(url("/api/todos/add"), { method: "POST", headers: { Cookie: user.cookie }, body });
+    const ok = await post(JSON.stringify({ title: "  via http  " }));
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ title: "via http" });
 
-    const invalid = await fetch(url("/api/todos/add"), { method: "POST", body: JSON.stringify({ title: "" }) });
+    const invalid = await post(JSON.stringify({ title: "" }));
     expect(invalid.status).toBe(400);
     const { error } = await invalid.json();
     expect(error.code).toBe("INVALID_INPUT");
     expect(error.issues[0].path).toEqual(["title"]);
 
-    const notJson = await fetch(url("/api/todos/add"), { method: "POST", body: "{nope" });
+    const notJson = await post("{nope");
     expect(notJson.status).toBe(400);
 });
 
@@ -112,7 +123,8 @@ test("a REST mutation updates live queries in every open tab", async () => {
     const tabA = new Bun.WebView();
     const tabB = new Bun.WebView();
     views.push(tabA, tabB);
-    await tabA.navigate(url("/todos").href);
+    // Tab A is logged in (the next test adds a todo from it); tab B only watches.
+    await logInView(tabA, server.url, user, "/todos");
     await tabB.navigate(url("/todos").href);
     await waitFor(tabA, "!!document.querySelector('#todos')");
     await waitFor(tabB, "!!document.querySelector('#todos')");
@@ -120,7 +132,11 @@ test("a REST mutation updates live queries in every open tab", async () => {
     await Bun.sleep(200);
 
     const title = `rest ${crypto.randomUUID().slice(0, 8)}`;
-    await fetch(url("/api/todos/add"), { method: "POST", body: JSON.stringify({ title }) });
+    await fetch(url("/api/todos/add"), {
+        method: "POST",
+        headers: { Cookie: user.cookie },
+        body: JSON.stringify({ title }),
+    });
 
     await waitFor(tabA, listContains(title));
     await waitFor(tabB, listContains(title));

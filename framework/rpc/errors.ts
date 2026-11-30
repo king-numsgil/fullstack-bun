@@ -11,6 +11,7 @@ export type RpcErrorCode =
     | "NOT_FOUND"
     | "METHOD_NOT_ALLOWED"
     | "CONFLICT"
+    | "TOO_MANY_REQUESTS"
     | "INTERNAL"
     | "DISCONNECTED";
 
@@ -22,6 +23,7 @@ export const httpStatus: Record<RpcErrorCode, number> = {
     NOT_FOUND: 404,
     METHOD_NOT_ALLOWED: 405,
     CONFLICT: 409,
+    TOO_MANY_REQUESTS: 429,
     INTERNAL: 500,
     DISCONNECTED: 503,
 };

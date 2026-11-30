@@ -5,5 +5,5 @@ import { store, todoId } from "./_store.ts";
 export default query({
     input: todoId,
     tags: (input) => [`todo:${input.id}`],
-    handler: (_ctx, input) => store.get(input.id),
+    handler: (ctx, input) => store.get(ctx.db, input.id),
 });
