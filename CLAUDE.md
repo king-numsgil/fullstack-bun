@@ -30,7 +30,7 @@ things before building them.
 | Command               | What it does                                                              |
 | --------------------- | ------------------------------------------------------------------------- |
 | `bun install`         | Install dependencies                                                      |
-| `bun run dev`         | Panda watcher + `bun --hot server.ts` (regenerates routes in-process)     |
+| `bun run dev`         | `framework/dev.ts`: Postgres, Panda watcher, `bun --hot server.ts`        |
 | `bun run codegen`     | Panda output + `framework/routes/generate.ts` (the two `*.gen.ts` files)  |
 | `bun run test`        | Codegen, then every test (includes a production build into a temp folder) |
 | `bun run typecheck`   | Codegen, then `bun check`                                                 |
@@ -78,6 +78,7 @@ framework/
                           database), testing.ts (a database per test file)
   auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
                           set-role.ts (+ CLI), client.ts (browser)
+  dev.ts                  `bun run dev`: starts Postgres and both watchers, stops them all on Ctrl+C
   plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
   plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/ or server/
   build.ts                Production build: server-only check, "/" modulepreload written into the HTML
@@ -108,8 +109,10 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   types rows as `any`. `startServer({ port, db })` takes the pool; production reads `DATABASE_URL` and never
   migrates.
 - **Local Postgres** (dev and tests): binaries from `@embedded-postgres/<platform>`, cluster in `.data/postgres`,
-  port 55432, started and stopped with `pg_ctl` and reused when already running. The dev server starts it, creates
-  the `app` database and migrates before serving; it stops it on SIGINT/SIGTERM.
+  port 55432, started and stopped with `pg_ctl` and reused when already running. Started detached, it outlives a
+  killed parent and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `bun run dev` (`framework/dev.ts`)
+  starts it, then the Panda watcher and the hot server, and on Ctrl+C stops them and then Postgres; the server
+  (which reuses it) creates the `app` database and migrates before serving.
 - **Auth**: username and password. `/auth/signup|login|logout|password` are HTTP routes (only HTTP can set the
   cookie), from `createAuthRoutes`; the browser calls them through `app/auth.ts`, which then `rpc.reconnect()`s.
   `createContext` reads the `session` cookie (the token; the `sessions` row is keyed by its SHA-256) into `ctx.user`
@@ -194,12 +197,17 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   `pg_ctl stop` in fast mode shuts down cleanly. Its exit hook would also `taskkill` at exit: import only the
   platform package.
 - `pg_ctl start` on Windows: the server inherits pg_ctl's stdout/stderr and keeps them open, so reading them hangs
-  forever. Spawn it with output ignored and read `.data/postgres/server.log` instead.
+  forever. Spawn it with output ignored and read `.data/postgres.log` instead. Keep that log outside the data
+  directory: crash recovery fsyncs every file there, gets a sharing violation on the open log, and retries for 30 s.
+- Children of a Bun process on Windows sit in a job object that kills them when it dies (Task Manager included);
+  `detached: true` keeps one out. `bun run --parallel` did not pass Ctrl+C on, hence `framework/dev.ts`.
 - `Bun.WebView`s of one test process share cookies (Chrome backend on Windows). A script cannot overwrite an
   HttpOnly cookie, so `document.cookie = "session=..."` is silently ignored after a server-set login; log out through
   `fetch` first (`logInView` does).
 - `view.evaluate()` awaits a returned promise: `evaluate("fetch(...).then((r) => r.status)")` works.
-- `Bun.spawn(...).kill("SIGINT")` on Windows terminates the child without running its SIGINT handler (exit 130), so
-  the dev server's Postgres shutdown cannot be tested that way.
+- `Bun.spawn(...).kill("SIGINT")` on Windows terminates the child without running its SIGINT handler (exit 130).
+  A real Ctrl+C needs `GenerateConsoleCtrlEvent` from a process attached to the target's console, and the target
+  must be started with Ctrl+C enabled (`SetConsoleCtrlHandler(NULL, FALSE)` first): Claude Code's shell starts
+  processes with it ignored, and children inherit that.
 - A memo that returns a new array on every change re-runs everything reading it; the router reads `loaders()`
   inside each level's `definition` memo, whose value only changes with that level's route.

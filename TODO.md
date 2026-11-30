@@ -107,10 +107,6 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Database follow-ups
 
-- **Does Ctrl+C stop the dev server's Postgres on Windows?** The dev server stops it on SIGINT/SIGTERM, but this was
-  not verifiable here: `Bun.spawn(...).kill("SIGINT")` terminates the child without running its handler. Try it in a
-  real terminal, also through `bun run dev` (`--parallel`). If it does not work, Postgres keeps running and the next
-  start reuses it.
 - **Local text sorting may differ from production.** The local cluster uses Postgres's built-in `C.UTF-8` locale
   (the same on every machine). Production's collation is whatever its cluster was created with
   (`select datcollate from pg_database`); `order by` on text can differ between the two.

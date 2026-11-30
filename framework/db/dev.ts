@@ -14,17 +14,12 @@ export interface DevDatabase {
  * database on the first run, and applies pending migrations. The dev server awaits
  * it before serving, so a request never meets a missing table.
  *
- * Postgres runs outside the dev server's process, so Ctrl+C (SIGINT) and SIGTERM stop
- * it before exiting, if this process started it. Call this once per process: `bun --hot`
- * re-runs server.ts, which keeps the first result on globalThis.
+ * Postgres runs outside this process and outlives it: `bun run dev` (framework/dev.ts)
+ * starts it first and stops it on Ctrl+C, so here it is usually reused. Call this once
+ * per process: `bun --hot` re-runs server.ts, which keeps the first result on globalThis.
  */
 export async function startDevDatabase(name = "app"): Promise<DevDatabase> {
     const local = await startLocalPostgres();
-    const shutDown = () => {
-        void local.stop().finally(() => process.exit(0));
-    };
-    process.once("SIGINT", shutDown);
-    process.once("SIGTERM", shutDown);
     const admin = new SQL(local.url("postgres"), { max: 1 });
     try {
         await ensureDatabase(admin, name);

@@ -52,12 +52,18 @@ async function binaries(): Promise<Binaries> {
 
 /**
  * Runs a Postgres tool to completion; throws with its output when it fails.
- * `quiet` discards the output instead: the server that `pg_ctl start` launches inherits
- * its stdout and stderr and keeps them open, so reading them would never finish.
+ * `detached` is for `pg_ctl start`: the server it launches inherits its stdout and stderr
+ * and keeps them open, so they are discarded (reading them would never finish). Detached,
+ * the server is outside this process's group: Ctrl+C in the terminal does not reach it,
+ * and on Windows it is not in the job object that kills a process's children with it.
  */
-async function run(command: string[], quiet = false): Promise<void> {
-    if (quiet) {
-        const code = await Bun.spawn(command, { stdout: "ignore", stderr: "ignore" }).exited;
+async function run(command: string[], detached = false): Promise<void> {
+    if (detached) {
+        const code = await Bun.spawn(command, {
+            stdio: ["ignore", "ignore", "ignore"],
+            detached: true,
+            windowsHide: true,
+        }).exited;
         if (code !== 0) {
             throw new Error(`${command.slice(0, 2).join(" ")} exited with ${code}`);
         }
@@ -92,10 +98,15 @@ async function answers(url: string): Promise<boolean> {
  * (the dev server's, or one left running by a crash), it is reused instead.
  *
  * The server runs on its own, outside this process: `stop()` shuts it down cleanly
- * (`pg_ctl stop`), and one left running is picked up by the next start.
+ * (`pg_ctl stop`), and one left running is picked up by the next start. Ctrl+C and a
+ * killed process do not reach it; only `stop()` does.
+ *
+ * Its log is `<dataDir>.log`, beside the cluster: inside it, the server holds the file
+ * open, and on Windows the fsync pass of crash recovery then retries it for 30 seconds.
  */
 export async function startLocalPostgres(options: LocalPostgresOptions = {}): Promise<LocalPostgres> {
     const dataDir = resolve(options.dataDir ?? ".data/postgres");
+    const logFile = `${dataDir}.log`;
     const port = options.port ?? 55432;
     const url = (database: string) => `postgres://${USER}:${PASSWORD}@127.0.0.1:${port}/${database}`;
 
@@ -132,18 +143,19 @@ export async function startLocalPostgres(options: LocalPostgresOptions = {}): Pr
             pg_ctl,
             "start",
             `--pgdata=${dataDir}`,
-            `--log=${join(dataDir, "server.log")}`,
+            `--log=${logFile}`,
             `--options=-p ${port} -c listen_addresses=127.0.0.1`,
             "--wait",
-            "--timeout=30",
+            // Crash recovery after a killed server can take a while on a large cluster.
+            "--timeout=120",
         ],
         true,
     ).catch((error: unknown) => {
-        throw new Error(`Local Postgres did not start; see ${join(dataDir, "server.log")}\n${String(error)}`);
+        throw new Error(`Local Postgres did not start; see ${logFile}\n${String(error)}`);
     });
 
     if (!(await answers(url("postgres")))) {
-        throw new Error(`Local Postgres started but does not answer on port ${port}; see ${dataDir}/server.log`);
+        throw new Error(`Local Postgres started but does not answer on port ${port}; see ${logFile}`);
     }
     return {
         url,
