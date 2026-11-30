@@ -5,7 +5,9 @@ import {
     createRoot,
     createSignal,
     Errored,
+    getOwner,
     onCleanup,
+    runWithOwner,
     Show,
     untrack,
     type Accessor,
@@ -178,11 +180,16 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
         // Loader results per route, each in its own root: started when the route joins
         // the matched chain, disposed when it leaves (or on retry).
         const loaded = new Map<AnyRoute, { data: unknown; dispose: () => void }>();
+        // The roots hang off the router itself. Created under the memo that asks for them,
+        // they would belong to that memo's current run, and its next run (any navigation)
+        // would dispose them: a parent route's live query would stop listening while its
+        // page still shows the last data.
+        const owner = getOwner();
         function dataFor(definition: AnyRoute): unknown {
             let entry = loaded.get(definition);
             if (!entry) {
                 const load = definition.load as ErasedLoad | undefined;
-                entry = createRoot((dispose) => ({ data: load?.({ params }), dispose }));
+                entry = runWithOwner(owner, () => createRoot((dispose) => ({ data: load?.({ params }), dispose })));
                 loaded.set(definition, entry);
             }
             return entry.data;

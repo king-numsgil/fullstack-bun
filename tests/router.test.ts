@@ -101,6 +101,14 @@ test("the live loader updates the page after a mutation", async () => {
     await waitFor("document.querySelector('#todo-toggle')?.textContent === 'Mark as not done'");
 });
 
+test("the parent's live loader keeps updating after its children change", async () => {
+    // The list's loader started on /todos; two child navigations later it must still be
+    // subscribed, so the toggle above strikes its row through without a reload.
+    await waitFor(
+        `getComputedStyle(document.querySelector("#todos a[href='/todos/${ids[1]}']").closest("li")).textDecorationLine === "line-through"`,
+    );
+});
+
 test("changing params keeps the page itself mounted", async () => {
     await mark("article");
     await pushPath(`/todos/${ids[0]}`);
