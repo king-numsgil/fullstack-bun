@@ -1,4 +1,6 @@
 import { render } from "@solidjs/web";
+import "@/framework/design/fonts.ts";
+import { applyStoredTheme } from "@/framework/design/theme.ts";
 import "@/styled-system/styles.css";
 import { Router } from "./router.ts";
 
@@ -7,4 +9,6 @@ if (!root) {
     throw new Error("Missing #root element");
 }
 
+// Before the first render, so a remembered light theme does not flash dark.
+applyStoredTheme();
 render(() => <Router />, root);

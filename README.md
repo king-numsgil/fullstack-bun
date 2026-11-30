@@ -345,16 +345,47 @@ a page. The deepest route on screen wins, and leaving it brings back the one abo
 
 This is an SPA, so crawlers and link previews (Discord, Slack...) only see the static head of `app/index.html`.
 
-### 7. Style with Panda CSS
+### 7. Style with Panda CSS and the Numsgil design system
 
-Styles are written with `css()` from the generated `styled-system/` folder. Design tokens (colors, spacing...) live
-in `panda.config.ts`, and only tokens are accepted: `color: "acent"` is a type error with a "did you mean" hint.
+The framework ships its own look, **Numsgil**: square cut corners, tracked uppercase labels, a soft serif for reading,
+goblin green on a dark forest ground, dark by default with a light theme. Open `/styleguide` to see every piece.
+
+Plain elements already wear it: a `<button>`, `<input>`, `<a>` or `<h2>` with no class looks right. For more, use
+the recipes from `@/styled-system/recipes`:
+
+```tsx
+import { button, field, panel } from "@/styled-system/recipes";
+
+<section class={panel()}>
+    <button class={button({ tone: "primary" })}>Save</button>
+    <button class={button({ tone: "danger", size: "sm" })}>Delete</button>
+</section>;
+```
+
+| Recipe         | For                                                                         |
+| -------------- | --------------------------------------------------------------------------- |
+| `button`       | `tone`: primary, secondary, ghost, danger; `size`: sm, md                   |
+| `field`        | A labelled input: `root`, `label`, `hint`, `error` (use `aria-invalid`)     |
+| `panel`        | A framed block; `marker`: corner, top, none                                 |
+| `tag`          | Small outlined label; `tone`: accent, gold, rose, sky, muted                |
+| `alert`        | Message box: `root`, `title`; `tone`: danger, warning, ok                   |
+| `toggleSwitch` | `<button role="switch" aria-checked>`                                       |
+| `dataTable`    | A table; `data-num` cells, `aria-current="true"` row (animated), `data-hit` |
+| `meter`        | A gauge: `track`, `fill` (width inline); `level`: ok, mid, low              |
+| `navLink`      | A link in a navigation bar, underlined while `aria-current="page"`          |
+
+For anything else, write styles with `css()`. Only the system's tokens are accepted (colors like `fg`, `muted`,
+`accent`, `surface`; text styles like `label`, `title`, `mono`): `color: "acent"` is a type error with a "did you
+mean" hint, and colors switch with the theme by themselves.
 
 ```ts
 import { css } from "@/styled-system/css";
 
-const button = css({ background: "brand", color: "white", paddingInline: "4", borderRadius: "md" });
+const note = css({ textStyle: "prose", color: "fg", maxWidth: "prose", paddingBlock: "4" });
 ```
+
+The theme follows the OS until someone picks one; `framework/design/theme.ts` has `setTheme` and `currentTheme` for
+a toggle (the app bar has one).
 
 Imports start with `@/` from the project root (`@/server/procedures.ts`), set up in `tsconfig.json`.
 
@@ -367,9 +398,9 @@ app/rpc.ts         The browser's connection to the backend
 db/migrations/     The database's tables, as numbered .sql files
 server/            Server-only code: procedures.ts (context and builders), api.gen.ts (generated)
 server.ts          Starts the server: backend functions, WebSocket, and the app for every other URL
-framework/         The framework itself: plugins, route generator, RPC, router, database, production build
+framework/         The framework itself: plugins, route generator, RPC, router, database, design system, build
 tests/             Browser tests (*.test.ts), type tests (*.types.ts), setup.ts (starts the test database)
-panda.config.ts    Design tokens and Panda settings
+panda.config.ts    Panda settings (the design system itself is framework/design/)
 bunfig.toml        Bun settings: dev server plugins, test setup and formatter
 .data/             The local Postgres's files (git-ignored)
 ```

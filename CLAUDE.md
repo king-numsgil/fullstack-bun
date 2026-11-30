@@ -51,8 +51,9 @@ and **committed**; never edit them, change `app/routes/` and run `bun run codege
   finds `@/styled-system/css` through `importMap`.
 - Doc comments on framework exports are written for humans: what it does, when to use it, what surprises it has.
   Keep them that way when changing behavior.
-- Styling: Panda `css()` / `cva()` only, with `strictTokens` (style values must be tokens from `panda.config.ts`).
-  No Panda styled components: `jsxFramework` stays unset (its Solid output targets Solid 1).
+- Styling: the Numsgil design system (`framework/design/`, a Panda preset), then `css()` / `cva()`, with
+  `strictTokens` (style values must be its tokens). Prefer a recipe from `@/styled-system/recipes` over restyling a
+  control by hand. No Panda styled components: `jsxFramework` stays unset (its Solid output targets Solid 1).
 
 ## Layout
 
@@ -76,6 +77,9 @@ framework/
   rpc/                    Procedure tree, server (HTTP + WebSocket), client, live queries, seroval codec
   db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (+ CLI), dev.ts (dev server's
                           database), testing.ts (a database per test file)
+  design/                 Numsgil design system: preset.ts (assembles it), tokens.ts, colors.ts, type.ts,
+                          conditions.ts (light/dark), keyframes.ts, global.ts (plain elements), recipes/ (one per
+                          file), fonts.ts, theme.ts (browser toggle), crown.tsx (the mark)
   auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
                           set-role.ts (+ CLI), client.ts (browser)
   dev.ts                  `bun run dev`: starts Postgres and both watchers, stops them all on Ctrl+C
@@ -144,6 +148,11 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages. Solid 2
   does the work (`useHead` in `@solidjs/web`; no provider): the most recently mounted tag wins and the previous one
   returns on unmount. They are set in the browser only: link previews see `app/index.html`'s static head.
+- **Design system**: `framework/design/preset.ts` replaces `preset-panda` (only `preset-base` stays), so its tokens are
+  the only ones. Colors are semantic tokens with a dark base and a `_light` value; `_light` / `_dark` are block
+  conditions (explicit `data-theme` on `<html>`, or the OS when no attribute contradicts it). `globalCss` styles plain
+  elements with the same style objects as the `button` recipe and inputs, so recipes only add variants. `/styleguide`
+  (`app/routes/styleguide/`) renders every piece; keep it in step when adding one.
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
   starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: routes
   with children "eager" (idle download), the others "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the
@@ -157,6 +166,9 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - `tests/generate.test.ts` runs the generator on throwaway route folders in the OS temp directory.
 - `view.goBack()` / `goForward()` wait for a page load that client-side navigation never fires: use
   `view.evaluate("(history.back(), true)")`.
+- `view.click(selector)` waits for the element to be in the viewport and never scrolls: `view.scrollTo(selector)`
+  first when it may be below the fold (the default view is 800×600, where two-column pages stack).
+- Controls transition their colors, so read a computed color with `waitFor`, not right after changing the theme.
 - Type tests (`tests/*.types.ts`) use `// @ts-expect-error` lines that `bun check` enforces. Never write the literal
   directive text inside a comment: TypeScript treats it as a directive.
 - Each test file that starts a server gets its own database: `createTestDatabase()` in `beforeAll`,
@@ -211,5 +223,9 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   A real Ctrl+C needs `GenerateConsoleCtrlEvent` from a process attached to the target's console, and the target
   must be started with Ctrl+C enabled (`SetConsoleCtrlHandler(NULL, FALSE)` first): Claude Code's shell starts
   processes with it ignored, and children inherit that.
+- Panda checks token names in `css()` calls but not inside the config (recipes, `globalCss`, text styles): a typo
+  there is emitted as a raw CSS value. Grep `styled-system/styles.css` after changing them.
+- `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
+  `outlineOffset`.
 - A memo that returns a new array on every change re-runs everything reading it; the router reads `loaders()`
   inside each level's `definition` memo, whose value only changes with that level's route.

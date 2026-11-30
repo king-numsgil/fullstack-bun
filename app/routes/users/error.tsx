@@ -1,5 +1,6 @@
 import type { ErrorProps } from "@/framework/router/router.tsx";
 import { RpcError } from "@/framework/rpc/errors.ts";
+import { alert } from "@/styled-system/recipes";
 
 /** Shown when users.list refuses: not logged in, or not an admin. */
 export default function UsersError(props: ErrorProps) {
@@ -12,9 +13,11 @@ export default function UsersError(props: ErrorProps) {
         }
         return "Could not load the users.";
     };
+    const a = alert({ tone: "danger" });
     return (
-        <p id="users-error" role="alert">
-            {message()}
-        </p>
+        <div class={a.root} role="alert">
+            <b class={a.title}>No access</b>
+            <span id="users-error">{message()}</span>
+        </div>
     );
 }

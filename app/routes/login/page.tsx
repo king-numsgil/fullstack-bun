@@ -2,12 +2,15 @@ import { Title } from "@solidjs/meta";
 import { createSignal, Show } from "solid-js";
 import { RpcError } from "@/framework/rpc/errors.ts";
 import { css } from "@/styled-system/css";
+import { alert, button, field, panel } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { navigate } from "@/app/router.ts";
 
 const styles = {
-    form: css({ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "2" }),
-    buttons: css({ display: "flex", gap: "2" }),
+    box: css({ maxWidth: "narrow", marginInline: "auto" }),
+    title: css({ margin: "0" }),
+    form: css({ display: "grid", gap: "4" }),
+    buttons: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
 };
 
 function messageFor(error: unknown): string {
@@ -24,6 +27,8 @@ export default function LoginPage() {
     const [password, setPassword] = createSignal("");
     const [error, setError] = createSignal<string | null>(null);
     const [busy, setBusy] = createSignal(false);
+    const f = field();
+    const a = alert({ tone: "danger" });
 
     async function submit(action: "login" | "signup") {
         setBusy(true);
@@ -39,8 +44,9 @@ export default function LoginPage() {
     }
 
     return (
-        <section>
+        <section class={`${panel()} ${styles.box}`}>
             <Title>Log in</Title>
+            <h2 class={styles.title}>Log in</h2>
             <form
                 class={styles.form}
                 onSubmit={(event) => {
@@ -48,17 +54,21 @@ export default function LoginPage() {
                     void submit("login");
                 }}
             >
-                <label>
-                    Username{" "}
+                <div class={f.root}>
+                    <label class={f.label} for="login-username">
+                        Username
+                    </label>
                     <input
                         id="login-username"
                         autocomplete="username"
                         value={username()}
                         onInput={(event) => setUsername(event.currentTarget.value)}
                     />
-                </label>
-                <label>
-                    Password{" "}
+                </div>
+                <div class={f.root}>
+                    <label class={f.label} for="login-password">
+                        Password
+                    </label>
                     <input
                         id="login-password"
                         type="password"
@@ -66,9 +76,9 @@ export default function LoginPage() {
                         value={password()}
                         onInput={(event) => setPassword(event.currentTarget.value)}
                     />
-                </label>
+                </div>
                 <div class={styles.buttons}>
-                    <button id="login-submit" type="submit" disabled={busy()}>
+                    <button id="login-submit" type="submit" class={button({ tone: "primary" })} disabled={busy()}>
                         Log in
                     </button>
                     <button id="signup-submit" type="button" disabled={busy()} onClick={() => void submit("signup")}>
@@ -77,8 +87,9 @@ export default function LoginPage() {
                 </div>
             </form>
             <Show when={error()}>
-                <p id="login-error" role="alert">
-                    {error()}
+                <p class={a.root} role="alert">
+                    <b class={a.title}>Couldn't log in</b>
+                    <span id="login-error">{error()}</span>
                 </p>
             </Show>
         </section>

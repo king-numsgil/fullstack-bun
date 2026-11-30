@@ -142,6 +142,8 @@ test("retry re-runs the loader", async () => {
 
     const title = `late ${crypto.randomUUID().slice(0, 6)}`;
     expect(await addTodo(title)).toBe(nextId);
+    // At the default 800px the detail pane stacks below the list, out of view.
+    await view.scrollTo("#todo-retry");
     await view.click("#todo-retry");
     await waitFor(detailIs(title));
 });

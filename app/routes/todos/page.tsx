@@ -3,15 +3,31 @@ import { createSignal, For, Loading, Show } from "solid-js";
 import { Outlet, type RouteProps } from "@/framework/router/router.tsx";
 import { createLiveQuery } from "@/framework/rpc/solid.ts";
 import { css } from "@/styled-system/css";
+import { button, panel } from "@/styled-system/recipes";
 import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import type { load } from "./route.ts";
 
 const styles = {
-    columns: css({ display: "flex", gap: "8" }),
-    form: css({ display: "flex", gap: "2", marginBlock: "4" }),
-    list: css({ listStyle: "disc", paddingInlineStart: "6" }),
-    done: css({ textDecoration: "line-through" }),
+    columns: css({
+        display: "grid",
+        gap: "4",
+        gridTemplateColumns: "minmax(0, 1fr)",
+        md: { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" },
+    }),
+    form: css({ display: "flex", gap: "2" }),
+    list: css({
+        display: "grid",
+        "& li": {
+            paddingBlock: "2",
+            borderBottomWidth: "thin",
+            borderBottomStyle: "solid",
+            borderBottomColor: "line",
+        },
+        "& li:last-child": { borderBottomWidth: "none" },
+        "& a": { textDecoration: "none" },
+    }),
+    done: css({ textDecoration: "line-through", color: "muted" }),
 };
 
 /**
@@ -36,7 +52,8 @@ export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof 
     return (
         <div class={styles.columns}>
             <Title>Todos</Title>
-            <section>
+            <section class={panel()}>
+                <h3>Todos</h3>
                 <Loading fallback={null}>
                     <Show
                         when={me()}
@@ -49,10 +66,12 @@ export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof 
                         <form class={styles.form} onSubmit={add}>
                             <input
                                 id="todo-title"
+                                aria-label="New todo"
+                                placeholder="What needs doing?"
                                 value={title()}
                                 onInput={(event) => setTitle(event.currentTarget.value)}
                             />
-                            <button id="todo-add" type="submit">
+                            <button id="todo-add" type="submit" class={button({ tone: "primary" })}>
                                 Add
                             </button>
                         </form>
@@ -72,7 +91,7 @@ export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof 
                     </For>
                 </ul>
             </section>
-            <aside id="todo-outlet">
+            <aside id="todo-outlet" class={panel({ marker: "top" })}>
                 <Outlet fallback={<p>Loading todo…</p>} empty={<p id="todos-index">Pick a todo to see it here.</p>} />
             </aside>
         </div>

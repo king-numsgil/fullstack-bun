@@ -121,6 +121,30 @@ The folder is the runtime boundary: the generator wraps each procedure in `guard
 out, whatever it imports. The builder (`createProcedures<Ctx>()`) only decides the types, and type checking fails when a
 procedure expects more context than its folders provide.
 
+## Design system: Numsgil (2026-11-30)
+
+The framework has its own look, named after the owner's handle (King Numsgil, a goblin king), so every personal
+project built on it starts out looking like theirs. It was chosen in two rounds of side-by-side prototypes of the
+same screen (a worldbuilding note, a Pathfinder initiative tracker, a stat block, form controls):
+
+- Round 1 offered four directions: Grove (Catppuccin-like pastels, rounded), Vanguard (game HUD: square cuts,
+  uppercase, hover sweeps), Workbench (quiet IDE look) and Ledger (wonky serif, tabletop rulebook, goblin green).
+  The owner picked "Vanguard's shapes and motion with Ledger's colors and fonts".
+- Round 2 offered three blends, differing in how much of the serif survived. **Field Manual** won: tracked
+  uppercase for the interface, Fraunces for titles and reading, Recursive (its mono axis) for numbers.
+
+Choices made with it:
+
+- **A Panda preset in `framework/design/`**, used _instead of_ `@pandacss/preset-panda`: under `strictTokens`, only
+  the system's own palette and scales can be used.
+- **Self-hosted fonts** (Fontsource variable packages, every axis): pinned, offline, no request to Google.
+- **Dark by default, light follows the OS**, plus a toggle that remembers the choice (`data-theme` on `<html>`, which
+  wins over the OS both ways). Done in CSS, so there is no flash and no inline script.
+- **Motion is part of the identity**: hover sweeps, a looping light band across the current table row (the owner
+  liked the loop; it spans the whole row), a shake on damage. All of it stops under `prefers-reduced-motion`.
+- **Square corners everywhere**: `radii` has only `none` and `full`.
+- Pathfinder pieces (initiative tracker, stat block) stay out of the system; they belong to that app's own section.
+
 ## Head tags: @solidjs/meta components inside pages
 
 Pages render `<Title>`, `<Meta>`... where they need them. Solid 2 does the work (`useHead` in `@solidjs/web`, no

@@ -1,26 +1,45 @@
 import { Title } from "@solidjs/meta";
 import { Loading, Show } from "solid-js";
+import { Crown } from "@/framework/design/crown.tsx";
 import { Outlet } from "@/framework/router/router.tsx";
 import { createLiveQuery } from "@/framework/rpc/solid.ts";
 import { css } from "@/styled-system/css";
+import { button, navLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { ThemeToggle } from "@/app/theme-toggle.tsx";
 
 const styles = {
-    page: css({
-        fontFamily: "sans",
-        padding: "8",
-    }),
-    title: css({
-        color: "title",
-    }),
-    nav: css({
+    bar: css({
+        position: "sticky",
+        top: "0",
+        zIndex: "sticky",
         display: "flex",
-        gap: "4",
-        marginBlock: "4",
-        "& a[aria-current=page]": { fontWeight: "bold" },
+        flexWrap: "wrap",
+        alignItems: "center",
+        columnGap: "6",
+        rowGap: "2",
+        paddingBlock: "2",
+        paddingInline: "4",
+        background: "surface",
+        borderBottomWidth: "thin",
+        borderBottomStyle: "solid",
+        borderBottomColor: "line",
     }),
+    wordmark: css({
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "2",
+        margin: "0",
+        fontSize: "xl",
+        "& a": { color: "fg", textDecoration: "none" },
+        "& svg": { color: "gold" },
+    }),
+    nav: css({ display: "flex", flexWrap: "wrap", gap: "0.5" }),
+    account: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2", marginInlineStart: "auto" }),
+    whoami: css({ textStyle: "mono", fontSize: "sm", color: "muted" }),
+    page: css({ maxWidth: "page", marginInline: "auto", padding: "4", md: { padding: "6" } }),
 };
 
 /**
@@ -31,12 +50,28 @@ function Account() {
     const me = createLiveQuery(rpc, "auth.me");
     return (
         <Loading fallback={null}>
-            <Show when={me()} fallback={<Link href="/login">Log in</Link>}>
+            <Show
+                when={me()}
+                fallback={
+                    <Link href="/login" class={navLink()}>
+                        Log in
+                    </Link>
+                }
+            >
                 <Show when={me()?.role === "admin"}>
-                    <Link href="/users">Manage users</Link>
+                    <Link href="/users" class={navLink()}>
+                        Manage users
+                    </Link>
                 </Show>
-                <span id="whoami">{me()?.username}</span>
-                <button id="logout" type="button" onClick={() => void auth.logout()}>
+                <span id="whoami" class={styles.whoami}>
+                    {me()?.username}
+                </span>
+                <button
+                    id="logout"
+                    type="button"
+                    class={button({ tone: "ghost", size: "sm" })}
+                    onClick={() => void auth.logout()}
+                >
                     Log out
                 </button>
             </Show>
@@ -47,16 +82,33 @@ function Account() {
 /** Root layout (on every page, so it is bundled with the app rather than lazy-loaded). */
 export default function RootLayout() {
     return (
-        <main class={styles.page}>
+        <>
             {/* The default; a page's own <Title> wins while it is on screen. */}
             <Title>fullstack-bun</Title>
-            <h1 class={styles.title}>fullstack-bun</h1>
-            <nav class={styles.nav}>
-                <Link href="/">Home</Link>
-                <Link href="/todos">Todos</Link>
-                <Account />
-            </nav>
-            <Outlet fallback={<p>Loading…</p>} />
-        </main>
+            <header class={styles.bar}>
+                <h1 class={styles.wordmark}>
+                    <Crown />
+                    <Link href="/">fullstack-bun</Link>
+                </h1>
+                <nav class={styles.nav} aria-label="Main">
+                    <Link href="/" class={navLink()}>
+                        Home
+                    </Link>
+                    <Link href="/todos" class={navLink()}>
+                        Todos
+                    </Link>
+                    <Link href="/styleguide" class={navLink()}>
+                        Style guide
+                    </Link>
+                </nav>
+                <nav class={styles.account} aria-label="Account">
+                    <Account />
+                    <ThemeToggle />
+                </nav>
+            </header>
+            <main class={styles.page}>
+                <Outlet fallback={<p>Loading…</p>} />
+            </main>
+        </>
     );
 }

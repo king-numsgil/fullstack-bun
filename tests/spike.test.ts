@@ -43,11 +43,17 @@ test("Solid events and signals update the DOM", async () => {
     expect(text).toBe("ok");
 });
 
-test("Panda styles and tokens are applied", async () => {
-    const background = await view.evaluate("getComputedStyle(document.querySelector('#counter')).backgroundColor");
-    expect(background).toBe("rgb(21, 101, 192)");
+test("Panda recipes and semantic tokens follow the theme", async () => {
     const className = await view.evaluate("document.querySelector('#counter').className");
-    expect(className).toContain("bg_brand");
+    expect(className).toContain("button--tone_primary");
+    // The accent color, dark then light (framework/design/colors.ts). Buttons transition
+    // their background, so wait for the new color rather than reading it at once.
+    const background = "getComputedStyle(document.querySelector('#counter')).backgroundColor";
+    await view.evaluate("document.documentElement.dataset.theme = 'dark'");
+    await waitFor(`${background} === 'rgb(134, 207, 106)'`);
+    await view.evaluate("document.documentElement.dataset.theme = 'light'");
+    await waitFor(`${background} === 'rgb(61, 125, 42)'`);
+    await view.evaluate("delete document.documentElement.dataset.theme");
 });
 
 test("API route sits next to the SPA", async () => {
