@@ -39,6 +39,11 @@ Goal: consolidate side projects onto this framework, one of them a custom MCP se
 the app's data, plus image generation through TAMS). Its tools would be the app's own procedures, served as a third
 transport next to HTTP and the WebSocket, so `(authed)/`, `(admin)/` and `server/policies.ts` apply unchanged.
 
+**Before starting, ask the user for the source of their current MCP server**, which already works with claude.ai.
+Read it first: it shows what claude.ai actually sends (spec version, headers, OAuth flow), how the tools are cut and
+described, and how TAMS image generation is handled. Not linked here on purpose; ask for its location when it is
+needed.
+
 What was found (2026-11-30, MCP spec 2026-07-28):
 
 - **Transport**: small. Both transports already call `runProcedure` (`framework/rpc/core.ts`); MCP would be a third
