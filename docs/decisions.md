@@ -23,6 +23,43 @@ Choices made with the project's owner, with the reasons known at the time. How t
 - **The server stays dumb:** the build writes the "/" page's `modulepreload` into the HTML, so no route manifest is
   needed at runtime.
 
+## Database: PostgreSQL, local through embedded-postgres (2026-11-30)
+
+Apps built with this framework use PostgreSQL in production (a v18 server). Locally, `embedded-postgres` runs the real
+Postgres binaries from npm as a child process: no Docker, WSL or system install. Its versions read like
+`18.7.0-beta.19` (Postgres 18.7; "beta" is the npm wrapper's own status) and its `latest` tag is a Postgres 19 beta, so
+the version is pinned. Its blocked postinstall only re-creates symlinks from a list that is empty on Windows.
+
+A spike compared it with PGlite (Postgres compiled to WASM, served to `Bun.SQL` through `pglite-socket`), with the same
+checks through `Bun.SQL`:
+
+| Check                                           | PGlite 0.6.1                   | embedded-postgres 18.7         |
+| ----------------------------------------------- | ------------------------------ | ------------------------------ |
+| Startup                                         | 1.9 s (in memory)              | 6.6 s initdb once, then 135 ms |
+| Types, errors, transactions, savepoints         | ok, only with `prepare: false` | ok                             |
+| 50 parallel 20 ms queries                       | 1085 ms (one at a time)        | 207 ms                         |
+| Query while another request's transaction waits | blocked until it ends (300 ms) | 4 ms                           |
+| `FOR UPDATE NOWAIT` on a locked row             | hangs                          | fails at once (`55P03`)        |
+| LISTEN/NOTIFY                                   | never delivered                | ok                             |
+| Database copied from a template                 | 23 ms                          | 310 ms                         |
+
+PGlite runs one backend for every connection: Bun's named prepared statements collide (`"P0" already exists`), and an
+open transaction stalls every other request. Locking and LISTEN/NOTIFY, where bugs hide, would behave unlike
+production. DuckDB was ruled out without a spike: a different engine with a Postgres-like dialect, which `Bun.SQL` does
+not speak. A dev database on the production server was ruled out too: it shares that machine and its data.
+
+- **The dev server starts the database**, waits until it is healthy, and runs pending migrations before serving. Tests
+  use the same startup routine, so they never start before the database is ready.
+- **Queries are raw `Bun.SQL`** tagged templates: the SQL that runs is the SQL written, with no query builder or ORM.
+- **Migrations are plain `.sql` files**, run in order.
+- **Procedures reach the database through `ctx.db`**, and helpers take it as an argument (`addTodo(ctx.db, title)`).
+  Everything is visible at a glance, and a test server can run against its own database. A module-level `sql` was
+  ruled out because test files share one process, so they would share one database. So was an `AsyncLocalStorage`
+  global that follows the call: easy to use, but whether code runs in a transaction would no longer be visible.
+- **Transactions are explicit**: a handler opens one with `ctx.db.begin(...)` around the queries that need it, and
+  passes `tx` to helpers. Nothing is wrapped automatically, so a handler that awaits an external API never holds a
+  transaction (and a pool connection) while it waits.
+
 ## Route folders: route.ts always belongs to the page
 
 A folder has one of two shapes. With `layout.tsx`, it is a shell whose children (`page.tsx` as `""`, plus child
