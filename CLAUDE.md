@@ -62,8 +62,9 @@ server/procedures.ts      AppContext, createContext, the bound query/mutation bu
 server/api.gen.ts         GENERATED procedure tree
 server.ts                 Bun.serve: RPC routes + WebSocket + SPA fallback; in dev, generates + watches routes
 framework/
-  routes/generate.ts      The route generator (generateRoutes, watchRoutes)
-  router/                 Router: nested routes, outlets, loaders at match time, chain preload, error boundaries
+  routes/                 The route generator: generate.ts (generateRoutes, CLI), pages.ts, api.ts, watch.ts
+  router/                 Router: router.tsx (createRouter, re-exports the rest), route.ts (route() and its
+                          types), outlet.tsx, preload.ts, paths.ts
   rpc/                    Procedure tree, server (HTTP + WebSocket), client, live queries, seroval codec
   plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
   plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/ or server/

@@ -30,7 +30,8 @@ if (import.meta.main) {
         // Dev: keep app/routes.gen.ts and server/api.gen.ts in sync with app/routes/.
         // Imported here so production bundles leave the generator out. `bun --hot`
         // re-runs this file after every change, so only the first run starts a watcher.
-        const { generateRoutes, watchRoutes } = await import("./framework/routes/generate.ts");
+        const { generateRoutes } = await import("./framework/routes/generate.ts");
+        const { watchRoutes } = await import("./framework/routes/watch.ts");
         await generateRoutes();
         const dev = globalThis as { stopWatchingRoutes?: () => void };
         dev.stopWatchingRoutes ??= watchRoutes();

@@ -3,7 +3,8 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateRoutes, watchRoutes } from "@/framework/routes/generate.ts";
+import { generateRoutes } from "@/framework/routes/generate.ts";
+import { watchRoutes } from "@/framework/routes/watch.ts";
 
 const roots: string[] = [];
 
