@@ -67,6 +67,28 @@ What was found (2026-11-30, MCP spec 2026-07-28):
   inline or as links the app hosts. TAMS credentials stay on the server.
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport.
 
+### Sending email through FastMail (hypothetical)
+
+Only an option, if an app ever needs email: verification, password reset, notifications. Nothing needs it today. The
+user's own mail is on FastMail.
+
+What was found (2026-11-30, FastMail developer docs and RFC 8621):
+
+- **JMAP, not SMTP**: FastMail's JMAP API is HTTPS and JSON, so sending is a few `fetch` calls with no dependency
+  (Bun has no SMTP client; SMTP would mean nodemailer or hand-written SMTP and MIME). Roughly 100 lines.
+- **Flow**: an API token (Settings → Privacy & Security → Manage API tokens) in `.env`, sent as
+  `Authorization: Bearer`. Once: `GET https://api.fastmail.com/jmap/session` for the account id and API URL, and
+  `Identity/get` for the sending identity. Per message, one POST with `Email/set` (create the message) then
+  `EmailSubmission/set` (send it; `onSuccessUpdateEmail` / `onSuccessDestroyEmail` keeps it out of Sent if wanted).
+- **Token scope**: as little as sending needs (`urn:ietf:params:jmap:submission`, plus mail to create the message; to
+  confirm). It sends as the user: use a dedicated identity (`noreply@` on their domain).
+- **Limits**: FastMail is a personal mailbox, not a transactional service: fine for low volume, sending limits not
+  looked up. Behind a small mailer interface, a transactional provider could replace it later.
+- **Tests and dev never send**: a fake mailer that records messages in tests (to assert on links), the console in
+  dev, FastMail in production only.
+- Tension to keep in mind: production apps are meant to log in through OAuth, not passwords, so email there would
+  mostly be notifications, not password resets.
+
 ## Auth follow-ups
 
 - **The server-only guard does not cover `framework/`.** `framework/auth/routes.ts`, `sessions.ts` and
