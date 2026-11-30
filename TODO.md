@@ -20,12 +20,6 @@ A fix could be separate tsconfigs: browser code (`app/` except `app/routes/api/`
 (`app/routes/api/`, `server/`, `server.ts`, `framework/` server parts) with them. Check first how `bun check` handles
 several tsconfigs, and where shared files (`framework/rpc/`, `framework/router/`) belong.
 
-### Tag subscriptions skip middleware
-
-`_middleware.ts` runs on every procedure call, but subscribing to a tag over the WebSocket is not a call: any socket
-that passed the Origin check can subscribe to any tag. It only learns that something changed, not what (it still has
-to call the guarded query), but tag names like `todo:12` leak which records change.
-
 ### Head tags are browser-only
 
 `@solidjs/meta` tags are set in the browser, so link previews and crawlers only see `app/index.html`'s static head.
@@ -48,8 +42,10 @@ not check a query's own columns against the type it names.
 - **Attempt limits live in memory**, per process, and reset on restart.
 - **Expired sessions are only deleted when their user logs in again.** A periodic cleanup (or at server start) would
   keep the table small.
-- **Tag subscriptions are open to anonymous sockets** (see "Tag subscriptions skip middleware" above): with logins,
-  this now matters for any data that is private to a user.
+- **A role changed with `bun run set-role` reaches open WebSockets only when they reconnect.** The command runs in
+  another process and cannot close them (HTTP calls see the new role at once). Sockets are already grouped by user
+  (`user:<id>`), so an in-app way to change roles would close them with `rpc.disconnect`: procedures would then
+  need a way to reach it (through `ctx`, say).
 
 ## Database follow-ups
 
@@ -73,5 +69,8 @@ not check a query's own columns against the type it names.
 - **Live queries: a failed call keeps the previous subscription.** When the latest call throws, the listener from the
   call before it stays (for the old input's tags). Harmless today, since an invalidation refetches the current input,
   but untidy.
+- **Tags functions must come after `handler`.** A `tags`/`invalidates` function that takes the result or `ctx`,
+  written before `handler`, makes the procedure's result type `unknown` (TypeScript infers object literals left to
+  right). Documented on `createProcedures`; a builder shape that avoids it would be nicer.
 - **`framework/router/route.ts` shares its name with pages' `route.ts`.** Possibly confusing when reading; a rename
   (`define.ts`?) was suggested but not decided.

@@ -1,8 +1,9 @@
 import { query } from "@/server/procedures.ts";
+import { todoListTags } from "@/server/policies.ts";
 import { store } from "./_store.ts";
 
-/** GET /api/todos/list, `rpc.api.todos.list()`. */
+/** GET /api/todos/list: the caller's todos (every todo for an admin, none for a visitor). */
 export default query({
-    tags: ["todos"],
-    handler: (ctx) => store.list(ctx.db),
+    handler: (ctx) => store.list(ctx.db, ctx.user),
+    tags: (_input, _todos, ctx) => todoListTags(ctx.user),
 });

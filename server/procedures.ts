@@ -22,6 +22,11 @@ export interface AuthedContext extends AppContext {
     user: SessionUser;
 }
 
+/** The context below `(authed)/(admin)/`, whose middleware refuses users who are not admins. */
+export interface AdminContext extends AuthedContext {
+    user: SessionUser & { role: "admin" };
+}
+
 /**
  * Builds the context from the HTTP request (for WebSockets: the upgrade request, so a
  * socket keeps the user it opened with until it reconnects).
@@ -39,3 +44,14 @@ export const { query, mutation, middleware } = createProcedures<AppContext>();
 
 /** Builders for procedures below `(authed)/`: `ctx.user` is typed as never null. */
 export const authed = createProcedures<AuthedContext>();
+
+/** Builders for procedures below `(authed)/(admin)/`: `ctx.user.role` is typed as "admin". */
+export const admin = createProcedures<AdminContext>();
+
+/**
+ * The groups of a socket: its session's (closed at logout) and its user's (closed when
+ * their role changes). For the RPC server's `socketGroups`.
+ */
+export function socketGroups(ctx: AppContext): string[] {
+    return ctx.user && ctx.sessionId ? [`session:${ctx.sessionId}`, `user:${ctx.user.id}`] : [];
+}

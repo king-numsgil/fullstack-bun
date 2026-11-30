@@ -46,6 +46,7 @@ starts it, applies new migrations, and only then serves.
 | `bun run build`     | Production build into `dist/`                               |
 | `bun run start`     | Run the production build                                    |
 | `bun run migrate`   | Apply new migrations to the database in `DATABASE_URL`      |
+| `bun run set-role`  | `<username> <user \| admin>`: change a user's role          |
 
 ## How it works, by example
 
@@ -236,6 +237,30 @@ and every live query refetches.
 There is no email: no verification and no "forgot my password". This is meant for trying things out; an app in
 production would log in through an outside provider (OAuth) instead.
 
+#### Who may do what
+
+- **Procedures**, by folder: `(authed)/` needs a logged-in user, `(authed)/(admin)/` an admin. Their builders
+  (`authed`, `admin`) type `ctx.user` accordingly.
+- **Rows**, in the SQL: the rules live as small functions in `server/policies.ts`, and stores use them inside their
+  queries. In the example app, users see and change their own todos, admins every todo, visitors none. A todo you
+  may not see answers `NOT_FOUND`, exactly like one that does not exist.
+- **Live updates**: a page only hears about changes to data it was allowed to read (see below).
+
+```ts
+// app/routes/api/todos/_store.ts: checking and changing are one statement
+await db`update todos set done = not done where id = ${id} and ${todosVisibleTo(db, viewer)}`;
+// todosVisibleTo: owner_id = <the viewer> for a user, true for an admin, false for a visitor
+```
+
+Roles are `user` and `admin`. Make the first admin from the command line:
+
+```bash
+bun run set-role ada admin
+```
+
+The browser knows the role (`rpc.api.auth.me()` returns it), so the example app shows "Manage users" to admins only.
+That is comfort, not security: the server refuses everyone else anyway.
+
 ### 2. Call them from the browser
 
 The folder structure is the API: `api/todos/add.ts` is `rpc.api.todos.add()`.
@@ -250,6 +275,10 @@ Calls are checked: a missing `title` or a misspelled name is a type error.
 
 A route's `route.ts` says what data it needs. `createLiveQuery` calls a query and keeps the result current: when
 `todos.add` runs anywhere, every list showing `todos.list` refreshes, because their tags match.
+
+A page hears about a tag only once a query that returned it succeeded for its user: the server subscribes it then,
+and nothing else can. Tags can depend on who asks (`tags: (input, result, ctx) => [...]`), so the example's lists
+are tagged per owner and nobody learns when someone else's todos change.
 
 ```ts
 // app/routes/todos/[id]/route.ts

@@ -75,7 +75,7 @@ async function runHandler(procedure: AnyProcedure, ctx: unknown, rawInput: unkno
     const tagsOption = procedure.tags;
     const tags =
         typeof tagsOption === "function"
-            ? (tagsOption as (input: unknown, output: unknown) => readonly string[])(input, data)
+            ? (tagsOption as (input: unknown, output: unknown, ctx: unknown) => readonly string[])(input, data, ctx)
             : (tagsOption ?? []);
     return { data, tags: [...new Set(tags)] };
 }

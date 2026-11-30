@@ -1,5 +1,8 @@
 // Sessions: a random token in a cookie, and only the token's hash in the database.
 import type { SQL } from "bun";
+import type { Role } from "./roles.ts";
+
+export type { Role } from "./roles.ts";
 
 /** The name of the session cookie. */
 export const SESSION_COOKIE = "session";
@@ -9,10 +12,11 @@ const DAY_MS = 86_400_000;
 /** The cookie outlives any session: the database decides when one ends. 400 days is the most browsers keep. */
 export const COOKIE_MAX_AGE = 400 * 86_400;
 
-/** Who a session belongs to, as procedures see it in `ctx.user`. */
+/** Who a session belongs to, as procedures see it in `ctx.user` (and the browser in `auth.me`). */
 export interface SessionUser {
     id: number;
     username: string;
+    role: Role;
 }
 
 export interface Session {
@@ -57,8 +61,8 @@ export async function readSession(db: SQL, token: string | null): Promise<Sessio
         return null;
     }
     const id = sessionIdOf(token);
-    const [row] = await db<{ userId: number; username: string; expiresAt: Date }[]>`
-        select u.id as "userId", u.username, s.expires_at as "expiresAt"
+    const [row] = await db<{ userId: number; username: string; role: Role; expiresAt: Date }[]>`
+        select u.id as "userId", u.username, u.role, s.expires_at as "expiresAt"
         from sessions s join users u on u.id = s.user_id
         where s.id = ${id} and s.expires_at > now()`;
     if (!row) {
@@ -67,7 +71,7 @@ export async function readSession(db: SQL, token: string | null): Promise<Sessio
     if (row.expiresAt.getTime() - Date.now() < (SESSION_DAYS / 2) * DAY_MS) {
         await db`update sessions set expires_at = now() + make_interval(days => ${SESSION_DAYS}) where id = ${id}`;
     }
-    return { id, user: { id: row.userId, username: row.username } };
+    return { id, user: { id: row.userId, username: row.username, role: row.role } };
 }
 
 /** Ends one session. */

@@ -2,8 +2,10 @@
 // it is rewritten when that folder changes (`bun run codegen`, or automatically in dev).
 
 import { guard, type ProcedureTree } from "@/framework/rpc/procedure.ts";
-import authed_todos_add_procedure from "@/app/routes/api/(authed)/todos/add.ts";
+import authed_admin_users_list_procedure from "@/app/routes/api/(authed)/(admin)/users/list.ts";
+import authed_admin_middleware from "@/app/routes/api/(authed)/(admin)/_middleware.ts";
 import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";
+import authed_todos_add_procedure from "@/app/routes/api/(authed)/todos/add.ts";
 import authed_todos_toggle_procedure from "@/app/routes/api/(authed)/todos/toggle.ts";
 import todos_get_procedure from "@/app/routes/api/todos/get.ts";
 import todos_list_procedure from "@/app/routes/api/todos/list.ts";
@@ -16,6 +18,7 @@ import ping_procedure from "@/app/routes/api/ping.ts";
  * compile if the procedure expects more context than they provide.
  */
 export const procedures = {
+    users: { list: guard(authed_middleware, guard(authed_admin_middleware, authed_admin_users_list_procedure)) },
     todos: {
         add: guard(authed_middleware, authed_todos_add_procedure),
         toggle: guard(authed_middleware, authed_todos_toggle_procedure),

@@ -23,12 +23,18 @@ const styles = {
     }),
 };
 
-/** Who is logged in, with a logout button; or a link to log in. */
+/**
+ * Who is logged in, with a logout button; or a link to log in. Admins also get "Manage
+ * users": hiding it from others is only for comfort, the server refuses them anyway.
+ */
 function Account() {
     const me = createLiveQuery(rpc, "auth.me");
     return (
         <Loading fallback={null}>
             <Show when={me()} fallback={<Link href="/login">Log in</Link>}>
+                <Show when={me()?.role === "admin"}>
+                    <Link href="/users">Manage users</Link>
+                </Show>
                 <span id="whoami">{me()?.username}</span>
                 <button id="logout" type="button" onClick={() => void auth.logout()}>
                     Log out

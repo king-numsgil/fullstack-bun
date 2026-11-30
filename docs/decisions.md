@@ -82,6 +82,26 @@ outside service to try. An app that goes to production would turn password login
   re-reading the session on every call: no tab stays logged in, at no cost per call.
 - **Tables**: `users`, `passwords` and `sessions`. OAuth will add its own accounts table next to `passwords`.
 
+## Authorization (2026-11-30)
+
+Three levels, each on something that already existed:
+
+- **Which procedures**: folder middleware. `(authed)/` requires a user; `(authed)/(admin)/` requires the admin role,
+  with an `admin` builder that types it. Roles are a checked `users.role` column (`user`, `admin`), enough for the
+  testbed; several roles per user would become a `user_roles` table, visible only where `ctx.user` is built.
+- **Which rows**: ownership in the SQL itself (`where ... and owner_id = ...`), through functions in
+  `server/policies.ts` so each rule lives in one place (groups or sharing would change those functions and add a
+  memberships table, not the procedures). A row the caller may not see answers NOT_FOUND, like one that does not
+  exist. Postgres row-level security was set aside: it needs a transaction per request (`set local`), against the
+  explicit-transactions decision; it could come later as a safety net.
+- **Which live updates**: a socket hears a tag only after a live query that returned it succeeded; the server
+  subscribes it then, and clients cannot subscribe on their own. A separate rule per tag was the alternative, but it
+  would restate the queries' rules, and drift between the two would leak silently. Tags are scoped per user where it
+  matters (`todos:owner:<id>`), so nobody learns when someone else's data changes.
+
+The first admin is made with `bun run set-role <username> admin`, not from the UI. The browser knows the role (it is in
+`auth.me`), to show admin-only entries; hiding them is comfort, the server refuses anyway.
+
 ## Route folders: route.ts always belongs to the page
 
 A folder has one of two shapes. With `layout.tsx`, it is a shell whose children (`page.tsx` as `""`, plus child

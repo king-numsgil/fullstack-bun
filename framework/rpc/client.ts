@@ -44,12 +44,21 @@ export type ProcedureAt<R, K extends string> = K extends `${infer Head}.${infer 
 export interface RpcClient<R> {
     /** `rpc.api.todos.add({ title })`: resolves with the result or rejects with an RpcError. */
     readonly api: Api<R>;
-    /** Lower level: call by dotted key, and also get the tags a query result depends on. */
+    /**
+     * Lower level: call by dotted key, and also get the tags a query result depends on.
+     * With `live: true` (createLiveQuery), the server also subscribes this connection to
+     * those tags once the query succeeds.
+     */
     call<K extends ProcedureKey<R>>(
         key: K,
         input: InputOf<ProcedureAt<R, K>>,
+        options?: { live?: boolean },
     ): Promise<{ data: OutputOf<ProcedureAt<R, K>>; tags: string[] }>;
-    /** Runs `listener` when any of the tags is invalidated, or after a reconnect. Returns an unsubscribe. */
+    /**
+     * Runs `listener` when any of the tags is invalidated, or after a reconnect. Returns an
+     * unsubscribe. It only listens: the server sends a tag's invalidations to this
+     * connection once a live call returned that tag.
+     */
     onInvalidate(tags: readonly string[], listener: () => void): () => void;
     /**
      * Closes the WebSocket and opens a new one right away. The server builds a socket's
@@ -146,14 +155,13 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
         socket = ws;
         ws.onopen = () => {
             attempt = 0;
-            if (listeners.size > 0) {
-                send({ t: "sub", tags: [...listeners.keys()] });
-            }
             for (const { id, text } of outbox.splice(0)) {
                 transmit(text, id);
             }
             // Invalidations may have been missed while disconnected, and the session may
             // have changed (reconnect()): refetch everything live, with or without tags.
+            // Each refetch is a live call, which subscribes the new connection again, with
+            // the rights of its session.
             if (connectedBefore) {
                 live.forEach(schedule);
             }
@@ -203,28 +211,33 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
         };
     }
 
-    function call(key: string, input: unknown): Promise<{ data: unknown; tags: string[] }> {
+    function call(
+        key: string,
+        input: unknown,
+        options: { live?: boolean } = {},
+    ): Promise<{ data: unknown; tags: string[] }> {
         const id = nextId++;
         return new Promise((resolve, reject) => {
             pending.set(id, { resolve, reject, sent: false });
-            send({ t: "call", id, key, ...(input === undefined ? {} : { input: encode(input) }) });
+            send({
+                t: "call",
+                id,
+                key,
+                ...(input === undefined ? {} : { input: encode(input) }),
+                ...(options.live ? { live: true as const } : {}),
+            });
         });
     }
 
     function onInvalidate(tags: readonly string[], listener: () => void): () => void {
         live.add(listener);
-        const added: string[] = [];
         for (const tag of tags) {
             let set = listeners.get(tag);
             if (!set) {
                 set = new Set();
                 listeners.set(tag, set);
-                added.push(tag);
             }
             set.add(listener);
-        }
-        if (added.length > 0) {
-            send({ t: "sub", tags: added });
         }
         return () => {
             live.delete(listener);

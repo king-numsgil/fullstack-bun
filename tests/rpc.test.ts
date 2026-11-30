@@ -3,7 +3,7 @@ import { fromJSON, type SerovalJSON } from "seroval/read";
 import { toJSON } from "seroval/write";
 import { createTestDatabase, type TestDatabase } from "@/framework/db/testing.ts";
 import { startServer } from "../server.ts";
-import { logInView, signUp, type TestUser } from "./auth-helpers.ts";
+import { joinSessionInView, logInView, signUp, type TestUser } from "./auth-helpers.ts";
 
 const SEROVAL = "application/vnd.seroval+json";
 
@@ -123,9 +123,9 @@ test("a REST mutation updates live queries in every open tab", async () => {
     const tabA = new Bun.WebView();
     const tabB = new Bun.WebView();
     views.push(tabA, tabB);
-    // Tab A is logged in (the next test adds a todo from it); tab B only watches.
+    // Both tabs belong to the user (todos are private); the next test adds from tab A.
     await logInView(tabA, server.url, user, "/todos");
-    await tabB.navigate(url("/todos").href);
+    await joinSessionInView(tabB, server.url, user, "/todos");
     await waitFor(tabA, "!!document.querySelector('#todos')");
     await waitFor(tabB, "!!document.querySelector('#todos')");
     // Let the tabs' subscriptions reach the server before mutating.

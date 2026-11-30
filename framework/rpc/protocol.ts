@@ -4,8 +4,12 @@ import type { SerovalJSON } from "./codec.ts";
 import type { RpcErrorPayload } from "./errors.ts";
 
 export type ClientMessage =
-    | { t: "call"; id: number; key: string; input?: SerovalJSON }
-    | { t: "sub"; tags: string[] }
+    /**
+     * `live`: a live query. Once it succeeds, the server subscribes the socket to its
+     * tags: there is no way to subscribe to a tag without running a query that returns it.
+     */
+    | { t: "call"; id: number; key: string; input?: SerovalJSON; live?: true }
+    /** The client no longer needs these tags (its last live query using them stopped). */
     | { t: "unsub"; tags: string[] };
 
 export type ServerMessage =

@@ -5,7 +5,7 @@ import { createAuthRoutes } from "./framework/auth/routes.ts";
 import { withCacheHeaders } from "./framework/cache.ts";
 import { createRpcServer } from "./framework/rpc/server.ts";
 import { procedures } from "./server/api.gen.ts";
-import { createContext } from "./server/procedures.ts";
+import { createContext, socketGroups } from "./server/procedures.ts";
 
 export interface ServerOptions {
     /** Default: the PORT variable, or 3000. 0 picks a free port (tests). */
@@ -22,9 +22,13 @@ export function startServer(options: ServerOptions) {
         procedures,
         context: (request) => createContext(request, options.db),
         // A session's sockets are closed when it ends, and reconnect without its user.
-        socketGroup: (ctx) => ctx.sessionId,
+        socketGroups,
     });
-    const auth = createAuthRoutes({ db: options.db, onSessionEnded: rpc.disconnect, limiter: options.limiter });
+    const auth = createAuthRoutes({
+        db: options.db,
+        onSessionEnded: (sessionId) => rpc.disconnect(`session:${sessionId}`),
+        limiter: options.limiter,
+    });
 
     return Bun.serve({
         port: options.port ?? Number(process.env.PORT ?? 3000),

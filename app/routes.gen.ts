@@ -6,6 +6,8 @@ import { route } from "@/framework/router/router.tsx";
 import * as todos_id_route from "./routes/todos/[id]/route.ts";
 import todos_id_error from "./routes/todos/[id]/error.tsx";
 import * as todos_route from "./routes/todos/route.ts";
+import * as users_route from "./routes/users/route.ts";
+import users_error from "./routes/users/error.tsx";
 import root_layout from "./routes/layout.tsx";
 
 export const routeTree = [
@@ -32,6 +34,13 @@ export const routeTree = [
                         error: todos_id_error,
                     }),
                 ],
+            }),
+            route({
+                path: "users",
+                fullPath: "/users",
+                component: lazy(() => import("./routes/users/page.tsx")),
+                load: users_route.load,
+                error: users_error,
             }),
         ],
     }),

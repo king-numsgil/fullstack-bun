@@ -42,7 +42,7 @@ export default function TodosPage(props: RouteProps<"/todos", ReturnType<typeof 
                         when={me()}
                         fallback={
                             <p id="todos-login-hint">
-                                <Link href="/login">Log in</Link> to add todos.
+                                <Link href="/login">Log in</Link> to see and add your todos.
                             </p>
                         }
                     >

@@ -10,6 +10,7 @@
         "build": "panda && bun framework/build.ts",
         "start": "bun --cwd dist server.js",
         "migrate": "bun framework/db/migrate.ts",
+        "set-role": "bun framework/auth/set-role.ts",
         "test": "bun run codegen && bun test",
         "typecheck": "bun run codegen && bun check"
     },

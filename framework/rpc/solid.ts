@@ -44,12 +44,20 @@ export function createLiveQuery<R, const K extends QueryKey<R>>(
         const call = ++latest;
         // Read before the first await so the input is tracked.
         const value = input?.() as InputOf<ProcedureAt<R, K>>;
-        const { data, tags } = await client.call(key, value);
+        // `live`: the server subscribes this connection to the result's tags.
+        const { data, tags } = await client.call(key, value, { live: true });
         if (call === latest) {
-            stopListening?.();
+            // The new listener first: a tag shared with the previous result keeps a
+            // listener throughout, so the client never tells the server to drop it.
+            const previous = stopListening;
             stopListening = client.onInvalidate(tags, () => {
                 void refresh(result);
             });
+            previous?.();
+        } else {
+            // Superseded, or answered after cleanup: the server subscribed for this answer
+            // too. Listening and stopping at once releases the tags nothing else uses.
+            client.onInvalidate(tags, () => undefined)();
         }
         return data;
     });

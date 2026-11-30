@@ -3,9 +3,12 @@ import type { StandardSchemaV1 } from "./schema.ts";
 /** A query reads (and can be kept live); a mutation changes something and invalidates queries. */
 export type ProcedureKind = "query" | "mutation";
 
-/** Static tags, or tags computed from the validated input (and, for mutations, the result). */
-export type TagsOption<Input, Output = never> =
-    readonly string[] | ((input: Input, output: Output) => readonly string[]);
+/**
+ * Static tags, or tags computed from the validated input, the result, and the caller's
+ * context (to scope a query's tags to its user: `todos:owner:12`).
+ */
+export type TagsOption<Input, Output = never, Ctx = never> =
+    readonly string[] | ((input: Input, output: Output, ctx: Ctx) => readonly string[]);
 
 /**
  * A backend function callable from the browser (over the WebSocket) and from
@@ -16,7 +19,7 @@ export interface Procedure<Kind extends ProcedureKind, Ctx, ClientInput, Input, 
     readonly kind: Kind;
     readonly input: StandardSchemaV1<ClientInput, Input> | undefined;
     /** Queries: the tags the result depends on. Mutations: the tags they invalidate. */
-    readonly tags: TagsOption<Input, Output> | undefined;
+    readonly tags: TagsOption<Input, Output, Ctx> | undefined;
     readonly handler: (ctx: Ctx, input: Input) => Output | Promise<Output>;
     /** Type-only: what a client sends and receives. Never set at runtime. */
     readonly "~types"?: { kind: Kind; input: ClientInput; output: Output };
@@ -26,7 +29,7 @@ export interface Procedure<Kind extends ProcedureKind, Ctx, ClientInput, Input, 
 export interface AnyProcedure {
     readonly kind: ProcedureKind;
     readonly input: StandardSchemaV1 | undefined;
-    readonly tags: readonly string[] | ((input: never, output: never) => readonly string[]) | undefined;
+    readonly tags: readonly string[] | ((input: never, output: never, ctx: never) => readonly string[]) | undefined;
     readonly handler: (ctx: never, input: never) => unknown;
     /** The middleware it runs behind, outermost first. Set by `guard()`, which the route generator calls. */
     readonly middleware?: readonly AnyMiddleware[];
@@ -230,7 +233,14 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
  * Each procedure can have:
  * - `input`: a schema (valibot, zod, anything implementing Standard Schema). The raw
  *   input is validated before the handler runs, and the handler gets the parsed value.
- * - `tags` (queries): what the result depends on, e.g. `["todos"]`.
+ * - `tags` (queries): what the result depends on, e.g. `["todos"]`, or a function of the
+ *   input, the result and `ctx` (`(input, todos, ctx) => [\`todos:owner:${ctx.user.id}\`]`).
+ *   A live query's socket is subscribed to them only after the query succeeded, so
+ *   hearing about a tag takes being allowed to read it.
+ *
+ * Write `handler` before a `tags` or `invalidates` function that takes the result (or
+ * `ctx`, which comes after it): TypeScript infers an object literal's types from left
+ * to right, and a tags function written first makes the result type `unknown`.
  * - `invalidates` (mutations): what changes, e.g. `["todos"]`. Every live query with a
  *   matching tag refetches, in every open tab, whichever transport ran the mutation.
  *
@@ -252,12 +262,13 @@ export function createProcedures<Ctx>() {
      */
     function query<S extends StandardSchemaV1, O>(definition: {
         input: S;
-        tags?: TagsOption<Out<S>>;
+        // NoInfer: the result type comes from the handler only, not from a tags function's parameter.
+        tags?: TagsOption<Out<S>, NoInfer<Awaited<O>>, Ctx>;
         handler: (ctx: Ctx, input: Out<S>) => O | Promise<O>;
     }): Procedure<"query", Ctx, In<S>, Out<S>, Awaited<O>>;
     function query<O>(definition: {
         input?: undefined;
-        tags?: readonly string[];
+        tags?: TagsOption<undefined, NoInfer<Awaited<O>>, Ctx>;
         handler: (ctx: Ctx) => O | Promise<O>;
     }): Procedure<"query", Ctx, void, undefined, Awaited<O>>;
     function query(definition: LooseDefinition<Ctx>): AnyProcedure {
@@ -271,12 +282,12 @@ export function createProcedures<Ctx>() {
      */
     function mutation<S extends StandardSchemaV1, O>(definition: {
         input: S;
-        invalidates?: TagsOption<Out<S>, Awaited<O>>;
+        invalidates?: TagsOption<Out<S>, NoInfer<Awaited<O>>, Ctx>;
         handler: (ctx: Ctx, input: Out<S>) => O | Promise<O>;
     }): Procedure<"mutation", Ctx, In<S>, Out<S>, Awaited<O>>;
     function mutation<O>(definition: {
         input?: undefined;
-        invalidates?: TagsOption<undefined, Awaited<O>>;
+        invalidates?: TagsOption<undefined, NoInfer<Awaited<O>>, Ctx>;
         handler: (ctx: Ctx) => O | Promise<O>;
     }): Procedure<"mutation", Ctx, void, undefined, Awaited<O>>;
     function mutation(definition: LooseDefinition<Ctx>): AnyProcedure {

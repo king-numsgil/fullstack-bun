@@ -1,7 +1,9 @@
 // Browser side of the account routes (framework/auth/routes.ts).
 import { RpcError, type RpcErrorPayload } from "@/framework/rpc/errors.ts";
+import { isRole } from "./roles.ts";
 import type { SessionUser } from "./sessions.ts";
 
+export type { Role } from "./roles.ts";
 export type { SessionUser } from "./sessions.ts";
 
 export interface AuthClient {
@@ -35,10 +37,12 @@ function userOf(value: unknown): SessionUser {
         value.user !== null &&
         "id" in value.user &&
         "username" in value.user &&
+        "role" in value.user &&
         typeof value.user.id === "number" &&
-        typeof value.user.username === "string"
+        typeof value.user.username === "string" &&
+        isRole(value.user.role)
     ) {
-        return { id: value.user.id, username: value.user.username };
+        return { id: value.user.id, username: value.user.username, role: value.user.role };
     }
     throw new RpcError("INTERNAL", "Unexpected answer from the server");
 }

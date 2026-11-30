@@ -124,7 +124,7 @@ export function createAuthRoutes(options: AuthRoutesOptions): Record<string, { P
             try {
                 user = await db.begin(async (tx) => {
                     const [created] = await tx<SessionUser[]>`
-                        insert into users (username) values (${username}) returning id, username`;
+                        insert into users (username) values (${username}) returning id, username, role`;
                     if (!created) {
                         throw new Error("The insert returned no user");
                     }
@@ -148,8 +148,8 @@ export function createAuthRoutes(options: AuthRoutesOptions): Record<string, { P
             if (limiter.blocked(keys)) {
                 throw tooMany();
             }
-            const [row] = await db<{ id: number; username: string; hash: string }[]>`
-                select u.id, u.username, p.hash
+            const [row] = await db<(SessionUser & { hash: string })[]>`
+                select u.id, u.username, u.role, p.hash
                 from users u join passwords p on p.user_id = u.id
                 where lower(u.username) = lower(${username})`;
             // Verified even for an unknown username (against a dummy hash), so the time
@@ -160,7 +160,7 @@ export function createAuthRoutes(options: AuthRoutesOptions): Record<string, { P
                 throw new RpcError("UNAUTHORIZED", "Wrong username or password");
             }
             limiter.clear(userKey);
-            return startSession(request, { id: row.id, username: row.username });
+            return startSession(request, { id: row.id, username: row.username, role: row.role });
         }),
 
         "/auth/logout": route(async (request) => {
