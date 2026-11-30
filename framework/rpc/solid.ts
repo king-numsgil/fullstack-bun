@@ -30,16 +30,27 @@ export function createLiveQuery<R, const K extends QueryKey<R>>(
     input?: () => InputOf<ProcedureAt<R, K>>,
 ): SourceAccessor<OutputOf<ProcedureAt<R, K>>> {
     let stopListening: (() => void) | undefined;
-    onCleanup(() => stopListening?.());
+    // Numbers each call. Solid drops the value of a call that was superseded (the input
+    // changed while it was in flight), but not the code after its await: only the latest
+    // call may subscribe, or a slow answer for an old input would swap the listener to
+    // its tags, and one landing after cleanup would subscribe forever.
+    let latest = 0;
+    onCleanup(() => {
+        latest++;
+        stopListening?.();
+    });
 
     const result = createMemo(async () => {
+        const call = ++latest;
         // Read before the first await so the input is tracked.
         const value = input?.() as InputOf<ProcedureAt<R, K>>;
         const { data, tags } = await client.call(key, value);
-        stopListening?.();
-        stopListening = client.onInvalidate(tags, () => {
-            void refresh(result);
-        });
+        if (call === latest) {
+            stopListening?.();
+            stopListening = client.onInvalidate(tags, () => {
+                void refresh(result);
+            });
+        }
         return data;
     });
     return result;

@@ -144,6 +144,44 @@ test("deep links load the whole chain; unknown paths render inside the root layo
     expect(await view.evaluate("!!document.querySelector('nav')")).toBe(true);
 });
 
+test("a late answer for the previous params neither shows nor steals the live subscription", async () => {
+    await view.navigate(new URL("/todos", server.url).href);
+    await waitFor("!!document.querySelector('#todos li')");
+    // Holds back the next todos.get call the page sends, so that its answer arrives
+    // after the one for the params that replaced it.
+    await view.evaluate(`(() => {
+        const send = WebSocket.prototype.send;
+        WebSocket.prototype.send = function (data) {
+            if (window.__hold && typeof data === "string" && data.includes('"todos.get"')) {
+                window.__hold = false;
+                window.__release = () => send.call(this, data);
+                return;
+            }
+            return send.call(this, data);
+        };
+        window.__hold = true;
+        return true;
+    })()`);
+
+    await pushPath(`/todos/${ids[0]}`);
+    await waitFor("typeof window.__release === 'function'");
+    await pushPath(`/todos/${ids[1]}`);
+    await waitFor(detailIs(titles[1]));
+    const toggleText = await text("#todo-toggle");
+
+    await view.evaluate("(window.__release(), true)");
+    // Let the late answer land, and any (un)subscribe it sends reach the server.
+    await Bun.sleep(200);
+    expect(await view.evaluate(detailIs(titles[1]))).toBe(true);
+
+    // The page still follows the todo it shows.
+    await fetch(new URL("/api/todos/toggle", server.url), {
+        method: "POST",
+        body: JSON.stringify({ id: ids[1] }),
+    });
+    await waitFor(`document.querySelector('#todo-toggle')?.textContent !== ${JSON.stringify(toggleText)}`, 2000);
+});
+
 test("the document title follows the deepest route, from its loader's data, and comes back on leaving", async () => {
     const title = `titled ${crypto.randomUUID().slice(0, 6)}`;
     const id = await addTodo(title);
