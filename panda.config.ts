@@ -15,6 +15,45 @@ export default defineConfig({
     outdir: "styled-system",
     // Code imports the generated helpers through the tsconfig alias: "@/styled-system/css".
     importMap: "@/styled-system",
+    // Preflight strips every control to bare text; these give plain elements a visible
+    // shape again, so pages can use <input>, <button> and <a> without classes.
+    globalCss: {
+        a: {
+            color: "brand",
+            textDecoration: "underline",
+            textUnderlineOffset: "0.15em",
+            _hover: { color: "blue.800" },
+        },
+        "input, textarea, select": {
+            paddingBlock: "1",
+            paddingInline: "2",
+            borderWidth: "1px",
+            borderColor: "gray.400",
+            borderRadius: "md",
+            background: "white",
+            _hover: { borderColor: "gray.500" },
+            _disabled: { background: "gray.100", cursor: "not-allowed" },
+        },
+        button: {
+            paddingBlock: "1",
+            paddingInline: "3",
+            borderWidth: "1px",
+            borderColor: "gray.400",
+            borderRadius: "md",
+            background: "gray.100",
+            cursor: "pointer",
+            _hover: { background: "gray.200" },
+            _active: { background: "gray.300" },
+            _disabled: { opacity: "0.5", cursor: "not-allowed" },
+        },
+        // Keyboard focus only (not mouse clicks), on everything focusable.
+        ":focus-visible": {
+            outlineWidth: "2px",
+            outlineStyle: "solid",
+            outlineColor: "brand",
+            outlineOffset: "2px",
+        },
+    },
     theme: {
         extend: {
             tokens: {
