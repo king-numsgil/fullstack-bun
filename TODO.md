@@ -31,6 +31,37 @@ Every query names its row type (`db<Todo[]>`), and nothing checks it: a renamed 
 migrating, codegen reads the dev database's schema and writes a type per table (`server/db.gen.ts`). That would still
 not check a query's own columns against the type it names.
 
+## Future plans
+
+### MCP transport (for claude.ai), not started
+
+Goal: consolidate side projects onto this framework, one of them a custom MCP server (mostly reads and writes on
+the app's data, plus image generation through TAMS). Its tools would be the app's own procedures, served as a third
+transport next to HTTP and the WebSocket, so `(authed)/`, `(admin)/` and `server/policies.ts` apply unchanged.
+
+What was found (2026-11-30, MCP spec 2026-07-28):
+
+- **Transport**: small. Both transports already call `runProcedure` (`framework/rpc/core.ts`); MCP would be a third
+  caller. The 2026-07-28 Streamable HTTP transport is stateless: one `POST /mcp` per JSON-RPC message, answered with
+  plain JSON (SSE optional), `MCP-Protocol-Version` and `Mcp-Method` headers, Origin validated. `tools/list` and
+  `tools/call` first; no official SDK needed (a few hundred lines).
+- **Which spec version claude.ai speaks is unknown**: log what it sends first. Older clients use the previous
+  protocol (`initialize` handshake, `Mcp-Session-Id` sessions), which may need supporting too.
+- **Tools are opt-in**, with an explicit description on the procedure (`mcp: { description }`): nothing exposed by
+  default, since a mutation as a tool lets an AI act as the user.
+- **Input schemas**: tools need JSON Schema; valibot 1.5 has no export. Use `@valibot/to-json-schema` (agreed).
+- **Auth: OAuth 2.1 per the spec**, since claude.ai is the client: the app becomes an authorization server for its MCP
+  endpoint (protected resource metadata, authorization server metadata, a consent page reusing the login, PKCE,
+  audience-bound tokens, refresh, client ID metadata documents). The bulk of the work and of the tests. Not to be
+  confused with Discord login, where the app is an OAuth client; in production the consent page would log in through
+  it. Personal access tokens (`Authorization: Bearer`) would be the smaller option for clients that accept headers
+  (Claude Code), not for claude.ai.
+- **Trying it with claude.ai needs a public HTTPS URL** (a tunnel or the droplet); automated tests can drive the whole
+  flow with a fake OAuth client.
+- **Image generation (TAMS)**: decide whether a tool waits or returns a job to poll, and whether images come back
+  inline or as links the app hosts. TAMS credentials stay on the server.
+- Not planned for a first version: MCP subscriptions (live data), the stdio transport.
+
 ## Auth follow-ups
 
 - **The server-only guard does not cover `framework/`.** `framework/auth/routes.ts`, `sessions.ts` and
