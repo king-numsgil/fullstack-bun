@@ -109,8 +109,8 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   types rows as `any`. `startServer({ port, db })` takes the pool; production reads `DATABASE_URL` and never
   migrates.
 - **Local Postgres** (dev and tests): binaries from `@embedded-postgres/<platform>`, cluster in `.data/postgres`,
-  port 55432, started and stopped with `pg_ctl` and reused when already running. Started detached, it outlives a
-  killed parent and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `bun run dev` (`framework/dev.ts`)
+  port 55432, started and stopped with `pg_ctl` and reused when already running. Started on a hidden console, it outlives
+  a killed parent and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `bun run dev` (`framework/dev.ts`)
   starts it, then the Panda watcher and the hot server, and on Ctrl+C stops them and then Postgres; the server
   (which reuses it) creates the `app` database and migrates before serving.
 - **Auth**: username and password. `/auth/signup|login|logout|password` are HTTP routes (only HTTP can set the
@@ -199,8 +199,10 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - `pg_ctl start` on Windows: the server inherits pg_ctl's stdout/stderr and keeps them open, so reading them hangs
   forever. Spawn it with output ignored and read `.data/postgres.log` instead. Keep that log outside the data
   directory: crash recovery fsyncs every file there, gets a sharing violation on the open log, and retries for 30 s.
-- Children of a Bun process on Windows sit in a job object that kills them when it dies (Task Manager included);
-  `detached: true` keeps one out. `bun run --parallel` did not pass Ctrl+C on, hence `framework/dev.ts`.
+- Spawning `pg_ctl start` on Windows: `windowsHide: true` puts it (and the server) on a hidden console, out of
+  Ctrl+C's reach. `detached: true` does too, but the `cmd` pg_ctl starts the server through then opens a visible
+  console window. Either way the server outlives a killed Bun: its job object lets grandchildren break away.
+  `bun run --parallel` did not pass Ctrl+C on, hence `framework/dev.ts`.
 - `Bun.WebView`s of one test process share cookies (Chrome backend on Windows). A script cannot overwrite an
   HttpOnly cookie, so `document.cookie = "session=..."` is silently ignored after a server-set login; log out through
   `fetch` first (`logInView` does).

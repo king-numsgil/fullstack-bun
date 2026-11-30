@@ -52,18 +52,16 @@ async function binaries(): Promise<Binaries> {
 
 /**
  * Runs a Postgres tool to completion; throws with its output when it fails.
- * `detached` is for `pg_ctl start`: the server it launches inherits its stdout and stderr
- * and keeps them open, so they are discarded (reading them would never finish). Detached,
- * the server is outside this process's group: Ctrl+C in the terminal does not reach it,
- * and on Windows it is not in the job object that kills a process's children with it.
+ * `server` is for `pg_ctl start`: the server it launches inherits its stdout and stderr
+ * and keeps them open, so they are discarded (reading them would never finish).
+ * `windowsHide` gives pg_ctl a hidden console of its own, which the server inherits: Ctrl+C
+ * in the terminal does not reach it. `detached` would too, but then the `cmd` that pg_ctl
+ * starts the server through opens a visible console window. Either way the server outlives
+ * this process, even killed: Bun's job object lets grandchildren break away.
  */
-async function run(command: string[], detached = false): Promise<void> {
-    if (detached) {
-        const code = await Bun.spawn(command, {
-            stdio: ["ignore", "ignore", "ignore"],
-            detached: true,
-            windowsHide: true,
-        }).exited;
+async function run(command: string[], server = false): Promise<void> {
+    if (server) {
+        const code = await Bun.spawn(command, { stdio: ["ignore", "ignore", "ignore"], windowsHide: true }).exited;
         if (code !== 0) {
             throw new Error(`${command.slice(0, 2).join(" ")} exited with ${code}`);
         }
