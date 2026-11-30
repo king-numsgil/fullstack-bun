@@ -21,6 +21,9 @@ things before building them.
   them once a decision is made. One-off probe scripts belong in the session scratchpad, not the repo.
 - **Questions get answers, not patches.** When the user asks how or why, investigate and answer; offer changes rather
   than making them. Design choices the user has not made should be raised, not settled silently.
+- **Where things are written down.** This file says how to work in the project. `README.md` is for people using the
+  framework. Gaps, open questions and later work go in `TODO.md`; check it before building near one of its items.
+  Decisions made with the user, and why, go in `docs/decisions.md`; read it before proposing to change one.
 
 ## Commands
 
@@ -78,12 +81,12 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - **Procedures** are files in `app/routes/api/`, each `export default query(...)` or `mutation(...)`. Their place in
   the folder is their name: `api/todos/add.ts` is `rpc.api.todos.add()`, `/api/todos/add` over HTTP, and the key
   `"todos.add"` on the WebSocket and in `createLiveQuery`. Handlers never see a Request or socket, only `ctx`.
-- **Middleware** (decided with the user): `_middleware.ts` in `app/routes/api/` guards its folder and below; `(group)`
+- **Middleware**: `_middleware.ts` in `app/routes/api/` guards its folder and below; `(group)`
   folders add no name. The folder is the runtime boundary: the generator wraps each procedure in `guard()` calls in
   `server/api.gen.ts`, outermost folder first. Builders (`createProcedures<Ctx>()`) only carry types; `guard()`
   and `createRpcServer`'s `ProcedureTreeFor<Ctx>` check that each procedure gets the context it expects. It runs
   per call (both transports), before input validation. Several in one folder: `export default chain(a, b, ...)`
-  (typed overloads, up to 6). Tag subscriptions are not calls and are not guarded yet.
+  (typed overloads, up to 6). Tag subscriptions are not calls, so middleware does not run on them.
 - **Origin check**: built into `createRpcServer`. The WebSocket upgrade and every POST from a browser page on
   another origin are refused (`allowedOrigins` to extend); requests without an Origin header pass.
 - **Server-only code** (`app/routes/api/`, `server/`) must never reach the browser: the dev plugin rejects it, and
@@ -92,7 +95,7 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
   published through Bun pub/sub, and `createLiveQuery` refetches with Solid's `refresh()`.
 - **Wire format**: the WebSocket carries seroval trees (Dates, Maps... survive). HTTP is plain JSON unless the
   client asks for `application/vnd.seroval+json`.
-- **Route folders** (decided with the user): `route.ts` and `error.tsx` always belong to `page.tsx`; layouts have no
+- **Route folders**: `route.ts` and `error.tsx` always belong to `page.tsx`; layouts have no
   loader. A folder with `layout.tsx` makes a shell whose children (page.tsx as `""`, plus child folders) replace
   each other in its outlet. A folder with only `page.tsx` and child folders makes a `page: true` route: it matches
   its own URL with an empty outlet (`<Outlet empty>`), and its children render inside it. Such a page must render
@@ -101,18 +104,13 @@ tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-t
 - **Route params**: `RouteProps<P>` and `LoadArgs<P>` take the page's whole URL pattern (`"/todos/:id"`), parents
   included. The generator writes a type-only `fullPath` on every `route()`, and the component and loader are
   checked against it, so a wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
-- **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages, decided with the user. Solid 2
+- **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages. Solid 2
   does the work (`useHead` in `@solidjs/web`; no provider): the most recently mounted tag wins and the previous one
-  returns on unmount. Client-only for now, so link previews see only `app/index.html`'s static head.
+  returns on unmount. They are set in the browser only: link previews see `app/index.html`'s static head.
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
   starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: routes
   with children "eager" (idle download), the others "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the
   HTML, so the server needs no route manifest.
-
-## Open questions (discuss before building on them)
-
-- In dev, a route folder created after the server started is not watched by Bun (see gotchas). A fix could be a
-  supervising dev process that restarts the server when folders appear.
 
 ## Testing
 
