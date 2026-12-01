@@ -373,6 +373,12 @@ import { button, field, panel } from "@/styled-system/recipes";
 | `dataTable`    | A table; `data-num` cells, `aria-current="true"` row (animated), `data-hit` |
 | `meter`        | A gauge: `track`, `fill` (width inline); `level`: ok, mid, low              |
 | `navLink`      | A link in a navigation bar, underlined while `aria-current="page"`          |
+| `dialog`       | A modal `<dialog>`: `root`, `content`, `title`, `actions` (see below)       |
+
+`dialog` needs no script to open or close. A `<button commandfor="id" command="show-modal">` opens it. Escape closes
+it, and so does a click on the backdrop when the dialog has `closedby="any"`. Buttons inside a `<form method="dialog">`
+close it and put their `value` in `dialog.returnValue`, which `onClose` can read. It is drawn in the browser's top
+layer, so a parent's `overflow` or `z-index` never hides it and no portal is needed. `/styleguide` has an example.
 
 For anything else, write styles with `css()`. Only the system's tokens are accepted (colors like `fg`, `muted`,
 `accent`, `surface`; text styles like `label`, `title`, `mono`): `color: "acent"` is a type error with a "did you

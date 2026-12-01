@@ -42,6 +42,8 @@ export const colors = defineSemanticTokens.colors({
     sky: pair("#8fc3d4", "#2c6c83"),
     /** The light sweep across a primary button on hover. */
     shine: pair("rgba(255, 255, 255, 0.25)", "rgba(255, 255, 255, 0.25)"),
+    /** Dims the page behind a modal dialog. */
+    scrim: pair("rgba(5, 9, 6, 0.72)", "rgba(31, 42, 31, 0.45)"),
     transparent: pair("transparent", "transparent"),
     current: pair("currentColor", "currentColor"),
 });

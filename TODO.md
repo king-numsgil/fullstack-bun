@@ -91,10 +91,10 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Design system follow-ups
 
-- **Numsgil has no interactive components yet.** It covers tokens, plain elements and CSS-only recipes (`button`,
-  `field`, `panel`, `tag`, `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`). There is nothing with
-  behavior: modals, menus, dropdowns, tooltips, tabs, toasts, comboboxes. Even `toggleSwitch` is only a style; the
-  page handles the click.
+- **Numsgil has few interactive components.** It covers tokens, plain elements and CSS-only recipes (`button`,
+  `field`, `panel`, `tag`, `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`). The one piece with behavior is
+  `dialog`, a recipe for the platform's modal `<dialog>`. Menus, dropdowns, tooltips, tabs, toasts and comboboxes do
+  not exist yet. Even `toggleSwitch` is only a style; the page handles the click.
 - **Leaning toward platform primitives, built as they are needed** rather than as a full kit up front.
   `<dialog>` with `showModal()` gives focus trapping, Escape and a backdrop. The `popover` attribute gives light
   dismiss and the top layer. CSS anchor positioning places menus and tooltips. Each piece is a small Solid component

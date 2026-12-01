@@ -2,6 +2,7 @@ import { Title } from "@solidjs/meta";
 import { css } from "@/styled-system/css";
 import { panel, tag } from "@/styled-system/recipes";
 import { Buttons, Fields, Status } from "./_parts/controls.tsx";
+import { Dialog } from "./_parts/dialog.tsx";
 import { Initiative } from "./_parts/initiative.tsx";
 import { Palette, Type } from "./_parts/palette.tsx";
 
@@ -58,6 +59,7 @@ export default function StyleGuide() {
                 <Buttons />
                 <Fields />
                 <Status />
+                <Dialog />
                 <Type />
             </div>
             <Palette />
