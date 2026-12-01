@@ -4,9 +4,10 @@ This is an **experiment**: a lightweight fullstack TypeScript framework for pers
 There is no roadmap. Most sessions are brainstorming, research and spikes, so expect to compare options and measure
 things before building them.
 
-The repository is a Bun workspace. This file covers how to work and how apps use the framework. The framework's
-internals and the Bun gotchas behind them are in `packages/framework/CLAUDE.md`; the testbed's tests in
-`apps/testbed/CLAUDE.md`. Both load when their folder is touched.
+The repository is a Bun workspace. This file covers how to work and how apps use the framework and the design
+system. The framework's internals and the Bun gotchas behind them are in `packages/framework/CLAUDE.md`, the design
+system's in `packages/design/CLAUDE.md`, the testbed's tests in `apps/testbed/CLAUDE.md`. Each loads when its folder
+is touched.
 
 ## Ground rules
 
@@ -33,6 +34,7 @@ internals and the Bun gotchas behind them are in `packages/framework/CLAUDE.md`;
 
 ```
 packages/framework/   @numsgil/framework, imported through its entries only (see below)
+packages/design/      @numsgil/design: the Numsgil design system (a Panda design system) and shared components
 apps/testbed/         The todo app: the framework's test bed and home of its tests
 tsconfig.base.json    Compiler options; each package's tsconfig.json extends it
 bunfig.toml           [fmt] for every package; each app has its own bunfig.toml (plugins, test preload)
@@ -43,35 +45,39 @@ docs/, TODO.md        Decisions and open work, for the whole repo
   declares. When an import fails to resolve in one package but works in another, add the dependency there.
 - **The framework's entries** are its whole public surface; any other path into it fails to resolve.
 
-    | Entry                                               | Where   | What                                               |
-    | --------------------------------------------------- | ------- | -------------------------------------------------- |
-    | `/router`                                           | browser | createRouter, Outlet, Link, route, RouteProps...   |
-    | `/rpc/client`, `/rpc/solid`, `/auth/client`         | browser | createRpcClient, createLiveQuery, createAuthClient |
-    | `/errors`, `/auth/roles`                            | both    | RpcError, ROLES, Role                              |
-    | `/design/fonts`, `/design/theme`, `/design/crown`   | browser | the design system's browser side                   |
-    | `/server`                                           | server  | createRpcServer, createProcedures, guard, chain,   |
-    |                                                     |         | createAuthRoutes, sessions, limiter, cache headers |
-    | `/db`, `/testing`                                   | server  | migrate, dev database, setRole; test databases and |
-    |                                                     |         | the WebSocket wire format                          |
-    | `/routes`, `/build`, `/plugins/*`, `/design/preset` | tooling | generator, build, Bun plugins, Panda preset        |
+    | Entry                                       | Where   | What                                               |
+    | ------------------------------------------- | ------- | -------------------------------------------------- |
+    | `/router`                                   | browser | createRouter, Outlet, Link, route, RouteProps...   |
+    | `/rpc/client`, `/rpc/solid`, `/auth/client` | browser | createRpcClient, createLiveQuery, createAuthClient |
+    | `/errors`, `/auth/roles`                    | both    | RpcError, ROLES, Role                              |
+    | `/server`                                   | server  | createRpcServer, createProcedures, guard, chain,   |
+    |                                             |         | createAuthRoutes, sessions, limiter, cache headers |
+    | `/db`, `/testing`                           | server  | migrate, dev database, setRole; test databases and |
+    |                                             |         | the WebSocket wire format                          |
+    | `/routes`, `/build`, `/plugins/*`           | tooling | generator, build, Bun plugins                      |
 
     Server and tooling entries map their `"browser"` export condition to a stub: a browser module importing one fails
     in the dev server and in the build, with an error naming the file. `import type` is always fine.
 
+- **The design system** is a Panda design system: `bun run lib` in `packages/design/` (an app's `bun run design`)
+  generates its `styled-system/` and `dist/panda/` (both git-ignored), and an app's `panda.config.ts` says
+  `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Crown, ThemeToggle, applyStoredTheme, setTheme...)
+  and `@numsgil/design/fonts`; recipes and `css()` still come from the app's own `@/styled-system/...`.
 - **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
   `numsgil-set-role`), called from an app's scripts. Like everything else, they work on the current directory, which
   must be the app's folder: `app/routes/`, `server/`, `db/migrations/`, `.data/` are all relative to it.
 
 ## Commands
 
-From the root, `bun run dev`, `bun run test` and `bun run typecheck` run in the testbed (typecheck checks the
-framework first). Everything else runs from `apps/testbed/`:
+From the root, `bun run dev`, `bun run test` and `bun run typecheck` run in the testbed (typecheck checks the design
+system and the framework first). Everything else runs from `apps/testbed/`:
 
 | Command               | What it does                                                              |
 | --------------------- | ------------------------------------------------------------------------- |
 | `bun install`         | Install dependencies (from anywhere in the workspace)                     |
-| `bun run dev`         | `numsgil-dev`: Postgres, Panda watcher, `bun --hot server.ts`             |
-| `bun run codegen`     | Panda output + `numsgil-routes` (the two `*.gen.ts` files)                |
+| `bun run dev`         | `numsgil-dev`: Postgres, both Panda watchers, `bun --hot server.ts`       |
+| `bun run design`      | Build the design system (`panda lib` in `packages/design/`)               |
+| `bun run codegen`     | Design system, Panda output, `numsgil-routes` (the two `*.gen.ts` files)  |
 | `bun run test`        | Codegen, then every test (includes a production build into a temp folder) |
 | `bun run typecheck`   | Codegen, then `bun check`                                                 |
 | `bun run build`       | Production build into `dist/`                                             |
@@ -90,9 +96,11 @@ and **committed**; never edit them, change `app/routes/` and run `bun run codege
 - In an app, its own imports use the `@/` alias from the app's folder (`@/server/procedures.ts`), mapped in its
   `tsconfig.json`; Panda finds `@/styled-system/css` through `importMap`. The framework is always
   `@numsgil/framework/...`, never a relative path into `packages/`.
-- Styling: the Numsgil design system (a Panda preset from the framework), then `css()` / `cva()`, with
+- Styling: the Numsgil design system (`@numsgil/design`), then `css()` / `cva()`, with
   `strictTokens` (style values must be its tokens). Prefer a recipe from `@/styled-system/recipes` over restyling a
-  control by hand. No Panda styled components: `jsxFramework` stays unset (its Solid output targets Solid 1).
+  control by hand, and a component from `@numsgil/design` over rebuilding one. A component every app could use
+  belongs in `packages/design/components/`. No Panda styled components: `jsxFramework` stays unset (its Solid output
+  targets Solid 1).
 
 ## An app's layout
 
@@ -109,7 +117,7 @@ server/procedures.ts      AppContext (id, db, user, sessionId), createContext, b
 server/policies.ts        Who may see and change what, as SQL fragments and tag lists
 server/api.gen.ts         GENERATED procedure tree
 server.ts                 Bun.serve: RPC routes + WebSocket + SPA fallback; in dev, generates + watches routes
-panda.config.ts           preset-base + the framework's `numsgil` preset; scans app/ (not app/routes/api/)
+panda.config.ts           designSystem "@numsgil/design"; scans app/ (not app/routes/api/)
 bunfig.toml               The framework's dev plugins (server-only, solid) and the test preload
 ```
 
@@ -168,4 +176,7 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
 - **Design system**: its tokens are the only ones (no preset-panda). Colors are semantic tokens with a dark base and
   a `_light` value; `_light` / `_dark` are block conditions. Plain elements are already styled like the recipes, so
   recipes only add variants. `/styleguide` (`apps/testbed/app/routes/styleguide/`) renders every piece; keep it in
-  step when adding one to the framework.
+  step when adding one to the design system.
+- **Dev watching**: Bun's dev server and `bun --hot` only watch files under the folder they started in (the app's).
+  Edits to `packages/framework/` or to a design component's code need a dev server restart; a design component's
+  styles do not (the Panda watchers regenerate the app's CSS).

@@ -4,10 +4,12 @@
     "private": true,
     "scripts": {
         "dev": "numsgil-dev",
+        "dev:design": "bun run --filter @numsgil/design watch",
         "dev:css": "panda dev",
         "dev:server": "bun --hot server.ts",
-        "codegen": "panda && numsgil-routes",
-        "build": "panda && numsgil-build",
+        "design": "bun run --filter @numsgil/design lib",
+        "codegen": "bun run design && panda && numsgil-routes",
+        "build": "bun run design && panda && numsgil-build",
         "start": "bun --cwd dist server.js",
         "migrate": "numsgil-migrate",
         "set-role": "numsgil-set-role",
@@ -15,6 +17,7 @@
         "typecheck": "bun run codegen && bun check"
     },
     "dependencies": {
+        "@numsgil/design": "workspace:*",
         "@numsgil/framework": "workspace:*",
         "@solidjs/meta": "^2.0.0",
         "@solidjs/web": "^2.0.4",

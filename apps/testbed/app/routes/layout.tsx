@@ -1,6 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { Loading, Show } from "solid-js";
-import { Crown } from "@numsgil/framework/design/crown";
+import { Crown, ThemeToggle } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
@@ -8,7 +8,6 @@ import { button, navLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
-import { ThemeToggle } from "@/app/theme-toggle.tsx";
 
 const styles = {
     bar: css({

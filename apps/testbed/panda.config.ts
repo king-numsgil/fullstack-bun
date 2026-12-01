@@ -1,11 +1,9 @@
 import { defineConfig } from "@pandacss/dev";
-import { numsgil } from "@numsgil/framework/design/preset";
 
 export default defineConfig({
-    // preset-base brings the utilities and conditions; numsgil (the framework's design/) brings
-    // every token, the global element styles and the recipes. No preset-panda: its palette
-    // and scales would sit next to ours.
-    presets: ["@pandacss/preset-base", numsgil],
+    // The Numsgil design system (packages/design, built with `panda lib`) brings every token,
+    // the global element styles, the recipes, and its components' styles.
+    designSystem: "@numsgil/design",
     preflight: true,
     // Only tokens are allowed in style values, so typos fail `bun check`.
     strictTokens: true,

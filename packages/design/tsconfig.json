@@ -1,0 +1,6 @@
+{
+    // Compiler options shared by every package: ../../tsconfig.base.json.
+    // Components import the package's own generated styled-system as @numsgil/design/css.
+    "extends": "../../tsconfig.base.json",
+    "exclude": ["node_modules", "dist"]
+}

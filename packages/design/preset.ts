@@ -20,14 +20,15 @@ import { textStyles } from "./type.ts";
  * Numsgil, the framework's design system, as a Panda preset: square cuts, tracked
  * uppercase interface, a soft serif for reading, goblin green on dark forest.
  *
- * Use it *instead of* `@pandacss/preset-panda` (keep `@pandacss/preset-base`, which brings
- * the utilities and conditions): with `strictTokens`, only what is defined here can be
- * used, so the palette and scales stay the system's own.
+ * Apps do not use it directly: `panda lib` (this package's panda.config.ts) bundles it
+ * with `@pandacss/preset-base` into dist/panda/, and an app writes
+ * `designSystem: "@numsgil/design"`. No preset-panda: with `strictTokens`, only what is
+ * defined here can be used, so the palette and scales stay the system's own.
  *
- * Recipes come from `@/styled-system/recipes` (`button`, `field`, `panel`, `tag`, `alert`,
- * `toggleSwitch`, `dataTable`, `meter`, `navLink`, `dialog`). The app also needs the fonts
- * (`@numsgil/framework/design/fonts`) and, for the theme toggle, `@numsgil/framework/design/theme`.
- * The `/styleguide` page shows all of it.
+ * Recipes reach apps as `@/styled-system/recipes` (`button`, `field`, `panel`, `tag`,
+ * `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`, `dialog`), and this package's
+ * components as `@numsgil/design/recipes`. The app also needs the fonts
+ * (`@numsgil/design/fonts`). The `/styleguide` page shows all of it.
  */
 export const numsgil = definePreset({
     name: "numsgil",

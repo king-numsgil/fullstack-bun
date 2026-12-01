@@ -31,19 +31,24 @@ Every query names its row type (`db<Todo[]>`), and nothing checks it: a renamed 
 migrating, codegen reads the dev database's schema and writes a type per table (`server/db.gen.ts`). That would still
 not check a query's own columns against the type it names.
 
-### Dev: framework edits are not watched
+### Dev: package edits are not watched
 
-Since the workspace split, Bun 1.4.5's dev server (run from `apps/testbed/`) only watches files under the app's folder,
-and warns that every `packages/framework/` file a page imports "will not be watched". Editing the framework's browser
-code needs a dev server restart. Not looked into: whether `bun --hot` reloads the server for framework server code,
-and whether running the dev server from the repo root (with the app's paths passed in) would fix it.
+Since the workspace split, Bun 1.4.5 (run from `apps/testbed/`) only watches files under the app's folder. It warns
+that every `packages/framework/` and `packages/design/` file a page or the server imports "will not be watched"
+(both the dev server and `bun --hot`), so editing framework code or a design component's code needs a dev server
+restart. Design styles are fine: the Panda watchers regenerate the app's CSS.
+
+Checked with a probe: Bun's "project directory" is the working directory. A dev server started from the workspace
+root watched the design package and hot-reloaded a component edit. Using that means running the dev server from the
+root while the framework's paths (below) stay the app's: dev.ts would start the server with the root as its working
+directory and tell the framework where the app is. To decide.
 
 ### App paths are conventions, not config
 
 The split planned "one config the app passes" for the app paths the framework hard-codes (`HOME_PAGE` in `build.ts`,
 `SERVER_ONLY` in `plugins/server-only.ts`, `server.ts` in `dev.ts` and `build.ts`, `db/migrations`, `.data/`). It
 was not needed: every path is relative to the current directory, and every command runs from the app's folder, so
-each app gets them for free. Worth a config only if an app ever needs a different layout.
+each app gets them for free. Worth a config if an app ever needs a different layout, or for the watching fix above.
 
 ## Future plans
 
@@ -132,7 +137,10 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 - **Numsgil has few interactive components.** It covers tokens, plain elements and CSS-only recipes (`button`,
   `field`, `panel`, `tag`, `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`). The one piece with behavior is
   `dialog`, a recipe for the platform's modal `<dialog>`. Menus, dropdowns, tooltips, tabs, toasts and comboboxes do
-  not exist yet. Even `toggleSwitch` is only a style; the page handles the click.
+  not exist yet. Even `toggleSwitch` is only a style; the page handles the click. Components now have a home,
+  `packages/design/components/` (so far `Crown` and `ThemeToggle`).
+- **A separate component package** (`@numsgil/ui`, a Panda design system extending `@numsgil/design`) once there are
+  enough components to justify it. Panda supports design systems that extend each other; not tried.
 - **Leaning toward platform primitives, built as they are needed** rather than as a full kit up front.
   `<dialog>` with `showModal()` gives focus trapping, Escape and a backdrop. The `popover` attribute gives light
   dismiss and the top layer. CSS anchor positioning places menus and tooltips. Each piece is a small Solid component

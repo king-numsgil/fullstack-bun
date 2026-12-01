@@ -1,0 +1,65 @@
+{
+    "name": "@numsgil/design",
+    "type": "module",
+    "private": true,
+    "exports": {
+        ".": "./index.ts",
+        "./fonts": "./fonts.ts",
+        "./panda/*": "./dist/panda/*",
+        "./css": {
+            "types": "./styled-system/css/index.d.ts",
+            "default": "./styled-system/css/index.js"
+        },
+        "./css/*": {
+            "types": "./styled-system/css/*.d.ts",
+            "default": "./styled-system/css/*.js"
+        },
+        "./recipes": {
+            "types": "./styled-system/recipes/index.d.ts",
+            "default": "./styled-system/recipes/index.js"
+        },
+        "./recipes/*": {
+            "types": "./styled-system/recipes/*.d.ts",
+            "default": "./styled-system/recipes/*.js"
+        },
+        "./patterns": {
+            "types": "./styled-system/patterns/index.d.ts",
+            "default": "./styled-system/patterns/index.js"
+        },
+        "./patterns/*": {
+            "types": "./styled-system/patterns/*.d.ts",
+            "default": "./styled-system/patterns/*.js"
+        },
+        "./tokens": {
+            "types": "./styled-system/tokens/index.d.ts",
+            "default": "./styled-system/tokens/index.js"
+        },
+        "./helpers": {
+            "types": "./styled-system/helpers.d.ts",
+            "default": "./styled-system/helpers.js"
+        },
+        "./types": {
+            "types": "./styled-system/types/index.d.ts"
+        }
+    },
+    "scripts": {
+        "lib": "panda codegen && panda lib",
+        "watch": "panda codegen && panda lib --watch",
+        "typecheck": "bun run lib && bun check"
+    },
+    "dependencies": {
+        "@fontsource-variable/fraunces": "^5.3.0",
+        "@fontsource-variable/recursive": "^5.3.0"
+    },
+    "peerDependencies": {
+        "@solidjs/web": "^2.0.4",
+        "solid-js": "^2.0.4"
+    },
+    "devDependencies": {
+        "@pandacss/dev": "^2.6.0",
+        "@pandacss/preset-base": "^2.6.0",
+        "@solidjs/web": "^2.0.4",
+        "@types/bun": "latest",
+        "solid-js": "^2.0.4"
+    }
+}

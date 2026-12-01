@@ -21,7 +21,7 @@ const styles = {
     meta: css({ fontSize: "sm", color: "muted" }),
 };
 
-/** /styleguide: the Numsgil design system (@numsgil/framework/design/), every piece on one page. */
+/** /styleguide: the Numsgil design system (@numsgil/design), every piece on one page. */
 export default function StyleGuide() {
     return (
         <div class={styles.page}>
@@ -30,7 +30,7 @@ export default function StyleGuide() {
                 <h2>Numsgil</h2>
                 <p class={styles.lead}>
                     The framework's design system: Vanguard's frame, Ledger's soul. Tokens, recipes and global styles
-                    live in the framework's design/ folder; the toggle in the bar flips light and dark.
+                    live in its own package, @numsgil/design; the toggle in the bar flips light and dark.
                 </p>
             </header>
             <div class={styles.grid}>

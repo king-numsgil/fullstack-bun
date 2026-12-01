@@ -54,6 +54,25 @@ reading its internals, and the boundary is clean before the real app moves in.
   gotchas are in `packages/framework/`, the testbed's tests in `apps/testbed/`. Nested files load only when their
   folder is touched.
 
+## The design system as its own package, a Panda design system (2026-12-01)
+
+Numsgil moved out of the framework into `packages/design/` (`@numsgil/design`), with the components every app can
+share (`Crown`, `ThemeToggle`). The framework no longer depends on Panda or the fonts.
+
+- **Built with `panda lib`, consumed with `designSystem`** (Panda 2), not as a plain preset. Shared components need
+  their styles: a component in a package cannot import an app's generated `@/styled-system`. `panda lib` gives the
+  package its own `styled-system` (`@numsgil/design/css`, `/recipes`) and ships its components' extracted styles in
+  `dist/panda/`, which the app's Panda merges without scanning the package. A plain preset would have worked for
+  tokens and recipes alone.
+- **Checked with a spike first** (`.spike-design/`, deleted): types and `strictTokens` in the app (a non-token color
+  is a type error), the component's CSS in the app, colors in the dev server and in a production build, and style
+  edits during dev (package watcher → app watcher → CSS reload). Code edits in the package need a dev server restart,
+  like the framework's (see `TODO.md`).
+- **Generated output is git-ignored** (`styled-system/`, `dist/`): an app's `codegen`, `build` and `dev` build the
+  design package first (`bun run design`, the `dev:design` watcher).
+- **Components stay in `@numsgil/design` for now.** A separate `@numsgil/ui` (a design system extending this one) can
+  come once there are enough components.
+
 ## Database: PostgreSQL, local through embedded-postgres (2026-11-30)
 
 Apps built with this framework use PostgreSQL in production (a v18 server). Locally, `embedded-postgres` installs the
@@ -166,7 +185,7 @@ same screen (a worldbuilding note, a Pathfinder initiative tracker, a stat block
 
 Choices made with it:
 
-- **A Panda preset in the framework's `design/`**, used _instead of_ `@pandacss/preset-panda`: under `strictTokens`, only
+- **A Panda preset (now `packages/design/`)**, used _instead of_ `@pandacss/preset-panda`: under `strictTokens`, only
   the system's own palette and scales can be used.
 - **Self-hosted fonts** (Fontsource variable packages, every axis): pinned, offline, no request to Google.
 - **Dark by default, light follows the OS**, plus a toggle that remembers the choice (`data-theme` on `<html>`, which

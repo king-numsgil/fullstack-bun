@@ -8,6 +8,6 @@
     "scripts": {
         "dev": "bun run --cwd apps/testbed dev",
         "test": "bun run --cwd apps/testbed test",
-        "typecheck": "bun run --cwd packages/framework typecheck && bun run --cwd apps/testbed typecheck"
+        "typecheck": "bun run --cwd packages/design typecheck && bun run --cwd packages/framework typecheck && bun run --cwd apps/testbed typecheck"
     }
 }

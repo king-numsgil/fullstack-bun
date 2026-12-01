@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // `bun run dev`: starts the local Postgres, then the Panda watcher and the hot server,
-// and on Ctrl+C stops all three. Run `numsgil-dev` from the app's folder, which needs a
-// `dev:css` script and a server.ts.
+// and on Ctrl+C stops them all. Run `numsgil-dev` from the app's folder, which needs a
+// `dev:css` script and a server.ts (and may have a `dev:design` script).
 import { startLocalPostgres } from "./db/local.ts";
 
 /**
@@ -12,8 +12,21 @@ import { startLocalPostgres } from "./db/local.ts";
  */
 const local = await startLocalPostgres();
 
+// The app's watcher scripts: `dev:css` (Panda), and `dev:design` (its design system's
+// `panda lib --watch`) when it has one.
+const manifest: unknown = await Bun.file("package.json").json();
+const scripts: object =
+    typeof manifest === "object" &&
+    manifest !== null &&
+    "scripts" in manifest &&
+    typeof manifest.scripts === "object" &&
+    manifest.scripts !== null
+        ? manifest.scripts
+        : {};
+const watchers = ["dev:design", "dev:css"].filter((name) => name in scripts);
+
 const children = [
-    Bun.spawn([process.execPath, "run", "dev:css"], { stdio: ["inherit", "inherit", "inherit"] }),
+    ...watchers.map((name) => Bun.spawn([process.execPath, "run", name], { stdio: ["inherit", "inherit", "inherit"] })),
     Bun.spawn([process.execPath, "--hot", "server.ts"], { stdio: ["inherit", "inherit", "inherit"] }),
 ];
 

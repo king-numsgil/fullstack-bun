@@ -21,8 +21,9 @@ The framework's internals. How apps use it is in the root `CLAUDE.md`; its tests
 - **Paths are the app's, relative to the current directory**: `app/routes/`, `server/`, `db/migrations/`,
   `.data/postgres`, `dist/`, `server.ts`. Every command runs from the app's folder. Keep it that way rather than
   resolving anything against this package's folder.
-- **Dependencies**: what the framework imports must be in this package.json. `solid-js`, `@solidjs/web` and
-  `@pandacss/dev` are peer dependencies (one copy, the app's), also dev dependencies for `bun check` here.
+- **Dependencies**: what the framework imports must be in this package.json. `solid-js` and `@solidjs/web` are peer
+  dependencies (one copy, the app's), also dev dependencies for `bun check` here. Styling is not the framework's: the
+  design system is `packages/design/`.
 - **Doc comments on exports are written for humans**: what it does, when to use it, what surprises it has. Keep them
   that way when changing behavior.
 - **New commands** are files with `#!/usr/bin/env bun` and an `import.meta.main` block, listed under `bin`.
@@ -36,12 +37,10 @@ router/                 Router: router.tsx (createRouter, re-exports the rest), 
 rpc/                    Procedure tree, server (HTTP + WebSocket), client, live queries, seroval codec
 db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (numsgil-migrate), dev.ts (dev
                         server's database), testing.ts (a database per test file)
-design/                 Numsgil design system: preset.ts (assembles it), tokens.ts, colors.ts, type.ts,
-                        conditions.ts (light/dark), keyframes.ts, global.ts (plain elements), recipes/ (one per
-                        file), fonts.ts, theme.ts (browser toggle), crown.tsx (the mark)
 auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
                         set-role.ts (numsgil-set-role), client.ts (browser)
-dev.ts                  numsgil-dev: starts Postgres and both watchers, stops them all on Ctrl+C
+dev.ts                  numsgil-dev: starts Postgres, the app's dev:design and dev:css watchers and the hot
+                        server, stops them all on Ctrl+C
 plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
 plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/, server/ or server entries
 server.ts, db.ts,       Barrels behind the server entries (/server, /db, /testing, /routes)
@@ -61,7 +60,7 @@ cache.ts                Cache-Control for prebuilt HTML routes
   platform; the `embedded-postgres` package itself is never used), cluster in `.data/postgres`, port 55432, started
   and stopped with `pg_ctl` and reused when already running. Started on a hidden console, it outlives a killed parent
   and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `numsgil-dev` starts it, then the Panda
-  watcher and the hot server, and on Ctrl+C stops them and then Postgres; the server (which reuses it) creates the
+  watchers and the hot server, and on Ctrl+C stops them and then Postgres; the server (which reuses it) creates the
   `app` database and migrates before serving.
 - **Sessions**: the `sessions` row is keyed by the SHA-256 of the cookie's token.
 - **Migrations** run under an advisory lock, each with its `_migrations` row in the same transaction.
@@ -71,10 +70,6 @@ cache.ts                Cache-Control for prebuilt HTML routes
   `modulepreload` for the "/" page to the HTML, so the server needs no route manifest.
 - **Route params**: the generator writes a type-only `fullPath` on every `route()`, and the component and loader are
   checked against it.
-- **Design system**: `design/preset.ts` replaces `preset-panda` (only `preset-base` stays). `_light` / `_dark` mean
-  an explicit `data-theme` on `<html>`, or the OS when no attribute contradicts it. `globalCss` styles plain elements
-  with the same style objects as the `button` recipe and inputs. The framework styles only through the preset, so
-  Panda does not scan this package.
 
 ## Bun and TypeScript gotchas we hit
 
@@ -85,9 +80,10 @@ cache.ts                Cache-Control for prebuilt HTML routes
 - `[serve.static] plugins` in `bunfig.toml` apply to the dev server only; the `bun build` CLI ignores them, hence
   `build.ts`. Plugins cannot tell browser from server modules in one `Bun.build`, hence the post-build server-only
   check.
-- Bun 1.4.5's dev server only watches files under its working directory (the app's folder): it warns "not in the
-  project directory and will not be watched" for every framework file a page imports. Framework edits need a dev
-  server restart.
+- Bun 1.4.5's dev server and `bun --hot` only watch files under the working directory (the app's folder): they warn
+  "not in the project directory and will not be watched" for every framework file a page or the server imports.
+  Framework edits need a dev server restart. A probe started from the workspace root watched every package and
+  hot-reloaded them, but the framework's paths are relative to the app's folder (see TODO.md).
 - Bun 1.4.5's dev server does not watch folders created after it started: new routes appear (the generated tree
   changes), but edits inside the new folder need a restart. Bumping a file's mtime does not trigger a rebuild either.
 - Bun resolves workspace symlinks to real paths: plugins see `packages/framework/...`, not `node_modules/...`, which
@@ -122,9 +118,5 @@ cache.ts                Cache-Control for prebuilt HTML routes
   A real Ctrl+C needs `GenerateConsoleCtrlEvent` from a process attached to the target's console, and the target
   must be started with Ctrl+C enabled (`SetConsoleCtrlHandler(NULL, FALSE)` first): Claude Code's shell starts
   processes with it ignored, and children inherit that.
-- Panda checks token names in `css()` calls but not inside the config (recipes, `globalCss`, text styles): a typo
-  there is emitted as a raw CSS value. Grep the app's `styled-system/styles.css` after changing them.
-- `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
-  `outlineOffset`.
 - A memo that returns a new array on every change re-runs everything reading it; the router reads `loaders()`
   inside each level's `definition` memo, whose value only changes with that level's route.

@@ -1,6 +1,6 @@
 import { createSignal } from "solid-js";
-import { currentTheme, setTheme } from "@numsgil/framework/design/theme";
-import { button } from "@/styled-system/recipes";
+import { button } from "@numsgil/design/recipes";
+import { currentTheme, setTheme } from "../theme.ts";
 
 /** Switches between dark and light; the label names the theme it switches to. */
 export function ThemeToggle() {

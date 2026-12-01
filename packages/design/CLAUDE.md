@@ -1,0 +1,56 @@
+# Working on @numsgil/design
+
+The Numsgil design system and the components every app can share. How apps use it is in the root `CLAUDE.md`; why it
+looks the way it does is in `docs/decisions.md` ("Design system: Numsgil"). `/styleguide` in the testbed renders
+every piece: keep it in step, and check changes with `bun run typecheck` and `bun run test` from the root.
+
+## How it is built
+
+It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
+
+- `panda.config.ts` builds it: preset-base + `numsgil` (`preset.ts`), `strictTokens`, scanning `components/`.
+- `bun run lib` = `panda codegen` (writes `styled-system/`, what components import as `@numsgil/design/css` and
+  `/recipes`) + `panda lib` (writes `dist/panda/`: the bundled preset and the components' extracted styles). Both
+  folders are generated and git-ignored. `bun run watch` does the same and keeps watching (an app's `dev:design`).
+- An app writes `designSystem: "@numsgil/design"`; its Panda reads `dist/panda/`, so it gets every token and recipe
+  and the components' CSS without scanning this package.
+- `panda lib` rewrites this package.json's `exports` (2-space indent) when the generated entries change: run
+  `bun fmt --no-script package.json` after it does. `.` (`index.ts`) and `./fonts` are ours and survive.
+
+## Rules for this package
+
+- **No app or framework code.** Components import Solid, this package's own `@numsgil/design/css` / `/recipes`, and
+  each other.
+- **Public surface**: `index.ts` (components, theme switching) and `fonts.ts`. Everything is browser code.
+- **A component** goes in `components/`, is exported from `index.ts`, and gets a section on `/styleguide`. Style it
+  with the recipes and `css()`; a new look is a new recipe in `recipes/`, registered in `preset.ts`.
+- **Peer dependencies**: `solid-js`, `@solidjs/web` (the app's copy). Panda is a dev dependency: apps bring their own.
+
+## Layout
+
+```
+preset.ts            Assembles the preset: tokens, semantic colors, conditions, global styles, recipes
+tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.ts (plain elements)
+recipes/             One recipe per file
+components/          Crown (the mark), ThemeToggle
+theme.ts             Light/dark in the browser: applyStoredTheme, currentTheme, setTheme
+fonts.ts             The two self-hosted typefaces (side-effect CSS import)
+index.ts             The package's entry
+```
+
+## Internals
+
+- `preset.ts` replaces `preset-panda` (only `preset-base` stays), so its tokens are the only ones.
+- `_light` / `_dark` mean an explicit `data-theme` on `<html>`, or the OS when no attribute contradicts it.
+- `globalCss` styles plain elements with the same style objects as the `button` recipe and inputs, so recipes only
+  add variants.
+
+## Gotchas
+
+- Panda checks token names in `css()` calls but not inside the config (recipes, `globalCss`, text styles): a typo
+  there is emitted as a raw CSS value. Grep an app's `styled-system/styles.css` after changing them.
+- `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
+  `outlineOffset`.
+- In dev, an app's Bun only watches the app's folder: a component's code edits need a dev server restart. Its style
+  edits do not: `panda lib --watch` rewrites `dist/panda/`, the app's `panda --watch` regenerates its CSS, and the
+  page reloads it.

@@ -352,8 +352,13 @@ This is an SPA, so crawlers and link previews (Discord, Slack...) only see the s
 
 ### 7. Style with Panda CSS and the Numsgil design system
 
-The framework ships its own look, **Numsgil**: square cut corners, tracked uppercase labels, a soft serif for reading,
-goblin green on a dark forest ground, dark by default with a light theme. Open `/styleguide` to see every piece.
+The framework comes with its own look, **Numsgil**: square cut corners, tracked uppercase labels, a soft serif for
+reading, goblin green on a dark forest ground, dark by default with a light theme. Open `/styleguide` to see every
+piece. It is its own package, `@numsgil/design`, which an app's `panda.config.ts` names:
+
+```ts
+export default defineConfig({ designSystem: "@numsgil/design", include: ["./app/**/*.{ts,tsx}"] /* ... */ });
+```
 
 Plain elements already wear it: a `<button>`, `<input>`, `<a>` or `<h2>` with no class looks right. For more, use
 the recipes from `@/styled-system/recipes`:
@@ -395,8 +400,15 @@ import { css } from "@/styled-system/css";
 const note = css({ textStyle: "prose", color: "fg", maxWidth: "prose", paddingBlock: "4" });
 ```
 
-The theme follows the OS until someone picks one; `@numsgil/framework/design/theme` has `setTheme` and
-`currentTheme` for a toggle (the app bar has one).
+The package also has components every app can use, `Crown` (the mark) and `ThemeToggle`, and the fonts:
+
+```tsx
+import { applyStoredTheme, Crown, ThemeToggle } from "@numsgil/design";
+import "@numsgil/design/fonts";
+```
+
+The theme follows the OS until someone picks one; `ThemeToggle` switches it, and `setTheme` / `currentTheme` are
+there to build another control. Call `applyStoredTheme()` once before the first render.
 
 An app's own imports start with `@/` from its folder (`@/server/procedures.ts`), set up in its `tsconfig.json`; the
 framework's name one of its entries: `@numsgil/framework/router`, `/rpc/client`, `/rpc/solid`, `/auth/client`, `/errors`
@@ -406,7 +418,8 @@ in the browser, `/server` and `/db` on the server. Importing a server entry from
 
 ```
 packages/framework/    The framework (@numsgil/framework): plugins, route generator, RPC, router, database,
-                       design system, build, and the commands apps run (numsgil-dev, numsgil-build...)
+                       build, and the commands apps run (numsgil-dev, numsgil-build...)
+packages/design/       The Numsgil design system (@numsgil/design): tokens, recipes, fonts, shared components
 apps/testbed/          The example todo app, and the framework's tests
 tsconfig.base.json     Compiler options every package extends
 bunfig.toml            Formatter settings, for every package
@@ -422,7 +435,7 @@ db/migrations/     The database's tables, as numbered .sql files
 server/            Server-only code: procedures.ts (context and builders), api.gen.ts (generated)
 server.ts          Starts the server: backend functions, WebSocket, and the app for every other URL
 tests/             Browser tests (*.test.ts), type tests (*.types.ts), setup.ts (starts the test database)
-panda.config.ts    Panda settings (the design system itself comes from the framework)
+panda.config.ts    Panda settings (designSystem: "@numsgil/design")
 bunfig.toml        Bun settings: dev server plugins and test setup
 .data/             The local Postgres's files (git-ignored)
 ```
@@ -475,6 +488,7 @@ How a host forwards requests varies, so try one mutation on the deployed site be
   survives).
 - In dev, edits inside a route folder created after the dev server started are only picked up after a restart (a Bun
   limitation; the dev server prints a reminder).
-- In dev, the framework's browser code (`packages/framework/`) is not watched: Bun's dev server only watches files
-  under the app's folder, and warns about the others. Restart the dev server after changing it.
+- In dev, the framework (`packages/framework/`) and the design system's component code are not watched: Bun only
+  watches files under the app's folder, and warns about the others. Restart the dev server after changing them. The
+  design system's styles are watched.
 - Built and tested on Bun 1.4.5 and Solid 2.0.4 only.

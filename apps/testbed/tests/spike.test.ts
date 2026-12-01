@@ -46,7 +46,7 @@ test("Solid events and signals update the DOM", async () => {
 test("Panda recipes and semantic tokens follow the theme", async () => {
     const className = await view.evaluate("document.querySelector('#counter').className");
     expect(className).toContain("button--tone_primary");
-    // The accent color, dark then light (the framework's design/colors.ts). Buttons transition
+    // The accent color, dark then light (packages/design/colors.ts). Buttons transition
     // their background, so wait for the new color rather than reading it at once.
     const background = "getComputedStyle(document.querySelector('#counter')).backgroundColor";
     await view.evaluate("document.documentElement.dataset.theme = 'dark'");
