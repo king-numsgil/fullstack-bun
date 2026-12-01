@@ -89,6 +89,20 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 - Tension to keep in mind: production apps are meant to log in through OAuth, not passwords, so email there would
   mostly be notifications, not password resets.
 
+## Design system follow-ups
+
+- **Numsgil has no interactive components yet.** It covers tokens, plain elements and CSS-only recipes (`button`,
+  `field`, `panel`, `tag`, `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`). There is nothing with
+  behavior: modals, menus, dropdowns, tooltips, tabs, toasts, comboboxes. Even `toggleSwitch` is only a style; the
+  page handles the click.
+- **Leaning toward platform primitives, built as they are needed** rather than as a full kit up front.
+  `<dialog>` with `showModal()` gives focus trapping, Escape and a backdrop. The `popover` attribute gives light
+  dismiss and the top layer. CSS anchor positioning places menus and tooltips. Each piece is a small Solid component
+  with a recipe for its look. The alternative is a headless library skinned with recipes, but most target Solid 1:
+  check one against Solid 2 before relying on it.
+- **Portals are probably unneeded.** Solid 2 has `<Portal mount?>` (`@solidjs/web`), but `<dialog>` and `popover`
+  render in the top layer, which already escapes `overflow` and `z-index`.
+
 ## Auth follow-ups
 
 - **The server-only guard does not cover `framework/`.** `framework/auth/routes.ts`, `sessions.ts` and
