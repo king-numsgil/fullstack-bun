@@ -5,6 +5,7 @@
 import { SQL } from "bun";
 import { readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { appRoot } from "../app-root.ts";
 
 const MIGRATION_FILE = /^(\d+)_[\w-]+\.sql$/;
 /** Key of the advisory lock that keeps two processes from migrating one database at once. */
@@ -36,7 +37,8 @@ async function migrationFiles(dir: string): Promise<string[]> {
 }
 
 /**
- * Applies the migrations in `dir` that the database has not run yet, in the order of
+ * Applies the migrations in `dir` (relative to the app's folder, default `db/migrations`)
+ * that the database has not run yet, in the order of
  * their numbers (0001_create_todos.sql, 0002_...). Each runs in its own transaction,
  * together with its record in the `_migrations` table: a failing migration leaves
  * nothing half-applied, and the ones before it stay. Resolves with the names it applied.
@@ -46,7 +48,7 @@ async function migrationFiles(dir: string): Promise<string[]> {
  * transaction (`create index concurrently`) cannot be in a migration.
  */
 export async function migrate(db: SQL, dir = "db/migrations"): Promise<string[]> {
-    const folder = resolve(dir);
+    const folder = resolve(appRoot(), dir);
     const files = await migrationFiles(folder);
     await db`create table if not exists _migrations (
         name text primary key,

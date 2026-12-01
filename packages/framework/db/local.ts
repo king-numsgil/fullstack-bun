@@ -6,9 +6,10 @@ import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { arch, platform, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { appRoot } from "../app-root.ts";
 
 export interface LocalPostgresOptions {
-    /** Where the cluster's files live, kept between runs. Default ".data/postgres" (git-ignored). */
+    /** Where the cluster's files live, kept between runs. Default ".data/postgres" (git-ignored), in the app's folder. */
     dataDir?: string;
     /** Default 55432: not Postgres's usual 5432, so it never collides with an installed server. */
     port?: number;
@@ -103,7 +104,7 @@ async function answers(url: string): Promise<boolean> {
  * open, and on Windows the fsync pass of crash recovery then retries it for 30 seconds.
  */
 export async function startLocalPostgres(options: LocalPostgresOptions = {}): Promise<LocalPostgres> {
-    const dataDir = resolve(options.dataDir ?? ".data/postgres");
+    const dataDir = resolve(appRoot(), options.dataDir ?? ".data/postgres");
     const logFile = `${dataDir}.log`;
     const port = options.port ?? 55432;
     const url = (database: string) => `postgres://${USER}:${PASSWORD}@127.0.0.1:${port}/${database}`;

@@ -47,6 +47,12 @@ reading its internals, and the boundary is clean before the real app moves in.
   packages directly, the only part of `embedded-postgres` it ever used.
 - **App paths stay conventions**: every command runs from the app's folder and the framework resolves `app/routes/`,
   `server/`, `db/migrations/` and `.data/` against it, so no config was needed (see `TODO.md`).
+- **The dev server runs from the workspace root** (decided after the design package moved out): Bun 1.4.5 only
+  watches files under the folder it runs in, so from the app's folder neither the framework nor the design
+  package hot-reloaded. `numsgil-dev` starts the hot server at the root with `NUMSGIL_APP_ROOT` naming the app's
+  folder (read through `appRoot()`) and the app's `.env` files passed with `--env-file`. Checked: no "will not be
+  watched" warnings, a design component edit hot-reloads in about 100 ms without a page reload, and a framework
+  server file edit reloads the server.
 - **Commands are package bins** (`numsgil-dev`, `numsgil-build`, ...) that an app's scripts call.
 - **Tests stay with the testbed**: most are framework tests that use the todo app as their subject. The real app
   gets its own.
@@ -66,8 +72,8 @@ share (`Crown`, `ThemeToggle`). The framework no longer depends on Panda or the 
   tokens and recipes alone.
 - **Checked with a spike first** (`.spike-design/`, deleted): types and `strictTokens` in the app (a non-token color
   is a type error), the component's CSS in the app, colors in the dev server and in a production build, and style
-  edits during dev (package watcher → app watcher → CSS reload). Code edits in the package need a dev server restart,
-  like the framework's (see `TODO.md`).
+  edits during dev (package watcher → app watcher → CSS reload). Code edits in the package hot-reload since the dev
+  server runs from the workspace root.
 - **Generated output is git-ignored** (`styled-system/`, `dist/`): an app's `codegen`, `build` and `dev` build the
   design package first (`bun run design`, the `dev:design` watcher).
 - **Components stay in `@numsgil/design` for now.** A separate `@numsgil/ui` (a design system extending this one) can

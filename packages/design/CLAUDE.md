@@ -51,6 +51,6 @@ index.ts             The package's entry
   there is emitted as a raw CSS value. Grep an app's `styled-system/styles.css` after changing them.
 - `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
   `outlineOffset`.
-- In dev, an app's Bun only watches the app's folder: a component's code edits need a dev server restart. Its style
-  edits do not: `panda lib --watch` rewrites `dist/panda/`, the app's `panda --watch` regenerates its CSS, and the
-  page reloads it.
+- In dev, a component's code hot-reloads like the app's (the dev server runs from the workspace root). Its styles
+  take a longer path: `panda lib --watch` rewrites `dist/panda/`, the app's `panda --watch` regenerates its CSS, and
+  the page reloads it.

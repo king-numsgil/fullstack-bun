@@ -5,6 +5,9 @@
         "packages/*",
         "apps/*"
     ],
+    "devDependencies": {
+        "@numsgil/framework": "workspace:*"
+    },
     "scripts": {
         "dev": "bun run --cwd apps/testbed dev",
         "test": "bun run --cwd apps/testbed test",

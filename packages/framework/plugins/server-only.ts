@@ -1,6 +1,7 @@
 import type { BunPlugin } from "bun";
 import { relative, resolve } from "node:path";
 import manifest from "../package.json" with { type: "json" };
+import { appRoot } from "../app-root.ts";
 
 /** Folders whose code must never reach the browser: procedures and server modules. */
 export const SERVER_ONLY = ["app/routes/api", "server"];
@@ -13,7 +14,7 @@ export const SERVER_ONLY_ENTRIES: string[] = Object.entries(manifest.exports)
     .map(([subpath]) => `${PACKAGE}${subpath.slice(1)}`);
 
 /** The error for a browser module that imports a server-only entry of the framework. */
-export function serverOnlyEntryError(entry: string, importer: string, root = process.cwd()): Error {
+export function serverOnlyEntryError(entry: string, importer: string, root = appRoot()): Error {
     const file = relative(root, importer).replaceAll("\\", "/");
     return new Error(
         `${file} imports ${entry}, which is server-only, from browser code. ` +
@@ -23,7 +24,7 @@ export function serverOnlyEntryError(entry: string, importer: string, root = pro
 }
 
 /** True for project files under one of the server-only folders (node_modules never count). */
-export function isServerOnly(path: string, root = process.cwd()): boolean {
+export function isServerOnly(path: string, root = appRoot()): boolean {
     const file = relative(resolve(root), resolve(path)).replaceAll("\\", "/");
     if (file.startsWith("..") || file.includes("node_modules/")) {
         return false;
@@ -41,7 +42,7 @@ export function isServerOnly(path: string, root = process.cwd()): boolean {
  * The dev server applies it through bunfig.toml. For production, where one build
  * bundles server and browser code together, build.ts checks its output instead.
  */
-export function serverOnlyPlugin(root = process.cwd()): BunPlugin {
+export function serverOnlyPlugin(root = appRoot()): BunPlugin {
     return {
         name: "server-only",
         setup(build) {

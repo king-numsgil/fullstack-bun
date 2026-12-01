@@ -1,8 +1,39 @@
 #!/usr/bin/env bun
-// `bun run dev`: starts the local Postgres, then the Panda watcher and the hot server,
+// `bun run dev`: starts the local Postgres, then the Panda watchers and the hot server,
 // and on Ctrl+C stops them all. Run `numsgil-dev` from the app's folder, which needs a
 // `dev:css` script and a server.ts (and may have a `dev:design` script).
+import { existsSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { APP_ROOT_VARIABLE } from "./app-root.ts";
 import { startLocalPostgres } from "./db/local.ts";
+
+/** A folder's package.json, or null when it has none. */
+async function readManifest(dir: string): Promise<object | null> {
+    const file = Bun.file(join(dir, "package.json"));
+    if (!(await file.exists())) {
+        return null;
+    }
+    const manifest: unknown = await file.json();
+    return typeof manifest === "object" && manifest !== null ? manifest : null;
+}
+
+/**
+ * The workspace's root: the nearest folder above the app whose package.json lists
+ * `workspaces`, or the app's own folder outside a workspace. Bun only watches files
+ * under the folder it runs in, so the hot server runs there to see every package.
+ */
+async function workspaceRoot(app: string): Promise<string> {
+    for (let dir = dirname(app); dir !== dirname(dir); dir = dirname(dir)) {
+        const manifest = await readManifest(dir);
+        if (manifest && "workspaces" in manifest) {
+            return dir;
+        }
+    }
+    return app;
+}
+
+const app = process.cwd();
+const root = await workspaceRoot(app);
 
 /**
  * Postgres is started here rather than in server.ts, so it belongs to a process that
@@ -14,20 +45,28 @@ const local = await startLocalPostgres();
 
 // The app's watcher scripts: `dev:css` (Panda), and `dev:design` (its design system's
 // `panda lib --watch`) when it has one.
-const manifest: unknown = await Bun.file("package.json").json();
+const manifest = await readManifest(app);
 const scripts: object =
-    typeof manifest === "object" &&
-    manifest !== null &&
-    "scripts" in manifest &&
-    typeof manifest.scripts === "object" &&
-    manifest.scripts !== null
+    manifest && "scripts" in manifest && typeof manifest.scripts === "object" && manifest.scripts !== null
         ? manifest.scripts
         : {};
 const watchers = ["dev:design", "dev:css"].filter((name) => name in scripts);
 
+// The server runs from the workspace root, so it is told where the app is (app-root.ts),
+// and given the app's .env files, which Bun would otherwise look for in the root.
+const envFiles = [".env", ".env.development", ".env.local"]
+    .map((name) => join(app, name))
+    .filter((file) => existsSync(file))
+    .map((file) => `--env-file=${file}`);
+const server = [process.execPath, ...envFiles, "--hot", relative(root, join(app, "server.ts"))];
+
 const children = [
     ...watchers.map((name) => Bun.spawn([process.execPath, "run", name], { stdio: ["inherit", "inherit", "inherit"] })),
-    Bun.spawn([process.execPath, "--hot", "server.ts"], { stdio: ["inherit", "inherit", "inherit"] }),
+    Bun.spawn(server, {
+        cwd: root,
+        env: { ...process.env, [APP_ROOT_VARIABLE]: app },
+        stdio: ["inherit", "inherit", "inherit"],
+    }),
 ];
 
 let stopping: Promise<never> | undefined;

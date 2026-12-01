@@ -1,8 +1,9 @@
 // What the page and API generators share: config, errors, and naming imports.
 import { join, relative, resolve } from "node:path";
+import { appRoot } from "../app-root.ts";
 
 export interface RoutesConfig {
-    /** Project root; every other path is relative to it. Defaults to the working directory. */
+    /** Project root; every other path is relative to it. Defaults to the app's folder (see app-root.ts). */
     root?: string;
     /** Default "app/routes". */
     routesDir?: string;
@@ -25,7 +26,7 @@ export class RouteGenerationError extends Error {
 }
 
 export function resolveConfig(config: RoutesConfig = {}): ResolvedConfig {
-    const root = resolve(config.root ?? process.cwd());
+    const root = resolve(config.root ?? appRoot());
     return {
         root,
         routesDir: resolve(root, config.routesDir ?? "app/routes"),

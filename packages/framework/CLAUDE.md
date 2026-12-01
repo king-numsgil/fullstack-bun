@@ -18,9 +18,11 @@ The framework's internals. How apps use it is in the root `CLAUDE.md`; its tests
   nothing and `build.ts` rewrites that error; namespace or side-effect imports bundle the stub, and `build.ts` fails
   on it in a browser chunk. The stub's own `throw` is the last line. `bun check` does not use the `browser`
   condition, so type checking does not catch it.
-- **Paths are the app's, relative to the current directory**: `app/routes/`, `server/`, `db/migrations/`,
-  `.data/postgres`, `dist/`, `server.ts`. Every command runs from the app's folder. Keep it that way rather than
-  resolving anything against this package's folder.
+- **Paths are the app's**: `app/routes/`, `server/`, `db/migrations/`, `.data/postgres` resolve against `appRoot()`
+  (`app-root.ts`): `NUMSGIL_APP_ROOT` when set, else the current directory. Every command runs from the app's folder
+  except the hot server, which `dev.ts` starts from the workspace root (Bun only watches the folder it runs in) with
+  that variable set. A new default path in the app goes through `appRoot()`, never `process.cwd()` or this package's
+  folder.
 - **Dependencies**: what the framework imports must be in this package.json. `solid-js` and `@solidjs/web` are peer
   dependencies (one copy, the app's), also dev dependencies for `bun check` here. Styling is not the framework's: the
   design system is `packages/design/`.
@@ -40,7 +42,8 @@ db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (n
 auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
                         set-role.ts (numsgil-set-role), client.ts (browser)
 dev.ts                  numsgil-dev: starts Postgres, the app's dev:design and dev:css watchers and the hot
-                        server, stops them all on Ctrl+C
+                        server (from the workspace root), stops them all on Ctrl+C
+app-root.ts             appRoot(): the app's folder, for every default app path
 plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
 plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/, server/ or server entries
 server.ts, db.ts,       Barrels behind the server entries (/server, /db, /testing, /routes)
@@ -80,10 +83,11 @@ cache.ts                Cache-Control for prebuilt HTML routes
 - `[serve.static] plugins` in `bunfig.toml` apply to the dev server only; the `bun build` CLI ignores them, hence
   `build.ts`. Plugins cannot tell browser from server modules in one `Bun.build`, hence the post-build server-only
   check.
-- Bun 1.4.5's dev server and `bun --hot` only watch files under the working directory (the app's folder): they warn
-  "not in the project directory and will not be watched" for every framework file a page or the server imports.
-  Framework edits need a dev server restart. A probe started from the workspace root watched every package and
-  hot-reloaded them, but the framework's paths are relative to the app's folder (see TODO.md).
+- Bun 1.4.5's dev server and `bun --hot` only watch files under the working directory: they warn "not in the
+  project directory and will not be watched" for every file outside it. Hence the hot server runs from the workspace
+  root. Bun then reads the root's `bunfig.toml` (its plugins) and the root's `.env` files, so `dev.ts` passes the
+  app's with `--env-file` (which replaces the default lookup). The app's `tsconfig.json` still applies: Bun uses the
+  one nearest each file.
 - Bun 1.4.5's dev server does not watch folders created after it started: new routes appear (the generated tree
   changes), but edits inside the new folder need a restart. Bumping a file's mtime does not trigger a rebuild either.
 - Bun resolves workspace symlinks to real paths: plugins see `packages/framework/...`, not `node_modules/...`, which

@@ -1,4 +1,9 @@
-# Shared by every package. Each app has its own bunfig.toml for the dev server and tests.
+# Read by Bun processes started at the root: `bun fmt`, and the dev server, which numsgil-dev
+# runs from here so Bun watches every package. Each app's own bunfig.toml repeats the
+# plugins for its tests (run from the app's folder).
+[serve.static]
+plugins = ["@numsgil/framework/plugins/server-only", "@numsgil/framework/plugins/solid"]
+
 [fmt]
 printWidth = 120
 semi = true

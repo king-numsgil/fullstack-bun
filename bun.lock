@@ -4,6 +4,9 @@
   "workspaces": {
     "": {
       "name": "fullstack-bun",
+      "devDependencies": {
+        "@numsgil/framework": "workspace:*",
+      },
     },
     "apps/testbed": {
       "name": "testbed",

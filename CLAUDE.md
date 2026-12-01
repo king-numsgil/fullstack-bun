@@ -37,7 +37,8 @@ packages/framework/   @numsgil/framework, imported through its entries only (see
 packages/design/      @numsgil/design: the Numsgil design system (a Panda design system) and shared components
 apps/testbed/         The todo app: the framework's test bed and home of its tests
 tsconfig.base.json    Compiler options; each package's tsconfig.json extends it
-bunfig.toml           [fmt] for every package; each app has its own bunfig.toml (plugins, test preload)
+bunfig.toml           [fmt], and the dev plugins for the dev server (which runs from here); each app's
+                      bunfig.toml repeats the plugins for its tests and adds the test preload
 docs/, TODO.md        Decisions and open work, for the whole repo
 ```
 
@@ -64,8 +65,10 @@ docs/, TODO.md        Decisions and open work, for the whole repo
   `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Crown, ThemeToggle, applyStoredTheme, setTheme...)
   and `@numsgil/design/fonts`; recipes and `css()` still come from the app's own `@/styled-system/...`.
 - **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
-  `numsgil-set-role`), called from an app's scripts. Like everything else, they work on the current directory, which
-  must be the app's folder: `app/routes/`, `server/`, `db/migrations/`, `.data/` are all relative to it.
+  `numsgil-set-role`), called from an app's scripts. They run from the app's folder: `app/routes/`, `server/`,
+  `db/migrations/`, `.data/` are all relative to it. The one exception is the hot server, which `numsgil-dev` starts
+  from the workspace root so Bun watches every package, passing the app's folder as `NUMSGIL_APP_ROOT` and its `.env`
+  files as `--env-file`.
 
 ## Commands
 
@@ -177,6 +180,5 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   a `_light` value; `_light` / `_dark` are block conditions. Plain elements are already styled like the recipes, so
   recipes only add variants. `/styleguide` (`apps/testbed/app/routes/styleguide/`) renders every piece; keep it in
   step when adding one to the design system.
-- **Dev watching**: Bun's dev server and `bun --hot` only watch files under the folder they started in (the app's).
-  Edits to `packages/framework/` or to a design component's code need a dev server restart; a design component's
-  styles do not (the Panda watchers regenerate the app's CSS).
+- **Dev watching**: every package hot-reloads in dev: the app, a design component (code and styles), and the
+  framework (browser code through HMR, server code through `bun --hot`).

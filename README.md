@@ -488,7 +488,4 @@ How a host forwards requests varies, so try one mutation on the deployed site be
   survives).
 - In dev, edits inside a route folder created after the dev server started are only picked up after a restart (a Bun
   limitation; the dev server prints a reminder).
-- In dev, the framework (`packages/framework/`) and the design system's component code are not watched: Bun only
-  watches files under the app's folder, and warns about the others. Restart the dev server after changing them. The
-  design system's styles are watched.
 - Built and tested on Bun 1.4.5 and Solid 2.0.4 only.
