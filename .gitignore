@@ -1,11 +1,11 @@
 /tmp
 /out-tsc
 
-/node_modules
-/styled-system
-/dist
-# The local Postgres cluster (framework/db/local.ts)
-/.data
+node_modules
+styled-system
+dist
+# Each app's local Postgres cluster (@numsgil/framework/db/local.ts)
+.data
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

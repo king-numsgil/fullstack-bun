@@ -1,0 +1,6 @@
+{
+    // Compiler options shared by every package: ../../tsconfig.base.json.
+    // The framework imports itself with relative paths, so it has no "paths" alias.
+    "extends": "../../tsconfig.base.json",
+    "exclude": ["node_modules"]
+}

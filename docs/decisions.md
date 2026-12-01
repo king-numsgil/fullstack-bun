@@ -1,7 +1,8 @@
 # Decisions
 
 Choices made with the project's owner, with the reasons known at the time. How the resulting pieces work is in
-`CLAUDE.md` ("How the pieces fit"); gaps and open questions are in `TODO.md`.
+`CLAUDE.md` ("Using the framework") and `packages/framework/CLAUDE.md` ("Internals"); gaps and open questions are in
+`TODO.md`.
 
 ## Foundations (2026-11-28)
 
@@ -22,6 +23,29 @@ Choices made with the project's owner, with the reasons known at the time. How t
   committed, and generation runs inside the dev server (no extra watcher process).
 - **The server stays dumb:** the build writes the "/" page's `modulepreload` into the HTML, so no route manifest is
   needed at runtime.
+
+## The framework as a workspace package (2026-12-01)
+
+The framework lives in `packages/framework/` as `@numsgil/framework`, and apps in `apps/` (today `apps/testbed/`, the
+todo app; the real app later), in one repo with Bun workspaces. The goal: app sessions use the framework without
+reading its internals, and the boundary is clean before the real app moves in.
+
+- **One repo, not two.** A separate repo (the framework as a git dependency) separates more strongly, but every
+  framework change an app needs would mean two repos and `bun link`. Splitting later is easy now that the boundary
+  is clean.
+- **Imported by package name, no build step**: `exports` maps `./*` to the `.ts` files, so an import reads
+  `@numsgil/framework/rpc/procedure.ts`. Generated files import it the same way.
+- **Isolated installs** (Bun's default for new workspaces): each package imports only what it declares. It caught the
+  testbed using `seroval` through the framework. The framework depends on the `@embedded-postgres/<platform>`
+  packages directly, the only part of `embedded-postgres` it ever used.
+- **App paths stay conventions**: every command runs from the app's folder and the framework resolves `app/routes/`,
+  `server/`, `db/migrations/` and `.data/` against it, so no config was needed (see `TODO.md`).
+- **Commands are package bins** (`numsgil-dev`, `numsgil-build`, ...) that an app's scripts call.
+- **Tests stay with the testbed**: most are framework tests that use the todo app as their subject. The real app
+  gets its own.
+- **A CLAUDE.md per level**: the root has how to work and how to use the framework; the framework's internals and
+  gotchas are in `packages/framework/`, the testbed's tests in `apps/testbed/`. Nested files load only when their
+  folder is touched.
 
 ## Database: PostgreSQL, local through embedded-postgres (2026-11-30)
 
@@ -135,7 +159,7 @@ same screen (a worldbuilding note, a Pathfinder initiative tracker, a stat block
 
 Choices made with it:
 
-- **A Panda preset in `framework/design/`**, used _instead of_ `@pandacss/preset-panda`: under `strictTokens`, only
+- **A Panda preset in the framework's `design/`**, used _instead of_ `@pandacss/preset-panda`: under `strictTokens`, only
   the system's own palette and scales can be used.
 - **Self-hosted fonts** (Fontsource variable packages, every axis): pinned, offline, no request to Google.
 - **Dark by default, light follows the OS**, plus a toggle that remembers the choice (`data-theme` on `<html>`, which

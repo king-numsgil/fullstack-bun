@@ -4,6 +4,10 @@ This is an **experiment**: a lightweight fullstack TypeScript framework for pers
 There is no roadmap. Most sessions are brainstorming, research and spikes, so expect to compare options and measure
 things before building them.
 
+The repository is a Bun workspace. This file covers how to work and how apps use the framework. The framework's
+internals and the Bun gotchas behind them are in `packages/framework/CLAUDE.md`; the testbed's tests in
+`apps/testbed/CLAUDE.md`. Both load when their folder is touched.
+
 ## Ground rules
 
 - **Bun does everything.** Runtime, package manager, dev server, bundler, tests (`bun test` + `Bun.WebView`), type
@@ -12,33 +16,52 @@ things before building them.
 - **Solid 2, not Solid 1.** Much of what you remember about Solid is 1.x and wrong here (`createResource`,
   `Suspense`, `ErrorBoundary`, `babel-preset-solid`, `<Context.Provider>`). Solid 2 has async memos, `<Loading>`,
   `<Errored>`, `refresh()`, and `<Context value>`. When unsure, read the installed types under
-  `node_modules/solid-js/types` and `node_modules/@solidjs/signals/dist/types`, not memory.
-- **Check installed versions over memory** for Bun too: `node_modules/bun-types/docs/**/*.mdx` and `bun.d.ts`
-  document exactly the Bun in use.
+  `apps/testbed/node_modules/solid-js/types` and `node_modules/.bun/@solidjs+signals@*/` (`dist/types`), not memory.
+- **Check installed versions over memory** for Bun too: `apps/testbed/node_modules/@types/bun` leads to `bun-types`,
+  whose `docs/**/*.mdx` and `bun.d.ts` (in `node_modules/.bun/bun-types@*/`) document exactly the Bun in use.
 - **Measure claims about performance.** Loading behavior was decided with `Bun.WebView` probes under simulated
   latency (`view.cdp("Network.emulateNetworkConditions", ...)`); on localhost everything looks instant.
 - **Spikes live in `.spike-*/` folders** at the root, with a throwaway server or script driven by `Bun.WebView`. Delete
   them once a decision is made. One-off probe scripts belong in the session scratchpad, not the repo.
 - **Questions get answers, not patches.** When the user asks how or why, investigate and answer; offer changes rather
   than making them. Design choices the user has not made should be raised, not settled silently.
-- **Where things are written down.** This file says how to work in the project. `README.md` is for people using the
-  framework. Gaps, open questions and later work go in `TODO.md`; check it before building near one of its items.
+- **Where things are written down.** CLAUDE.md files say how to work in the project. `README.md` is for people using
+  the framework. Gaps, open questions and later work go in `TODO.md`; check it before building near one of its items.
   Decisions made with the user, and why, go in `docs/decisions.md`; read it before proposing to change one.
+
+## Workspace
+
+```
+packages/framework/   @numsgil/framework: imported as "@numsgil/framework/rpc/procedure.ts" (exports "./*")
+apps/testbed/         The todo app: the framework's test bed and home of its tests
+tsconfig.base.json    Compiler options; each package's tsconfig.json extends it
+bunfig.toml           [fmt] for every package; each app has its own bunfig.toml (plugins, test preload)
+docs/, TODO.md        Decisions and open work, for the whole repo
+```
+
+- **Installs are isolated** (Bun's default for workspaces): a package can only import what its own package.json
+  declares. When an import fails to resolve in one package but works in another, add the dependency there.
+- **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
+  `numsgil-set-role`), called from an app's scripts. Like everything else, they work on the current directory, which
+  must be the app's folder: `app/routes/`, `server/`, `db/migrations/`, `.data/` are all relative to it.
 
 ## Commands
 
+From the root, `bun run dev`, `bun run test` and `bun run typecheck` run in the testbed (typecheck checks the
+framework first). Everything else runs from `apps/testbed/`:
+
 | Command               | What it does                                                              |
 | --------------------- | ------------------------------------------------------------------------- |
-| `bun install`         | Install dependencies                                                      |
-| `bun run dev`         | `framework/dev.ts`: Postgres, Panda watcher, `bun --hot server.ts`        |
-| `bun run codegen`     | Panda output + `framework/routes/generate.ts` (the two `*.gen.ts` files)  |
+| `bun install`         | Install dependencies (from anywhere in the workspace)                     |
+| `bun run dev`         | `numsgil-dev`: Postgres, Panda watcher, `bun --hot server.ts`             |
+| `bun run codegen`     | Panda output + `numsgil-routes` (the two `*.gen.ts` files)                |
 | `bun run test`        | Codegen, then every test (includes a production build into a temp folder) |
 | `bun run typecheck`   | Codegen, then `bun check`                                                 |
 | `bun run build`       | Production build into `dist/`                                             |
-| `bun run start`       | Run the production build (from `dist/`, see gotchas)                      |
+| `bun run start`       | Run the production build (from `dist/`)                                   |
 | `bun run migrate`     | Apply `db/migrations/` to `DATABASE_URL` (production, at deploy time)     |
 | `bun run set-role`    | `<username> <role>`: on `DATABASE_URL`, else the dev database             |
-| `bun fmt --no-script` | Format with the `[fmt]` settings in `bunfig.toml`                         |
+| `bun fmt --no-script` | Format with the `[fmt]` settings in the root `bunfig.toml`                |
 
 `styled-system/` is generated by Panda and git-ignored. `app/routes.gen.ts` and `server/api.gen.ts` are generated
 and **committed**; never edit them, change `app/routes/` and run `bun run codegen` (the dev server does it on its own).
@@ -46,16 +69,15 @@ and **committed**; never edit them, change `app/routes/` and run `bun run codege
 ## Code style
 
 - Double quotes, 4-space indent, never `any` (use `unknown` and narrow). Run `bun fmt --no-script <files>` on every file
-  you create or edit, then `bun run typecheck` and `bun run test`.
-- Imports use the `@/` alias from the project root (`@/server/procedures.ts`), mapped in `tsconfig.json`; Panda
-  finds `@/styled-system/css` through `importMap`.
-- Doc comments on framework exports are written for humans: what it does, when to use it, what surprises it has.
-  Keep them that way when changing behavior.
-- Styling: the Numsgil design system (`framework/design/`, a Panda preset), then `css()` / `cva()`, with
+  you create or edit, then `bun run typecheck` and `bun run test` from the root.
+- In an app, its own imports use the `@/` alias from the app's folder (`@/server/procedures.ts`), mapped in its
+  `tsconfig.json`; Panda finds `@/styled-system/css` through `importMap`. The framework is always
+  `@numsgil/framework/...`, never a relative path into `packages/`.
+- Styling: the Numsgil design system (a Panda preset from the framework), then `css()` / `cva()`, with
   `strictTokens` (style values must be its tokens). Prefer a recipe from `@/styled-system/recipes` over restyling a
   control by hand. No Panda styled components: `jsxFramework` stays unset (its Solid output targets Solid 1).
 
-## Layout
+## An app's layout
 
 ```
 app/routes/               File-based routes: page.tsx, layout.tsx, route.ts (load, preload), error.tsx,
@@ -70,162 +92,63 @@ server/procedures.ts      AppContext (id, db, user, sessionId), createContext, b
 server/policies.ts        Who may see and change what, as SQL fragments and tag lists
 server/api.gen.ts         GENERATED procedure tree
 server.ts                 Bun.serve: RPC routes + WebSocket + SPA fallback; in dev, generates + watches routes
-framework/
-  routes/                 The route generator: generate.ts (generateRoutes, CLI), pages.ts, api.ts, watch.ts
-  router/                 Router: router.tsx (createRouter, re-exports the rest), route.ts (route() and its
-                          types), outlet.tsx, preload.ts, paths.ts
-  rpc/                    Procedure tree, server (HTTP + WebSocket), client, live queries, seroval codec
-  db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (+ CLI), dev.ts (dev server's
-                          database), testing.ts (a database per test file)
-  design/                 Numsgil design system: preset.ts (assembles it), tokens.ts, colors.ts, type.ts,
-                          conditions.ts (light/dark), keyframes.ts, global.ts (plain elements), recipes/ (one per
-                          file), fonts.ts, theme.ts (browser toggle), crown.tsx (the mark)
-  auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
-                          set-role.ts (+ CLI), client.ts (browser)
-  dev.ts                  `bun run dev`: starts Postgres and both watchers, stops them all on Ctrl+C
-  plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
-  plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/ or server/
-  build.ts                Production build: server-only check, "/" modulepreload written into the HTML
-  cache.ts                Cache-Control for prebuilt HTML routes
-tests/                    *.test.ts run in Bun.WebView; *.types.ts are compile-time tests
+panda.config.ts           preset-base + the framework's `numsgil` preset; scans app/ (not app/routes/api/)
+bunfig.toml               The framework's dev plugins (server-only, solid) and the test preload
 ```
 
-## How the pieces fit
+## Using the framework
 
 - **Procedures** are files in `app/routes/api/`, each `export default query(...)` or `mutation(...)`. Their place in
   the folder is their name: `api/todos/add.ts` is `rpc.api.todos.add()`, `/api/todos/add` over HTTP, and the key
-  `"todos.add"` on the WebSocket and in `createLiveQuery`. Handlers never see a Request or socket, only `ctx`.
-- **Middleware**: `_middleware.ts` in `app/routes/api/` guards its folder and below; `(group)`
-  folders add no name. The folder is the runtime boundary: the generator wraps each procedure in `guard()` calls in
-  `server/api.gen.ts`, outermost folder first. Builders (`createProcedures<Ctx>()`) only carry types; `guard()`
-  and `createRpcServer`'s `ProcedureTreeFor<Ctx>` check that each procedure gets the context it expects. It runs
-  per call (both transports), before input validation. Several in one folder: `export default chain(a, b, ...)`
-  (typed overloads, up to 6). Tag subscriptions are not calls, so middleware does not run on them.
+  `"todos.add"` on the WebSocket and in `createLiveQuery`. Handlers never see a Request or socket, only `ctx`. In a
+  definition, write `handler` before a `tags`/`invalidates` function that takes the result or `ctx`: TypeScript
+  infers object literals left to right, and such a function written first makes the result `unknown`.
+- **Middleware**: `_middleware.ts` in `app/routes/api/` guards its folder and below; `(group)` folders add no name.
+  The folder is the runtime boundary: the generator wraps each procedure in `guard()` calls in `server/api.gen.ts`,
+  outermost folder first, and `guard()` checks that each procedure gets the context it expects. It runs per call (both
+  transports), before input validation. Several in one folder: `export default chain(a, b, ...)` (up to 6). Tag
+  subscriptions are not calls, so middleware does not run on them.
 - **Origin check**: built into `createRpcServer`. The WebSocket upgrade and every POST from a browser page on
   another origin are refused (`allowedOrigins` to extend); requests without an Origin header pass.
 - **Server-only code** (`app/routes/api/`, `server/`) must never reach the browser: the dev plugin rejects it, and
-  `buildApp()` fails if a browser chunk contains it. `import type` is always fine.
-- **Invalidation** is tag-based and lives in the server core: after any mutation (either transport), its tags are
-  published through Bun pub/sub, and `createLiveQuery` refetches with Solid's `refresh()`.
+  the build fails if a browser chunk contains it. `import type` is always fine.
+- **Invalidation** is tag-based: after any mutation (either transport), its tags are published, and
+  `createLiveQuery` refetches with Solid's `refresh()`.
+- **Live subscriptions are server-side**: a live call (`{ live: true }`, sent by `createLiveQuery`) that succeeds
+  subscribes its socket to the result's tags. Tags functions get `(input, result, ctx)`: scope tags per user where
+  data is private (`todos:owner:<id>`, `todos:all` for admins).
 - **Database**: PostgreSQL through `Bun.SQL`, raw tagged templates. Handlers use `ctx.db`; helpers take the database
   as their first argument (`store.add(db, title)`) so a caller can pass a transaction. Transactions are explicit
   (`ctx.db.begin`), never automatic. Name the row type on every query (`db<Todo[]>` before the template): Bun
   types rows as `any`. `startServer({ port, db })` takes the pool; production reads `DATABASE_URL` and never
-  migrates.
-- **Local Postgres** (dev and tests): binaries from `@embedded-postgres/<platform>`, cluster in `.data/postgres`,
-  port 55432, started and stopped with `pg_ctl` and reused when already running. Started on a hidden console, it outlives
-  a killed parent and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `bun run dev` (`framework/dev.ts`)
-  starts it, then the Panda watcher and the hot server, and on Ctrl+C stops them and then Postgres; the server
-  (which reuses it) creates the `app` database and migrates before serving.
+  migrates. In dev and tests, a local Postgres (port 55432, cluster in the app's `.data/`) starts by itself.
+- **Migrations**: `migrate(db, dir)` applies each new file in its own transaction. Forward-only; never edit one
+  that ran.
 - **Auth**: username and password. `/auth/signup|login|logout|password` are HTTP routes (only HTTP can set the
   cookie), from `createAuthRoutes`; the browser calls them through `app/auth.ts`, which then `rpc.reconnect()`s.
-  `createContext` reads the `session` cookie (the token; the `sessions` row is keyed by its SHA-256) into `ctx.user`
-  and `ctx.sessionId`. A socket keeps the context it opened with: the RPC server's `socketGroups` puts sockets in
-  groups and `disconnect(group)` closes a session's sockets when it ends. `(authed)/_middleware.ts` refuses calls without a
-  user; procedures there use `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory
-  (`startServer({ limiter })` overrides them).
+  `createContext` reads the `session` cookie into `ctx.user` and `ctx.sessionId`. A socket keeps the context it
+  opened with; `socketGroups` puts sockets in groups (`session:<id>`, `user:<id>`) and `disconnect(group)` closes a
+  session's sockets when it ends. `(authed)/_middleware.ts` refuses calls without a user; procedures there use
+  `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory (`startServer({ limiter })`).
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the
   `admin` builder types it. Row rules live in `server/policies.ts` and go inside the SQL as fragments
-  (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `framework/auth/roles.ts` (shared with the
-  browser, keep it free of server code) and the `users.role` check, changed with `bun run set-role`. Sockets are
-  grouped as `session:<id>` and `user:<id>` (`socketGroups` in server/procedures.ts).
-- **Live subscriptions are server-side**: a live call (`{ live: true }`, sent by `createLiveQuery`) that succeeds
-  subscribes its socket to the result's tags. Clients only send `unsub`; there is no `sub`. Tags functions get
-  `(input, result, ctx)`: scope tags per user where data is private (`todos:owner:<id>`, `todos:all` for admins).
-- **Migrations**: `migrate(db, dir)` applies each new file in its own transaction with its `_migrations` row, under
-  an advisory lock. Forward-only; never edit one that ran.
+  (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `@numsgil/framework/auth/roles.ts` and the
+  `users.role` check, changed with `bun run set-role`.
 - **Wire format**: the WebSocket carries seroval trees (Dates, Maps... survive). HTTP is plain JSON unless the
   client asks for `application/vnd.seroval+json`.
-- **Route folders**: `route.ts` and `error.tsx` always belong to `page.tsx`; layouts have no
-  loader. A folder with `layout.tsx` makes a shell whose children (page.tsx as `""`, plus child folders) replace
-  each other in its outlet. A folder with only `page.tsx` and child folders makes a `page: true` route: it matches
-  its own URL with an empty outlet (`<Outlet empty>`), and its children render inside it. Such a page must render
-  `<Outlet />`; the generator checks the transpiled page source and fails otherwise (an outlet rendered by another
-  file's component is not seen).
+- **Route folders**: `route.ts` and `error.tsx` always belong to `page.tsx`; layouts have no loader. A folder with
+  `layout.tsx` makes a shell whose children (page.tsx as `""`, plus child folders) replace each other in its outlet.
+  A folder with only `page.tsx` and child folders makes a `page: true` route: it matches its own URL with an empty
+  outlet (`<Outlet empty>`), and its children render inside it. Such a page must render `<Outlet />`; the generator
+  checks the transpiled page source and fails otherwise (an outlet rendered by another file's component is not seen).
 - **Route params**: `RouteProps<P>` and `LoadArgs<P>` take the page's whole URL pattern (`"/todos/:id"`), parents
-  included. The generator writes a type-only `fullPath` on every `route()`, and the component and loader are
-  checked against it, so a wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
-- **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages. Solid 2
-  does the work (`useHead` in `@solidjs/web`; no provider): the most recently mounted tag wins and the previous one
-  returns on unmount. They are set in the browser only: link previews see `app/index.html`'s static head.
-- **Design system**: `framework/design/preset.ts` replaces `preset-panda` (only `preset-base` stays), so its tokens are
-  the only ones. Colors are semantic tokens with a dark base and a `_light` value; `_light` / `_dark` are block
-  conditions (explicit `data-theme` on `<html>`, or the OS when no attribute contradicts it). `globalCss` styles plain
-  elements with the same style objects as the `button` recipe and inputs, so recipes only add variants. `/styleguide`
-  (`app/routes/styleguide/`) renders every piece; keep it in step when adding one.
-- **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
-  starts the whole matched chain's chunks and loaders at once (no per-level waterfall). `preload` policy: routes
-  with children "eager" (idle download), the others "intent" (hover/focus). The build adds a `modulepreload` for the "/" page to the
-  HTML, so the server needs no route manifest.
-
-## Testing
-
-- Browser tests use `Bun.WebView` against `startServer(0)`. Wait for conditions with a polling `waitFor`, never fixed
-  sleeps (a short sleep before a mutation, to let subscriptions land, is the one exception).
-- `tests/production.test.ts` builds into a temp folder and runs the built server, like `bun run start`.
-- `tests/generate.test.ts` runs the generator on throwaway route folders in the OS temp directory.
-- `view.goBack()` / `goForward()` wait for a page load that client-side navigation never fires: use
-  `view.evaluate("(history.back(), true)")`.
-- `view.click(selector)` waits for the element to be in the viewport and never scrolls: `view.scrollTo(selector)`
-  first when it may be below the fold (the default view is 800×600, where two-column pages stack).
-- Controls transition their colors, so read a computed color with `waitFor`, not right after changing the theme.
-- Type tests (`tests/*.types.ts`) use `// @ts-expect-error` lines that `bun check` enforces. Never write the literal
-  directive text inside a comment: TypeScript treats it as a directive.
-- Each test file that starts a server gets its own database: `createTestDatabase()` in `beforeAll`,
-  `startServer({ port: 0, db: database.db })`, and `database.drop()` in `afterAll`. The preload (`tests/setup.ts`)
-  starts Postgres and migrates the `test_template` before any file runs, and stops it after the run.
-- A server in another process (`tests/production.test.ts`) gets `DATABASE_URL: database.url`.
-- Logged-in tests use `tests/auth-helpers.ts`: `signUp(base)` returns a `Cookie` header for `fetch`; `logInView`
-  puts that session in a WebView, and `joinSessionInView` puts the same session in a second one. A file that signs up
-  more than 10 users needs `startServer({ ..., limiter: createAttemptLimiter({ max: 1000 }) })`.
-
-## Bun and TypeScript gotchas we hit
-
-- `[serve.static] plugins` in `bunfig.toml` apply to the dev server only; the `bun build` CLI ignores them, hence
-  `framework/build.ts`. Plugins cannot tell browser from server modules in one `Bun.build`, hence the post-build
-  server-only check.
-- Bun 1.4.5's dev server does not watch folders created after it started: new routes appear (the generated tree
-  changes), but edits inside the new folder need a restart. Bumping a file's mtime does not trigger a rebuild either.
-- Prebuilt servers resolve their asset manifest against the **process cwd**: run them from `dist/`
-  (`bun run start`). Relative asset URLs break SPA deep links, hence `publicPath: "/"`. Rewriting
-  `dist/app/index.html` after the build is safe: the server serves the file as rewritten, and its ETag still works.
-- Bun's HTML bundler ignores `<link rel="modulepreload">` in source HTML, and a second `<script>` is merged into the
-  entry (leaving a stub chunk), so preloads are written into the built HTML instead.
-- In a metafile, chunks created by `import()` also carry `entryPoint`; compare against the HTML's script src instead.
-- CSS modules crash Bun 1.4.5's dev server when HMR is on (`import_x_module is not defined`). Plain CSS is fine.
-- Bun only allows `import.meta.hot.<api>()` called directly; the Solid plugin rewrites solid-refresh's output for that.
-- Solid hot refresh remounts the edited component, so its local signals reset; state in modules survives.
-- Inline nested `route()` calls need `NoInfer` on `route()`'s return type, or TypeScript infers leaf children from
-  context and every href type collapses to `never`.
-- In a procedure definition, write `handler` before a `tags`/`invalidates` function that takes the result or `ctx`:
-  TypeScript infers object literals left to right, and such a function written first makes the result `unknown`
-  (the builders use `NoInfer`, which is not enough on its own).
-- Under the DOM lib, `new WebSocket(url, { headers })` does not type-check (protocols only); tests cast to Bun's
-  constructor signature (`tests/authorization.test.ts`).
-- `createLiveQuery` needs `const K`: its key constraint depends on `R`, inferred in the same call, and without
-  `const` the key widens to every query at once.
-- Never let `embedded-postgres` start or stop the server on Windows: its `stop()` runs `taskkill /f /t` and resolves
-  as soon as the postmaster dies, so a PG18 `io_worker` child can outlive it and block the next start.
-  `pg_ctl stop` in fast mode shuts down cleanly. Its exit hook would also `taskkill` at exit: import only the
-  platform package.
-- `pg_ctl start` on Windows: the server inherits pg_ctl's stdout/stderr and keeps them open, so reading them hangs
-  forever. Spawn it with output ignored and read `.data/postgres.log` instead. Keep that log outside the data
-  directory: crash recovery fsyncs every file there, gets a sharing violation on the open log, and retries for 30 s.
-- Spawning `pg_ctl start` on Windows: `windowsHide: true` puts it (and the server) on a hidden console, out of
-  Ctrl+C's reach. `detached: true` does too, but the `cmd` pg_ctl starts the server through then opens a visible
-  console window. Either way the server outlives a killed Bun: its job object lets grandchildren break away.
-  `bun run --parallel` did not pass Ctrl+C on, hence `framework/dev.ts`.
-- `Bun.WebView`s of one test process share cookies (Chrome backend on Windows). A script cannot overwrite an
-  HttpOnly cookie, so `document.cookie = "session=..."` is silently ignored after a server-set login; log out through
-  `fetch` first (`logInView` does).
-- `view.evaluate()` awaits a returned promise: `evaluate("fetch(...).then((r) => r.status)")` works.
-- `Bun.spawn(...).kill("SIGINT")` on Windows terminates the child without running its SIGINT handler (exit 130).
-  A real Ctrl+C needs `GenerateConsoleCtrlEvent` from a process attached to the target's console, and the target
-  must be started with Ctrl+C enabled (`SetConsoleCtrlHandler(NULL, FALSE)` first): Claude Code's shell starts
-  processes with it ignored, and children inherit that.
-- Panda checks token names in `css()` calls but not inside the config (recipes, `globalCss`, text styles): a typo
-  there is emitted as a raw CSS value. Grep `styled-system/styles.css` after changing them.
-- `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
-  `outlineOffset`.
-- A memo that returns a new array on every change re-runs everything reading it; the router reads `loaders()`
-  inside each level's `definition` memo, whose value only changes with that level's route.
+  included. A wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
+- **Preloading**: routes with children download when idle, the others on hover/focus; the build preloads the "/"
+  page from the HTML.
+- **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages, no provider. The most recently
+  mounted tag wins and the previous one returns on unmount. They are set in the browser only: link previews see
+  `app/index.html`'s static head.
+- **Design system**: its tokens are the only ones (no preset-panda). Colors are semantic tokens with a dark base and
+  a `_light` value; `_light` / `_dark` are block conditions. Plain elements are already styled like the recipes, so
+  recipes only add variants. `/styleguide` (`apps/testbed/app/routes/styleguide/`) renders every piece; keep it in
+  step when adding one to the framework.

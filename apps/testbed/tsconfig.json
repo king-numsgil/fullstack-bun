@@ -1,0 +1,12 @@
+{
+    // Compiler options shared by every package: ../../tsconfig.base.json.
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+        // "@/server/procedures.ts" instead of "../../../../server/procedures.ts".
+        // Bun's runtime and bundler read these mappings too.
+        "paths": {
+            "@/*": ["./*"]
+        }
+    },
+    "exclude": ["node_modules", "dist"]
+}

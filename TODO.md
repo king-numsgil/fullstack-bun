@@ -12,13 +12,13 @@ supervising dev process that restarts the server when folders appear.
 
 ### Bun APIs type-check in browser code
 
-`tsconfig.json` sets `"types": ["bun"]` for the whole project, so `Bun.file(...)` in a `page.tsx`, `layout.tsx`,
+`tsconfig.base.json` sets `"types": ["bun"]` for every package, so `Bun.file(...)` in a `page.tsx`, `layout.tsx`,
 `error.tsx` or a page's `route.ts` passes `bun check` and only fails at runtime, in the browser. The server-only guard
 stops browser code from importing `app/routes/api/` or `server/`, but not from using Bun globals directly.
 
 A fix could be separate tsconfigs: browser code (`app/` except `app/routes/api/`) without the Bun types, server code
-(`app/routes/api/`, `server/`, `server.ts`, `framework/` server parts) with them. Check first how `bun check` handles
-several tsconfigs, and where shared files (`framework/rpc/`, `framework/router/`) belong.
+(`app/routes/api/`, `server/`, `server.ts`, the framework's server parts) with them. Check first how `bun check`
+handles several tsconfigs, and where shared files (`packages/framework/rpc/`, `router/`) belong.
 
 ### Head tags are browser-only
 
@@ -31,38 +31,26 @@ Every query names its row type (`db<Todo[]>`), and nothing checks it: a renamed 
 migrating, codegen reads the dev database's schema and writes a type per table (`server/db.gen.ts`). That would still
 not check a query's own columns against the type it names.
 
+### Dev: framework edits are not watched
+
+Since the workspace split, Bun 1.4.5's dev server (run from `apps/testbed/`) only watches files under the app's folder,
+and warns that every `packages/framework/` file a page imports "will not be watched". Editing the framework's browser
+code needs a dev server restart. Not looked into: whether `bun --hot` reloads the server for framework server code,
+and whether running the dev server from the repo root (with the app's paths passed in) would fix it.
+
+### App paths are conventions, not config
+
+The split planned "one config the app passes" for the app paths the framework hard-codes (`HOME_PAGE` in `build.ts`,
+`SERVER_ONLY` in `plugins/server-only.ts`, `server.ts` in `dev.ts` and `build.ts`, `db/migrations`, `.data/`). It
+was not needed: every path is relative to the current directory, and every command runs from the app's folder, so
+each app gets them for free. Worth a config only if an app ever needs a different layout.
+
+### The framework's public surface
+
+`exports` is `"./*"`: an app can import any framework file, internals included. A narrower map (only the modules apps
+use) would make the boundary checked rather than conventional.
+
 ## Future plans
-
-### Next: the framework as its own package
-
-Goal: the framework lives apart from app code, so app sessions never need to read its internals. Do it before the
-real app (rules, notes, MCP) moves in, while the todo app is the only code on the framework.
-
-Proposed (2026-11-30), to confirm before starting: Bun workspaces in this repo.
-
-```
-packages/framework/     the framework (@numsgil/framework)
-apps/testbed/           today's todo app: the framework's test bed, with its tests
-apps/numsgil/           the real app, later
-```
-
-What was found in `framework/`: it never imports app code, only itself through `@/framework/...`. The route
-generator's folders and `migrate()`'s directory are already options. The work:
-
-- **Self-imports become the package name**, including in what the generators write into `routes.gen.ts` and
-  `api.gen.ts` (`framework/routes/pages.ts`, `framework/routes/api.ts`).
-- **Hard-coded app paths become one config the app passes**: `HOME_PAGE` in `framework/build.ts`, `SERVER_ONLY` in
-  `framework/plugins/server-only.ts`, probably `framework/dev.ts`.
-- **`bunfig.toml`** points its plugins into the package; `panda.config.ts` imports the preset from it. The framework
-  styles only through preset recipes, so Panda does not need to scan the package.
-- **`exports` point at `.ts` files**: Bun runs TypeScript, so there is no build step.
-- **Tests stay with the testbed**: most are framework tests that use the todo app as their subject. The real app gets
-  its own.
-- **A CLAUDE.md per package**: the framework's internals and gotchas in `packages/framework/`, only its public API and
-  the app's own rules in the app's. Nested CLAUDE.md files load only when their folder is touched.
-
-A separate repo (the framework as a git dependency) was weighed: stronger separation, but every framework change the
-app needs would mean two repos and `bun link`. Splitting later is easy once the boundary is clean.
 
 ### MCP transport (for claude.ai), not started
 
@@ -160,10 +148,11 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Auth follow-ups
 
-- **The server-only guard does not cover `framework/`.** `framework/auth/routes.ts`, `sessions.ts` and
-  `framework/db/` are server code, but only `app/routes/api/` and `server/` are guarded: a page importing them by
-  mistake would not be caught (today none does; the build output was checked by hand). `framework/auth/` mixes in
-  `client.ts`, so the folder cannot simply be added: split server and browser files first.
+- **The server-only guard does not cover the framework.** `packages/framework/auth/routes.ts`, `sessions.ts` and
+  `db/` are server code, but only the app's `app/routes/api/` and `server/` are guarded (files outside the app's
+  folder never count): a page importing them by mistake would not be caught (today none does; the build output was
+  checked by hand). `auth/` mixes in `client.ts`, so the folder cannot simply be added: split server and browser files
+  first. A narrower `exports` map could also keep server modules out of browser reach.
 - **The per-IP attempt limit sees the proxy's IP behind a proxy**, so it would block everyone at once. It needs an
   option to trust `X-Forwarded-For` from a known proxy.
 - **Attempt limits live in memory**, per process, and reset on restart.
@@ -195,5 +184,5 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 - **Tags functions must come after `handler`.** A `tags`/`invalidates` function that takes the result or `ctx`,
   written before `handler`, makes the procedure's result type `unknown` (TypeScript infers object literals left to
   right). Documented on `createProcedures`; a builder shape that avoids it would be nicer.
-- **`framework/router/route.ts` shares its name with pages' `route.ts`.** Possibly confusing when reading; a rename
+- **`@numsgil/framework/router/route.ts` shares its name with pages' `route.ts`.** Possibly confusing when reading; a rename
   (`define.ts`?) was suggested but not decided.

@@ -1,0 +1,33 @@
+{
+    "name": "testbed",
+    "type": "module",
+    "private": true,
+    "scripts": {
+        "dev": "numsgil-dev",
+        "dev:css": "panda dev",
+        "dev:server": "bun --hot server.ts",
+        "codegen": "panda && numsgil-routes",
+        "build": "panda && numsgil-build",
+        "start": "bun --cwd dist server.js",
+        "migrate": "numsgil-migrate",
+        "set-role": "numsgil-set-role",
+        "test": "bun run codegen && bun test",
+        "typecheck": "bun run codegen && bun check"
+    },
+    "dependencies": {
+        "@numsgil/framework": "workspace:*",
+        "@solidjs/meta": "^2.0.0",
+        "@solidjs/web": "^2.0.4",
+        "solid-js": "^2.0.4",
+        "valibot": "^1.5.0"
+    },
+    "devDependencies": {
+        "@pandacss/dev": "^2.6.0",
+        "@pandacss/preset-base": "^2.6.0",
+        "@types/bun": "latest",
+        "seroval": "1.8.2"
+    },
+    "peerDependencies": {
+        "typescript": "^7"
+    }
+}

@@ -1,0 +1,42 @@
+{
+    "name": "@numsgil/framework",
+    "type": "module",
+    "private": true,
+    "exports": {
+        "./*": "./*"
+    },
+    "bin": {
+        "numsgil-dev": "./dev.ts",
+        "numsgil-build": "./build.ts",
+        "numsgil-routes": "./routes/generate.ts",
+        "numsgil-migrate": "./db/migrate.ts",
+        "numsgil-set-role": "./auth/set-role.ts"
+    },
+    "scripts": {
+        "typecheck": "bun check"
+    },
+    "dependencies": {
+        "@fontsource-variable/fraunces": "^5.3.0",
+        "@fontsource-variable/recursive": "^5.3.0",
+        "@solidjs/compiler": "^2.0.3",
+        "seroval": "1.8.2"
+    },
+    "optionalDependencies": {
+        "@embedded-postgres/darwin-arm64": "18.7.0-beta.19",
+        "@embedded-postgres/darwin-x64": "18.7.0-beta.19",
+        "@embedded-postgres/linux-arm64": "18.7.0-beta.19",
+        "@embedded-postgres/linux-x64": "18.7.0-beta.19",
+        "@embedded-postgres/windows-x64": "18.7.0-beta.19"
+    },
+    "peerDependencies": {
+        "@pandacss/dev": "^2.6.0",
+        "@solidjs/web": "^2.0.4",
+        "solid-js": "^2.0.4"
+    },
+    "devDependencies": {
+        "@pandacss/dev": "^2.6.0",
+        "@solidjs/web": "^2.0.4",
+        "@types/bun": "latest",
+        "solid-js": "^2.0.4"
+    }
+}

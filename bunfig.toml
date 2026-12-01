@@ -1,10 +1,4 @@
-[serve.static]
-plugins = ["./framework/plugins/server-only.ts", "./framework/plugins/solid.ts"]
-
-[test]
-# Starts the local Postgres before the first test file, and stops it after the run.
-preload = ["./tests/setup.ts"]
-
+# Shared by every package. Each app has its own bunfig.toml for the dev server and tests.
 [fmt]
 printWidth = 120
 semi = true

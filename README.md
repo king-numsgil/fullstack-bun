@@ -30,19 +30,23 @@ bun install
 bun run dev
 ```
 
-Open http://localhost:3000. Edit a file in `app/` and the page updates without reloading. Add a folder to
-`app/routes/` and its route exists right away.
+Open http://localhost:3000. Edit a file in `apps/testbed/app/` and the page updates without reloading. Add a folder
+to `apps/testbed/app/routes/` and its route exists right away.
 
-The first start creates a local Postgres in `.data/postgres/` (a few seconds, once). After that, the dev server
-starts it, applies new migrations, and only then serves.
+The first start creates a local Postgres in `apps/testbed/.data/postgres/` (a few seconds, once). After that, the dev
+server starts it, applies new migrations, and only then serves.
+
+The repository is a Bun workspace: the framework is the package `@numsgil/framework` in `packages/framework/`, and
+apps live in `apps/`. `bun run dev`, `test` and `typecheck` also work from the root; run the others from the app's
+folder (`apps/testbed/`).
 
 | Command             | What it does                                                |
 | ------------------- | ----------------------------------------------------------- |
 | `bun run dev`       | Development server with hot reload, and its local Postgres  |
 | `bun run test`      | All tests, including browser tests and the production build |
-| `bun run typecheck` | Type checking                                               |
+| `bun run typecheck` | Type checking (from the root: the framework, then the app)  |
 | `bun run codegen`   | Regenerate the route files (dev and the scripts do it too)  |
-| `bun fmt`           | Format the code (settings in `bunfig.toml`)                 |
+| `bun fmt`           | Format the code (settings in the root `bunfig.toml`)        |
 | `bun run build`     | Production build into `dist/`                               |
 | `bun run start`     | Run the production build                                    |
 | `bun run migrate`   | Apply new migrations to the database in `DATABASE_URL`      |
@@ -50,7 +54,8 @@ starts it, applies new migrations, and only then serves.
 
 ## How it works, by example
 
-The repository contains a small todo app that uses every feature. The snippets below come from it.
+The repository contains a small todo app, `apps/testbed/`, that uses every feature. The snippets below come from it,
+and their paths are relative to its folder.
 
 ### Routes are folders
 
@@ -390,12 +395,23 @@ import { css } from "@/styled-system/css";
 const note = css({ textStyle: "prose", color: "fg", maxWidth: "prose", paddingBlock: "4" });
 ```
 
-The theme follows the OS until someone picks one; `framework/design/theme.ts` has `setTheme` and `currentTheme` for
-a toggle (the app bar has one).
+The theme follows the OS until someone picks one; `@numsgil/framework/design/theme.ts` has `setTheme` and
+`currentTheme` for a toggle (the app bar has one).
 
-Imports start with `@/` from the project root (`@/server/procedures.ts`), set up in `tsconfig.json`.
+An app's own imports start with `@/` from its folder (`@/server/procedures.ts`), set up in its `tsconfig.json`; the
+framework's start with `@numsgil/framework/` (`@numsgil/framework/rpc/procedure.ts`).
 
 ## Project layout
+
+```
+packages/framework/    The framework (@numsgil/framework): plugins, route generator, RPC, router, database,
+                       design system, build, and the commands apps run (numsgil-dev, numsgil-build...)
+apps/testbed/          The example todo app, and the framework's tests
+tsconfig.base.json     Compiler options every package extends
+bunfig.toml            Formatter settings, for every package
+```
+
+Inside an app:
 
 ```
 app/routes/        Your pages and backend functions (see above)
@@ -404,10 +420,9 @@ app/rpc.ts         The browser's connection to the backend
 db/migrations/     The database's tables, as numbered .sql files
 server/            Server-only code: procedures.ts (context and builders), api.gen.ts (generated)
 server.ts          Starts the server: backend functions, WebSocket, and the app for every other URL
-framework/         The framework itself: plugins, route generator, RPC, router, database, design system, build
 tests/             Browser tests (*.test.ts), type tests (*.types.ts), setup.ts (starts the test database)
-panda.config.ts    Panda settings (the design system itself is framework/design/)
-bunfig.toml        Bun settings: dev server plugins, test setup and formatter
+panda.config.ts    Panda settings (the design system itself comes from the framework)
+bunfig.toml        Bun settings: dev server plugins and test setup
 .data/             The local Postgres's files (git-ignored)
 ```
 
@@ -459,4 +474,6 @@ How a host forwards requests varies, so try one mutation on the deployed site be
   survives).
 - In dev, edits inside a route folder created after the dev server started are only picked up after a restart (a Bun
   limitation; the dev server prints a reminder).
+- In dev, the framework's browser code (`packages/framework/`) is not watched: Bun's dev server only watches files
+  under the app's folder, and warns about the others. Restart the dev server after changing it.
 - Built and tested on Bun 1.4.5 and Solid 2.0.4 only.
