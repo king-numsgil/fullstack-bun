@@ -103,6 +103,19 @@ Points raised so far (2026-11-30), not yet decided:
 - **The JSON is the source, the tables are derived from it**: a re-runnable command (`bun run import-rules`), not a
   migration.
 - Rules text on AoN is OGL: fine for a private app; leave out Paizo's product identity if it ever goes public.
+- **Where stored files go** (uploads, images, generated art): nothing in app code points at the same folder in dev,
+  tests and production, so a relative path or one built from `import.meta.dir` lands somewhere different in each.
+
+    |                              | Working directory | `import.meta.dir`                     | `appRoot()`      |
+    | ---------------------------- | ----------------- | ------------------------------------- | ---------------- |
+    | Dev (`bun run dev`)          | repo root         | the source file's folder              | the app's folder |
+    | Tests (`bun test`)           | the app's folder  | the source file's folder              | the app's folder |
+    | Production (`bun run start`) | `dist/`           | `dist/` (measured: bundling moves it) | `dist/`          |
+
+    The build empties `dist/`, so production has no app folder to write into. Proposed: the framework takes the
+    location from configuration (a `DATA_DIR`-style variable, like `DATABASE_URL`) with a dev default under the app's
+    `.data/`, and app code builds every file path from it. Or store files in Postgres, or in an object store. To decide
+    with the notes app.
 
 ### Sending email through FastMail (hypothetical)
 
