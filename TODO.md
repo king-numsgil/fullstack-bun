@@ -33,6 +33,37 @@ not check a query's own columns against the type it names.
 
 ## Future plans
 
+### Next: the framework as its own package
+
+Goal: the framework lives apart from app code, so app sessions never need to read its internals. Do it before the
+real app (rules, notes, MCP) moves in, while the todo app is the only code on the framework.
+
+Proposed (2026-11-30), to confirm before starting: Bun workspaces in this repo.
+
+```
+packages/framework/     the framework (@numsgil/framework)
+apps/testbed/           today's todo app: the framework's test bed, with its tests
+apps/numsgil/           the real app, later
+```
+
+What was found in `framework/`: it never imports app code, only itself through `@/framework/...`. The route
+generator's folders and `migrate()`'s directory are already options. The work:
+
+- **Self-imports become the package name**, including in what the generators write into `routes.gen.ts` and
+  `api.gen.ts` (`framework/routes/pages.ts`, `framework/routes/api.ts`).
+- **Hard-coded app paths become one config the app passes**: `HOME_PAGE` in `framework/build.ts`, `SERVER_ONLY` in
+  `framework/plugins/server-only.ts`, probably `framework/dev.ts`.
+- **`bunfig.toml`** points its plugins into the package; `panda.config.ts` imports the preset from it. The framework
+  styles only through preset recipes, so Panda does not need to scan the package.
+- **`exports` point at `.ts` files**: Bun runs TypeScript, so there is no build step.
+- **Tests stay with the testbed**: most are framework tests that use the todo app as their subject. The real app gets
+  its own.
+- **A CLAUDE.md per package**: the framework's internals and gotchas in `packages/framework/`, only its public API and
+  the app's own rules in the app's. Nested CLAUDE.md files load only when their folder is touched.
+
+A separate repo (the framework as a git dependency) was weighed: stronger separation, but every framework change the
+app needs would mean two repos and `bun link`. Splitting later is easy once the boundary is clean.
+
 ### MCP transport (for claude.ai), not started
 
 Goal: consolidate side projects onto this framework, one of them a custom MCP server (mostly reads and writes on
