@@ -67,6 +67,30 @@ What was found (2026-11-30, MCP spec 2026-07-28):
   inline or as links the app hosts. TAMS credentials stay on the server.
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport.
 
+### Pathfinder rules and worldbuilding notes, not started
+
+Goal: the user's three personal apps become one app on this framework: Pathfinder 1E rules (feats and spells, from
+the books), worldbuilding notes that refer to the rules, and the MCP server (see above) reading both. They share their
+data on purpose; folders by domain are for readability, not isolation. Rules are the bottom layer and never import
+from notes.
+
+**Before starting, ask the user for their existing app's code**, plus the rules pipeline that already exists: a polite
+scraper of Archive of Nethys (feats and spells), Markdown cleaned up by an LLM, then JSON for a database import. Read
+it first, with samples of the JSON (an awkward feat and spell included), and design the tables from what is really
+there. Not linked here on purpose; ask for its location when it is needed.
+
+Points raised so far (2026-11-30), not yet decided:
+
+- **A stable ID per entry** (AoN's ID or a slug from it): notes link to it, and the import updates rows in place, so
+  re-running it after a fix keeps every link.
+- **Validate the JSON on import** with a valibot schema: an LLM step can drop a field or mangle a prerequisite list.
+- **Keep each entry's source URL**, to tell scrape, LLM and book errors apart.
+- **Columns for what gets filtered or joined** (spell level per class, school, prerequisites, feat types), Markdown
+  for the rest.
+- **The JSON is the source, the tables are derived from it**: a re-runnable command (`bun run import-rules`), not a
+  migration.
+- Rules text on AoN is OGL: fine for a private app; leave out Paizo's product identity if it ever goes public.
+
 ### Sending email through FastMail (hypothetical)
 
 Only an option, if an app ever needs email: verification, password reset, notifications. Nothing needs it today. The
