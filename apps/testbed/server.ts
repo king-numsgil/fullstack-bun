@@ -1,9 +1,6 @@
 import { SQL } from "bun";
 import index from "./app/index.html";
-import type { AttemptLimiter } from "@numsgil/framework/auth/limiter.ts";
-import { createAuthRoutes } from "@numsgil/framework/auth/routes.ts";
-import { withCacheHeaders } from "@numsgil/framework/cache.ts";
-import { createRpcServer } from "@numsgil/framework/rpc/server.ts";
+import { createAuthRoutes, createRpcServer, withCacheHeaders, type AttemptLimiter } from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
 
@@ -56,9 +53,8 @@ if (import.meta.main) {
         // have the database up and migrated before serving. Imported here so production
         // bundles leave the generator and the local Postgres out. `bun --hot` re-runs
         // this file after every change, so only the first run starts them.
-        const { generateRoutes } = await import("@numsgil/framework/routes/generate.ts");
-        const { watchRoutes } = await import("@numsgil/framework/routes/watch.ts");
-        const { startDevDatabase } = await import("@numsgil/framework/db/dev.ts");
+        const { generateRoutes, watchRoutes } = await import("@numsgil/framework/routes");
+        const { startDevDatabase } = await import("@numsgil/framework/db");
         await generateRoutes();
         const dev = globalThis as {
             stopWatchingRoutes?: () => void;

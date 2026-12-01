@@ -1,4 +1,4 @@
-import { createLiveQuery } from "@numsgil/framework/rpc/solid.ts";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { rpc } from "@/app/rpc.ts";
 
 /** Every user; the procedure refuses anyone who is not an admin (error.tsx shows it). */

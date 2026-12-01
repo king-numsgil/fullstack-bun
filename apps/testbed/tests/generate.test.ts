@@ -3,8 +3,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateRoutes } from "@numsgil/framework/routes/generate.ts";
-import { watchRoutes } from "@numsgil/framework/routes/watch.ts";
+import { generateRoutes, watchRoutes } from "@numsgil/framework/routes";
 
 const roots: string[] = [];
 
@@ -26,7 +25,7 @@ async function project(files: Record<string, string>): Promise<string> {
 
 const component = "export default function Component() { return null; }\n";
 const withOutlet = [
-    'import { Outlet } from "@numsgil/framework/router/router.tsx";',
+    'import { Outlet } from "@numsgil/framework/router";',
     "export default function Component() { return <Outlet />; }",
     "",
 ].join("\n");
@@ -99,7 +98,7 @@ test("an outlet imported under another name counts", async () => {
         "layout.tsx": component,
         "page.tsx": component,
         "spells/page.tsx": [
-            'import { Outlet as Modal } from "@numsgil/framework/router/router.tsx";',
+            'import { Outlet as Modal } from "@numsgil/framework/router";',
             "export default function Spells() { return <Modal />; }",
             "",
         ].join("\n"),
@@ -158,7 +157,7 @@ test("_middleware.ts guards its folder and below; (groups) add no name", async (
     await generateRoutes({ root });
     const code = flat(await apiOf(root));
 
-    expect(code).toContain('import { guard, type ProcedureTree } from "@numsgil/framework/rpc/procedure.ts";');
+    expect(code).toContain('import { guard, type ProcedureTree } from "@numsgil/framework/server";');
     expect(code).toContain('import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";');
     // Outermost folder first: api/, then (authed)/, then admin/.
     expect(code).toContain(

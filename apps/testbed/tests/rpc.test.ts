@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { fromJSON, type SerovalJSON } from "seroval/read";
 import { toJSON } from "seroval/write";
-import { createTestDatabase, type TestDatabase } from "@numsgil/framework/db/testing.ts";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { joinSessionInView, logInView, signUp, type TestUser } from "./auth-helpers.ts";
 

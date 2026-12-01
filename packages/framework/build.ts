@@ -7,7 +7,7 @@
 // embedded asset manifest uses paths relative to the process cwd, not to server.js.
 import { rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { isServerOnly } from "./plugins/server-only.ts";
+import { isServerOnly, serverOnlyEntryError } from "./plugins/server-only.ts";
 import { solidPlugin } from "./plugins/solid.ts";
 import { generateRoutes } from "./routes/generate.ts";
 
@@ -33,7 +33,8 @@ const HOME_PAGE = "app/routes/page.tsx";
 /**
  * Builds the app for production: regenerates the routes, bundles server and browser
  * code, then checks and finishes the output:
- * - fails if any browser chunk contains server-only code (app/routes/api/, server/);
+ * - fails if any browser chunk contains server-only code (app/routes/api/, server/, or a
+ *   server-only entry of the framework such as `@numsgil/framework/server`);
  * - adds `<link rel="modulepreload">` for the "/" page to the HTML, so its code
  *   downloads alongside the app's instead of after it.
  */
@@ -56,9 +57,19 @@ export async function buildApp(options: BuildOptions = {}): Promise<BuildResult>
         metafile: true,
         define: { "process.env.NODE_ENV": JSON.stringify("production") },
         plugins: [solidPlugin({ dev: false })],
+        // Report failures below, where they can be explained.
+        throw: false,
     });
     if (!result.success || !result.metafile) {
-        throw new AggregateError(result.logs, "Build failed");
+        // A browser module importing names from a server-only framework entry gets the
+        // stub, which exports nothing: say so instead of "No matching export".
+        const errors = result.logs.map((log) => {
+            const entry = /from\s+"(@numsgil\/framework\/[^"]+)"/.exec(log.position?.lineText ?? "")?.[1];
+            return log.message.includes("browser-stub.ts") && entry && log.position
+                ? serverOnlyEntryError(entry, log.position.file)
+                : log;
+        });
+        throw new AggregateError(errors, `Build failed:\n  ${errors.map((error) => error.message).join("\n  ")}`);
     }
 
     // Every output except the server entry is browser code.
@@ -72,6 +83,17 @@ export async function buildApp(options: BuildOptions = {}): Promise<BuildResult>
     );
     if (leaks.length > 0) {
         throw new Error(`Server-only code ended up in the browser bundle:\n  ${leaks.join("\n  ")}`);
+    }
+    // A browser module that imports a server-only framework entry gets the stub instead
+    // (package.json's "browser" condition). Name the importer, as the dev plugin does.
+    const isStub = (path: string) => path.replaceAll("\\", "/").endsWith("/browser-stub.ts");
+    if (browserChunks.some(([, info]) => Object.keys(info.inputs).some(isStub))) {
+        const errors = Object.entries(result.metafile.inputs).flatMap(([importer, info]) =>
+            info.imports
+                .filter((imported) => isStub(imported.path))
+                .map((imported) => serverOnlyEntryError(imported.original ?? imported.path, importer).message),
+        );
+        throw new Error(`Server-only code ended up in the browser bundle:\n  ${errors.join("\n  ")}`);
     }
 
     // The chunk holding the "/" page. When the page is lazy, that chunk is not the

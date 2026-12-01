@@ -1,10 +1,9 @@
 // Compile-time checks for middleware and guard(), the way server/api.gen.ts uses them.
 // Each "expect error" directive below fails `bun check` if its line stops being a type
 // error. Never executed.
-import type { RpcClient } from "@numsgil/framework/rpc/client.ts";
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
-import { chain, createProcedures, guard } from "@numsgil/framework/rpc/procedure.ts";
-import { createRpcServer } from "@numsgil/framework/rpc/server.ts";
+import { RpcError } from "@numsgil/framework/errors";
+import type { RpcClient } from "@numsgil/framework/rpc/client";
+import { chain, createProcedures, createRpcServer, guard } from "@numsgil/framework/server";
 
 interface BaseContext {
     token: string | undefined;

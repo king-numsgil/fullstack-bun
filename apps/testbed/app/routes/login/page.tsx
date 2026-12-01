@@ -1,6 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { createSignal, Show } from "solid-js";
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
+import { RpcError } from "@numsgil/framework/errors";
 import { css } from "@/styled-system/css";
 import { alert, button, field, panel } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";

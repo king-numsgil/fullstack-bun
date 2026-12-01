@@ -1,5 +1,5 @@
-import type { ErrorProps } from "@numsgil/framework/router/router.tsx";
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
+import { RpcError } from "@numsgil/framework/errors";
+import type { ErrorProps } from "@numsgil/framework/router";
 import { alert } from "@/styled-system/recipes";
 
 /** Shown when users.list refuses: not logged in, or not an admin. */

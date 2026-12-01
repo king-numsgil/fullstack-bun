@@ -1,11 +1,9 @@
 // Who sees and changes what: todo ownership, the admin role, and which invalidations a
 // socket hears. Checked over HTTP, over raw WebSockets, and in the browser.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createAttemptLimiter } from "@numsgil/framework/auth/limiter.ts";
-import { setRole } from "@numsgil/framework/auth/set-role.ts";
-import { createTestDatabase, type TestDatabase } from "@numsgil/framework/db/testing.ts";
-import { decode, encode } from "@numsgil/framework/rpc/codec.ts";
-import type { ServerMessage } from "@numsgil/framework/rpc/protocol.ts";
+import { setRole } from "@numsgil/framework/db";
+import { createAttemptLimiter } from "@numsgil/framework/server";
+import { createTestDatabase, decode, encode, type ServerMessage, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { logInView, signUp, type TestUser } from "./auth-helpers.ts";
 

@@ -1,7 +1,7 @@
 import { Title } from "@solidjs/meta";
 import { Loading, Show } from "solid-js";
-import type { RouteProps } from "@numsgil/framework/router/router.tsx";
-import { createLiveQuery } from "@numsgil/framework/rpc/solid.ts";
+import type { RouteProps } from "@numsgil/framework/router";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { button, tag } from "@/styled-system/recipes";
 import { Link } from "@/app/router.ts";

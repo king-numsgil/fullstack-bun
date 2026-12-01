@@ -1,4 +1,4 @@
-import type { RouteProps } from "@numsgil/framework/router/router.tsx";
+import type { RouteProps } from "@numsgil/framework/router";
 import { alert } from "@/styled-system/recipes";
 
 /** Any URL no other route matches, rendered inside the root layout. */

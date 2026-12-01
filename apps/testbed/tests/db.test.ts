@@ -3,8 +3,8 @@ import { afterAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createTestDatabase, type TestDatabase } from "@numsgil/framework/db/testing.ts";
-import { migrate } from "@numsgil/framework/db/migrate.ts";
+import { migrate } from "@numsgil/framework/db";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 
 const databases: TestDatabase[] = [];
 const folders: string[] = [];

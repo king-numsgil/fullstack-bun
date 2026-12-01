@@ -1,5 +1,5 @@
 import { defineConfig } from "@pandacss/dev";
-import { numsgil } from "@numsgil/framework/design/preset.ts";
+import { numsgil } from "@numsgil/framework/design/preset";
 
 export default defineConfig({
     // preset-base brings the utilities and conditions; numsgil (the framework's design/) brings

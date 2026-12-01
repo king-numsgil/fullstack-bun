@@ -1,4 +1,4 @@
-import { createRpcClient } from "@numsgil/framework/rpc/client.ts";
+import { createRpcClient } from "@numsgil/framework/rpc/client";
 import type { procedures } from "@/server/api.gen.ts";
 
 /** One connection for the whole app; module-level, so it survives hot reloads of components. */

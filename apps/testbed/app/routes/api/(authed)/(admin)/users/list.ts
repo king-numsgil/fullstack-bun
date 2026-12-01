@@ -1,4 +1,4 @@
-import type { Role } from "@numsgil/framework/auth/roles.ts";
+import type { Role } from "@numsgil/framework/auth/roles";
 import { admin } from "@/server/procedures.ts";
 
 export interface UserSummary {

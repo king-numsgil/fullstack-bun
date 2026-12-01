@@ -1,7 +1,7 @@
 // Who may see and change what, in one place. Procedures and stores call these instead
 // of comparing ids themselves, so a rule changes here only (groups, sharing...).
 import type { SQL } from "bun";
-import type { SessionUser } from "@numsgil/framework/auth/sessions.ts";
+import type { SessionUser } from "@numsgil/framework/server";
 
 export const isAdmin = (user: SessionUser | null): boolean => user?.role === "admin";
 

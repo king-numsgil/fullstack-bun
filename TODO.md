@@ -45,11 +45,6 @@ The split planned "one config the app passes" for the app paths the framework ha
 was not needed: every path is relative to the current directory, and every command runs from the app's folder, so
 each app gets them for free. Worth a config only if an app ever needs a different layout.
 
-### The framework's public surface
-
-`exports` is `"./*"`: an app can import any framework file, internals included. A narrower map (only the modules apps
-use) would make the boundary checked rather than conventional.
-
 ## Future plans
 
 ### MCP transport (for claude.ai), not started
@@ -148,11 +143,6 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Auth follow-ups
 
-- **The server-only guard does not cover the framework.** `packages/framework/auth/routes.ts`, `sessions.ts` and
-  `db/` are server code, but only the app's `app/routes/api/` and `server/` are guarded (files outside the app's
-  folder never count): a page importing them by mistake would not be caught (today none does; the build output was
-  checked by hand). `auth/` mixes in `client.ts`, so the folder cannot simply be added: split server and browser files
-  first. A narrower `exports` map could also keep server modules out of browser reach.
 - **The per-IP attempt limit sees the proxy's IP behind a proxy**, so it would block everyone at once. It needs an
   option to trust `X-Forwarded-For` from a known proxy.
 - **Attempt limits live in memory**, per process, and reset on restart.

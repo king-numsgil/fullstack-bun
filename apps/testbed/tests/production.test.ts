@@ -4,8 +4,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildApp, type BuildResult } from "@numsgil/framework/build.ts";
-import { createTestDatabase, type TestDatabase } from "@numsgil/framework/db/testing.ts";
+import { buildApp, type BuildResult } from "@numsgil/framework/build";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { logInView, signUp } from "./auth-helpers.ts";
 
 let database: TestDatabase;

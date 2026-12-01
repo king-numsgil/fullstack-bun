@@ -129,8 +129,8 @@ export function emitApi(tree: Map<string, ApiEntry>, config: ResolvedConfig): st
     return [
         generatedHeader(config, join(config.routesDir, "api")),
         guarded
-            ? `import { guard, type ProcedureTree } from "@numsgil/framework/rpc/procedure.ts";`
-            : `import type { ProcedureTree } from "@numsgil/framework/rpc/procedure.ts";`,
+            ? `import { guard, type ProcedureTree } from "@numsgil/framework/server";`
+            : `import type { ProcedureTree } from "@numsgil/framework/server";`,
         ...imports.lines,
         "",
         "/**",

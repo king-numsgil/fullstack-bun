@@ -3,7 +3,47 @@
     "type": "module",
     "private": true,
     "exports": {
-        "./*": "./*"
+        "./router": "./router/router.tsx",
+        "./rpc/client": "./rpc/client.ts",
+        "./rpc/solid": "./rpc/solid.ts",
+        "./auth/client": "./auth/client.ts",
+        "./auth/roles": "./auth/roles.ts",
+        "./errors": "./rpc/errors.ts",
+        "./server": {
+            "browser": "./browser-stub.ts",
+            "default": "./server.ts"
+        },
+        "./db": {
+            "browser": "./browser-stub.ts",
+            "default": "./db.ts"
+        },
+        "./testing": {
+            "browser": "./browser-stub.ts",
+            "default": "./testing.ts"
+        },
+        "./routes": {
+            "browser": "./browser-stub.ts",
+            "default": "./routes.ts"
+        },
+        "./build": {
+            "browser": "./browser-stub.ts",
+            "default": "./build.ts"
+        },
+        "./plugins/solid": {
+            "browser": "./browser-stub.ts",
+            "default": "./plugins/solid.ts"
+        },
+        "./plugins/server-only": {
+            "browser": "./browser-stub.ts",
+            "default": "./plugins/server-only.ts"
+        },
+        "./design/preset": {
+            "browser": "./browser-stub.ts",
+            "default": "./design/preset.ts"
+        },
+        "./design/fonts": "./design/fonts.ts",
+        "./design/theme": "./design/theme.ts",
+        "./design/crown": "./design/crown.tsx"
     },
     "bin": {
         "numsgil-dev": "./dev.ts",

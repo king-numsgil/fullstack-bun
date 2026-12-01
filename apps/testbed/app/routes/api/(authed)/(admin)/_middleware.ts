@@ -1,4 +1,4 @@
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
+import { RpcError } from "@numsgil/framework/errors";
 import { authed, type AdminContext } from "@/server/procedures.ts";
 
 /**

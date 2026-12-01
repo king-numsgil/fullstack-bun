@@ -1,8 +1,8 @@
 import { Title } from "@solidjs/meta";
 import { Loading, Show } from "solid-js";
-import { Crown } from "@numsgil/framework/design/crown.tsx";
-import { Outlet } from "@numsgil/framework/router/router.tsx";
-import { createLiveQuery } from "@numsgil/framework/rpc/solid.ts";
+import { Crown } from "@numsgil/framework/design/crown";
+import { Outlet } from "@numsgil/framework/router";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { button, navLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";

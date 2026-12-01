@@ -1,5 +1,5 @@
 import { createSignal } from "solid-js";
-import { currentTheme, setTheme } from "@numsgil/framework/design/theme.ts";
+import { currentTheme, setTheme } from "@numsgil/framework/design/theme";
 import { button } from "@/styled-system/recipes";
 
 /** Switches between dark and light; the label names the theme it switches to. */

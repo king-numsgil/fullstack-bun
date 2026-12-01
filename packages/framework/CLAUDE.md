@@ -7,7 +7,17 @@ The framework's internals. How apps use it is in the root `CLAUDE.md`; its tests
 
 - **It never imports app code.** Its own modules import each other with relative paths. Generated app code imports
   it as `@numsgil/framework/...` (written by `routes/pages.ts` and `routes/api.ts`).
-- **No build step**: `exports` maps `./*` to the `.ts` files, and Bun runs them as they are.
+- **No build step**: `exports` maps each entry to a `.ts` file, and Bun runs them as they are.
+- **`exports` is the public surface.** Browser entries point at a module (`./router` → `router/router.tsx`).
+  Server and tooling entries are `{ "browser": "./browser-stub.ts", "default": ... }`, grouped into barrel files at
+  the root (`server.ts`, `db.ts`, `testing.ts`, `routes.ts`) that name each export, so helpers stay private. A new
+  module apps need goes into a barrel or gets an entry; `plugins/server-only.ts` reads the server-only list from
+  package.json, so nothing else needs updating.
+- **How a browser import of a server entry fails**: the dev plugin's `onResolve` throws, naming the importer. In the
+  build (no plugin, since one `Bun.build` bundles both sides), named imports fail because the stub exports
+  nothing and `build.ts` rewrites that error; namespace or side-effect imports bundle the stub, and `build.ts` fails
+  on it in a browser chunk. The stub's own `throw` is the last line. `bun check` does not use the `browser`
+  condition, so type checking does not catch it.
 - **Paths are the app's, relative to the current directory**: `app/routes/`, `server/`, `db/migrations/`,
   `.data/postgres`, `dist/`, `server.ts`. Every command runs from the app's folder. Keep it that way rather than
   resolving anything against this package's folder.
@@ -33,7 +43,10 @@ auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credential
                         set-role.ts (numsgil-set-role), client.ts (browser)
 dev.ts                  numsgil-dev: starts Postgres and both watchers, stops them all on Ctrl+C
 plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
-plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/ or server/
+plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/, server/ or server entries
+server.ts, db.ts,       Barrels behind the server entries (/server, /db, /testing, /routes)
+testing.ts, routes.ts
+browser-stub.ts         What browser bundles get for server entries
 build.ts                numsgil-build: server-only check, "/" modulepreload written into the HTML
 cache.ts                Cache-Control for prebuilt HTML routes
 ```
@@ -65,6 +78,10 @@ cache.ts                Cache-Control for prebuilt HTML routes
 
 ## Bun and TypeScript gotchas we hit
 
+- `Bun.build` throws on failure unless given `throw: false`; `build.ts` passes it so it can explain errors.
+- Both the dev server and `Bun.build` resolve the `"browser"` export condition for browser code (HTML imports
+  included) and `"default"` for the server; checked with a probe on 1.4.5. A `"browser": null` entry also fails at
+  bundle time, but Bun's message ("Maybe you need to bun install?") misleads, hence the stub.
 - `[serve.static] plugins` in `bunfig.toml` apply to the dev server only; the `bun build` CLI ignores them, hence
   `build.ts`. Plugins cannot tell browser from server modules in one `Bun.build`, hence the post-build server-only
   check.

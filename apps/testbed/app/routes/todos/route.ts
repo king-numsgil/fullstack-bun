@@ -1,4 +1,4 @@
-import { createLiveQuery } from "@numsgil/framework/rpc/solid.ts";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { rpc } from "@/app/rpc.ts";
 
 /** The list stays mounted (and live) while moving between todos. */

@@ -268,7 +268,7 @@ export function emitPages(rootFolder: PageFolder, config: ResolvedConfig): strin
     return [
         generatedHeader(config, config.routesDir),
         `import { lazy } from "solid-js";`,
-        `import { route } from "@numsgil/framework/router/router.tsx";`,
+        `import { route } from "@numsgil/framework/router";`,
         ...imports.lines,
         "",
         `export const routeTree = [${routes.join(", ")}] as const;`,

@@ -1,10 +1,9 @@
 // Middleware and the Origin check, on a small server of its own, over both transports.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import * as v from "valibot";
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
-import { chain, createProcedures, guard } from "@numsgil/framework/rpc/procedure.ts";
-import { createRpcServer } from "@numsgil/framework/rpc/server.ts";
-import type { ServerMessage } from "@numsgil/framework/rpc/protocol.ts";
+import { RpcError } from "@numsgil/framework/errors";
+import { chain, createProcedures, createRpcServer, guard } from "@numsgil/framework/server";
+import type { ServerMessage } from "@numsgil/framework/testing";
 
 interface BaseContext {
     token: string | null;

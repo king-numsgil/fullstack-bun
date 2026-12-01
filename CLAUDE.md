@@ -32,7 +32,7 @@ internals and the Bun gotchas behind them are in `packages/framework/CLAUDE.md`;
 ## Workspace
 
 ```
-packages/framework/   @numsgil/framework: imported as "@numsgil/framework/rpc/procedure.ts" (exports "./*")
+packages/framework/   @numsgil/framework, imported through its entries only (see below)
 apps/testbed/         The todo app: the framework's test bed and home of its tests
 tsconfig.base.json    Compiler options; each package's tsconfig.json extends it
 bunfig.toml           [fmt] for every package; each app has its own bunfig.toml (plugins, test preload)
@@ -41,6 +41,23 @@ docs/, TODO.md        Decisions and open work, for the whole repo
 
 - **Installs are isolated** (Bun's default for workspaces): a package can only import what its own package.json
   declares. When an import fails to resolve in one package but works in another, add the dependency there.
+- **The framework's entries** are its whole public surface; any other path into it fails to resolve.
+
+    | Entry                                               | Where   | What                                               |
+    | --------------------------------------------------- | ------- | -------------------------------------------------- |
+    | `/router`                                           | browser | createRouter, Outlet, Link, route, RouteProps...   |
+    | `/rpc/client`, `/rpc/solid`, `/auth/client`         | browser | createRpcClient, createLiveQuery, createAuthClient |
+    | `/errors`, `/auth/roles`                            | both    | RpcError, ROLES, Role                              |
+    | `/design/fonts`, `/design/theme`, `/design/crown`   | browser | the design system's browser side                   |
+    | `/server`                                           | server  | createRpcServer, createProcedures, guard, chain,   |
+    |                                                     |         | createAuthRoutes, sessions, limiter, cache headers |
+    | `/db`, `/testing`                                   | server  | migrate, dev database, setRole; test databases and |
+    |                                                     |         | the WebSocket wire format                          |
+    | `/routes`, `/build`, `/plugins/*`, `/design/preset` | tooling | generator, build, Bun plugins, Panda preset        |
+
+    Server and tooling entries map their `"browser"` export condition to a stub: a browser module importing one fails
+    in the dev server and in the build, with an error naming the file. `import type` is always fine.
+
 - **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
   `numsgil-set-role`), called from an app's scripts. Like everything else, they work on the current directory, which
   must be the app's folder: `app/routes/`, `server/`, `db/migrations/`, `.data/` are all relative to it.
@@ -110,8 +127,8 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   subscriptions are not calls, so middleware does not run on them.
 - **Origin check**: built into `createRpcServer`. The WebSocket upgrade and every POST from a browser page on
   another origin are refused (`allowedOrigins` to extend); requests without an Origin header pass.
-- **Server-only code** (`app/routes/api/`, `server/`) must never reach the browser: the dev plugin rejects it, and
-  the build fails if a browser chunk contains it. `import type` is always fine.
+- **Server-only code** (`app/routes/api/`, `server/`, the framework's server entries) must never reach the browser:
+  the dev plugin rejects it, and the build fails if a browser chunk contains it. `import type` is always fine.
 - **Invalidation** is tag-based: after any mutation (either transport), its tags are published, and
   `createLiveQuery` refetches with Solid's `refresh()`.
 - **Live subscriptions are server-side**: a live call (`{ live: true }`, sent by `createLiveQuery`) that succeeds
@@ -132,7 +149,7 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory (`startServer({ limiter })`).
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the
   `admin` builder types it. Row rules live in `server/policies.ts` and go inside the SQL as fragments
-  (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `@numsgil/framework/auth/roles.ts` and the
+  (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `@numsgil/framework/auth/roles` and the
   `users.role` check, changed with `bun run set-role`.
 - **Wire format**: the WebSocket carries seroval trees (Dates, Maps... survive). HTTP is plain JSON unless the
   client asks for `application/vnd.seroval+json`.

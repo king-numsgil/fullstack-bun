@@ -1,6 +1,6 @@
 import { render } from "@solidjs/web";
-import "@numsgil/framework/design/fonts.ts";
-import { applyStoredTheme } from "@numsgil/framework/design/theme.ts";
+import "@numsgil/framework/design/fonts";
+import { applyStoredTheme } from "@numsgil/framework/design/theme";
 import "@/styled-system/styles.css";
 import { Router } from "./router.ts";
 

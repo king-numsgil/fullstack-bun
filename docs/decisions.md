@@ -33,8 +33,15 @@ reading its internals, and the boundary is clean before the real app moves in.
 - **One repo, not two.** A separate repo (the framework as a git dependency) separates more strongly, but every
   framework change an app needs would mean two repos and `bun link`. Splitting later is easy now that the boundary
   is clean.
-- **Imported by package name, no build step**: `exports` maps `./*` to the `.ts` files, so an import reads
-  `@numsgil/framework/rpc/procedure.ts`. Generated files import it the same way.
+- **Imported by package name, no build step**: `exports` maps each entry to a `.ts` file. Generated files import it
+  the same way.
+- **A few entries, not every file** (decided right after the split, which first exported `./*`): browser entries
+  (`/router`, `/rpc/client`, `/rpc/solid`, `/auth/client`, `/errors`...) and grouped server ones (`/server`, `/db`,
+  `/testing`). Internals stay private, and tests use the same entries as apps (`/testing` carries the wire format).
+- **Server entries map the `"browser"` condition to a stub** that the dev plugin and the build report, naming the
+  importer. A probe showed both the dev server and `Bun.build` honor the condition. `"browser": null` was the
+  zero-code option, but its error from Bun ("Maybe you need to bun install?") misleads; the owner chose the stub.
+  This also closed the gap where framework server code was not covered by the server-only guard.
 - **Isolated installs** (Bun's default for new workspaces): each package imports only what it declares. It caught the
   testbed using `seroval` through the framework. The framework depends on the `@embedded-postgres/<platform>`
   packages directly, the only part of `embedded-postgres` it ever used.

@@ -4,8 +4,8 @@
 // they may touch comes from server/policies.ts, inside the query itself.
 import type { SQL } from "bun";
 import * as v from "valibot";
-import type { SessionUser } from "@numsgil/framework/auth/sessions.ts";
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
+import { RpcError } from "@numsgil/framework/errors";
+import type { SessionUser } from "@numsgil/framework/server";
 import { todosVisibleTo } from "@/server/policies.ts";
 
 export interface Todo {

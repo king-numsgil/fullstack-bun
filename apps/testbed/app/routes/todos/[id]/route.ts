@@ -1,5 +1,5 @@
-import type { LoadArgs } from "@numsgil/framework/router/router.tsx";
-import { createLiveQuery } from "@numsgil/framework/rpc/solid.ts";
+import type { LoadArgs } from "@numsgil/framework/router";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { rpc } from "@/app/rpc.ts";
 
 /**

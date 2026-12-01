@@ -26,7 +26,7 @@ import { textStyles } from "./type.ts";
  *
  * Recipes come from `@/styled-system/recipes` (`button`, `field`, `panel`, `tag`, `alert`,
  * `toggleSwitch`, `dataTable`, `meter`, `navLink`, `dialog`). The app also needs the fonts
- * (`@numsgil/framework/design/fonts.ts`) and, for the theme toggle, `design/theme.ts`.
+ * (`@numsgil/framework/design/fonts`) and, for the theme toggle, `@numsgil/framework/design/theme`.
  * The `/styleguide` page shows all of it.
  */
 export const numsgil = definePreset({

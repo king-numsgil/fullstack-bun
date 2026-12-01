@@ -1,6 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { For } from "solid-js";
-import type { RouteProps } from "@numsgil/framework/router/router.tsx";
+import type { RouteProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
 import { panel, tag } from "@/styled-system/recipes";
 import type { load } from "./route.ts";

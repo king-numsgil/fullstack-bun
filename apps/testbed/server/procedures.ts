@@ -1,6 +1,5 @@
 import type { SQL } from "bun";
-import { readSession, sessionToken, type SessionUser } from "@numsgil/framework/auth/sessions.ts";
-import { createProcedures } from "@numsgil/framework/rpc/procedure.ts";
+import { createProcedures, readSession, sessionToken, type SessionUser } from "@numsgil/framework/server";
 
 /** What every procedure handler receives as `ctx`. */
 export interface AppContext {

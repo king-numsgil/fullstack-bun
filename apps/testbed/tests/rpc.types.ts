@@ -1,8 +1,8 @@
 // Compile-time checks for the RPC client types. Each "expect error" directive
 // below fails `bun check` if its line stops being a type error. Never executed.
 import type { SourceAccessor } from "solid-js";
-import type { RpcClient } from "@numsgil/framework/rpc/client.ts";
-import { createLiveQuery } from "@numsgil/framework/rpc/solid.ts";
+import type { RpcClient } from "@numsgil/framework/rpc/client";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import type { Todo } from "@/app/routes/api/todos/_store.ts";
 import type { procedures } from "@/server/api.gen.ts";
 

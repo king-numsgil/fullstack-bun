@@ -1,7 +1,7 @@
 // Username and password auth: the /auth/* routes, sessions, (authed) procedures, and the browser side.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createAttemptLimiter } from "@numsgil/framework/auth/limiter.ts";
-import { createTestDatabase, type TestDatabase } from "@numsgil/framework/db/testing.ts";
+import { createAttemptLimiter } from "@numsgil/framework/server";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { cookieOf, joinSessionInView, logInView, newUsername, signUp, TEST_PASSWORD } from "./auth-helpers.ts";
 

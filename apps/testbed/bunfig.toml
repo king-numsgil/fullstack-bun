@@ -1,5 +1,5 @@
 [serve.static]
-plugins = ["@numsgil/framework/plugins/server-only.ts", "@numsgil/framework/plugins/solid.ts"]
+plugins = ["@numsgil/framework/plugins/server-only", "@numsgil/framework/plugins/solid"]
 
 [test]
 # Starts the local Postgres before the first test file, and stops it after the run.

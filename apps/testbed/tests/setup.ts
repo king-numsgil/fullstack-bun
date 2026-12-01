@@ -1,6 +1,6 @@
 // Preloaded by `bun test` (bunfig.toml), once for the whole run.
 import { afterAll, beforeAll } from "bun:test";
-import { prepareTestDatabases, stopTestDatabases } from "@numsgil/framework/db/testing.ts";
+import { prepareTestDatabases, stopTestDatabases } from "@numsgil/framework/testing";
 
 // Postgres is up and the template migrated before any test file runs. The first run on
 // a machine also creates the cluster (initdb), which takes several seconds.

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createTestDatabase, type TestDatabase } from "@numsgil/framework/db/testing.ts";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 
 // The `dialog` recipe on /styleguide: opened, closed and answered by the platform

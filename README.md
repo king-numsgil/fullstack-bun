@@ -395,11 +395,12 @@ import { css } from "@/styled-system/css";
 const note = css({ textStyle: "prose", color: "fg", maxWidth: "prose", paddingBlock: "4" });
 ```
 
-The theme follows the OS until someone picks one; `@numsgil/framework/design/theme.ts` has `setTheme` and
+The theme follows the OS until someone picks one; `@numsgil/framework/design/theme` has `setTheme` and
 `currentTheme` for a toggle (the app bar has one).
 
 An app's own imports start with `@/` from its folder (`@/server/procedures.ts`), set up in its `tsconfig.json`; the
-framework's start with `@numsgil/framework/` (`@numsgil/framework/rpc/procedure.ts`).
+framework's name one of its entries: `@numsgil/framework/router`, `/rpc/client`, `/rpc/solid`, `/auth/client`, `/errors`
+in the browser, `/server` and `/db` on the server. Importing a server entry from a page fails, in dev and in the build.
 
 ## Project layout
 

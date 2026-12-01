@@ -1,5 +1,5 @@
-import type { ErrorProps } from "@numsgil/framework/router/router.tsx";
-import { RpcError } from "@numsgil/framework/rpc/errors.ts";
+import { RpcError } from "@numsgil/framework/errors";
+import type { ErrorProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
 import { alert, button } from "@/styled-system/recipes";
 
