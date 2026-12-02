@@ -52,6 +52,18 @@ const scripts: object =
         : {};
 const watchers = ["dev:design", "dev:css"].filter((name) => name in scripts);
 
+// `panda dev` fails at once when the design system's build (git-ignored) is missing, as
+// on a fresh checkout, and `dev:design` starts beside it rather than before it. So the
+// app's `design` script, when it has one, builds it first (about a second).
+if ("design" in scripts) {
+    const code = await Bun.spawn([process.execPath, "run", "design"], { stdio: ["inherit", "inherit", "inherit"] })
+        .exited;
+    if (code !== 0) {
+        await local.stop();
+        process.exit(code);
+    }
+}
+
 // The server runs from the workspace root, so it is told where the app is (app-root.ts),
 // and given the app's .env files, which Bun would otherwise look for in the root.
 const envFiles = [".env", ".env.development", ".env.local"]

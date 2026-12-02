@@ -84,7 +84,10 @@ share (`Crown`, `ThemeToggle`). The framework no longer depends on Panda or the 
 Apps built with this framework use PostgreSQL in production (a v18 server). Locally, `embedded-postgres` installs the
 real Postgres binaries from npm: no Docker, WSL or system install. Its versions read like `18.7.0-beta.19` (Postgres
 18.7; "beta" is the npm wrapper's own status) and its `latest` tag is a Postgres 19 beta, so the version is pinned. Its
-blocked postinstall only re-creates symlinks from a list that is empty on Windows.
+postinstall, which Bun blocks, re-creates the shared-library symlinks (`libpq.so.5` to `libpq.so.5.18`) listed in
+`native/pg-symlinks.json`. The list is empty on Windows; on Linux and macOS `initdb` cannot load without them, so the
+framework creates the missing ones itself before running a binary, rather than every app listing the packages in
+`trustedDependencies`.
 
 Only its binaries are used: the framework runs Postgres's own `initdb` and `pg_ctl`. On Windows, `embedded-postgres`
 stops the server with `taskkill /f /t` and does not wait for its child processes, and a leftover PG18 `io_worker` then

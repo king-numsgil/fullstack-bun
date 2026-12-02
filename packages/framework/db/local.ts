@@ -3,9 +3,9 @@
 // initdb and pg_ctl. Production never loads this file: it connects to DATABASE_URL.
 import { SQL } from "bun";
 import { existsSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { lstat, readFile, rm, symlink } from "node:fs/promises";
 import { arch, platform, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { appRoot } from "../app-root.ts";
 
 export interface LocalPostgresOptions {
@@ -46,9 +46,53 @@ async function binaries(): Promise<Binaries> {
         typeof loaded.initdb === "string" &&
         typeof loaded.pg_ctl === "string"
     ) {
+        // The package's root, above native/bin/initdb.
+        await linkLibraries(resolve(loaded.initdb, "../../.."));
         return { initdb: loaded.initdb, pg_ctl: loaded.pg_ctl };
     }
     throw new Error(`${name} does not export the paths of initdb and pg_ctl.`);
+}
+
+/**
+ * Creates the shared-library links the binaries load through (`libpq.so.5` to
+ * `libpq.so.5.18`) when they are missing. npm packages cannot hold symlinks, so the
+ * package lists them in `native/pg-symlinks.json` for its postinstall to create, and Bun
+ * does not run dependencies' postinstalls. The list is empty on Windows.
+ */
+async function linkLibraries(packageRoot: string): Promise<void> {
+    const list: unknown = await readFile(join(packageRoot, "native", "pg-symlinks.json"), "utf8").then(
+        (text) => JSON.parse(text),
+        () => [],
+    );
+    if (!Array.isArray(list)) {
+        return;
+    }
+    for (const entry of list) {
+        if (
+            typeof entry !== "object" ||
+            entry === null ||
+            !("source" in entry) ||
+            !("target" in entry) ||
+            typeof entry.source !== "string" ||
+            typeof entry.target !== "string"
+        ) {
+            continue;
+        }
+        const target = resolve(packageRoot, entry.target);
+        const exists = await lstat(target).then(
+            () => true,
+            () => false,
+        );
+        if (exists) {
+            continue;
+        }
+        // Relative, as the postinstall makes them. EEXIST: another process made it first.
+        await symlink(relative(dirname(target), resolve(packageRoot, entry.source)), target).catch((error: unknown) => {
+            if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) {
+                throw error;
+            }
+        });
+    }
 }
 
 /**
