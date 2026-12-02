@@ -81,7 +81,7 @@ export function Type() {
                     <p class={styles.label}>Session date</p>
                 </div>
                 <div class={styles.sample}>
-                    <span class={styles.caption}>prose · Fraunces</span>
+                    <span class={styles.caption}>prose · Recursive</span>
                     <p class={styles.prose}>
                         Nobody farms the Salt Marches twice. The first harvest comes up white and bitter, and by the
                         second spring the ground has eaten the fence posts down to the waterline.

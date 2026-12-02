@@ -2,8 +2,8 @@ import { defineTextStyles } from "@pandacss/dev";
 
 /**
  * The type system, as Panda text styles (`textStyle: "label"`). The "Field Manual" rule:
- * the interface speaks in tracked uppercase (labels, headings, buttons), what you read is
- * in the serif (titles, prose), and numbers are mono.
+ * the interface speaks in tracked uppercase (labels, headings, buttons), titles are in the
+ * serif, long reading is in the plain sans (easier to read), and numbers are mono.
  */
 export const textStyles = defineTextStyles({
     /** Page and record titles: Fraunces with its soft, wonky shapes. Set a `fontSize` with it. */
@@ -41,13 +41,13 @@ export const textStyles = defineTextStyles({
             fontVariationSettings: '"CASL" 0',
         },
     },
-    /** Long reading (notes, descriptions): the serif, larger, airy. */
+    /** Long reading (notes, descriptions): Recursive at its plainest (no casual), larger, airy. */
     prose: {
         value: {
-            fontFamily: "serif",
+            fontFamily: "body",
             fontSize: "lg",
             lineHeight: "relaxed",
-            fontVariationSettings: '"SOFT" 50',
+            fontVariationSettings: '"CASL" 0',
         },
     },
     /** Numbers, ids, code: Recursive's mono axis, half casual, digits lined up. */

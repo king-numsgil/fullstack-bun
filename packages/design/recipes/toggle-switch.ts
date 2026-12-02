@@ -5,8 +5,8 @@ import { defineRecipe } from "@pandacss/dev";
  * read from `aria-checked`, so flipping that attribute is all the code needs to do. Named
  * `toggleSwitch` because `switch` is a reserved word.
  *
- * It undoes the plain-button look (`globalCss` styles every `<button>`): no cut corner, no
- * sweep.
+ * It undoes the plain-button look (`globalCss` styles every `<button>`): no cut corner (nor
+ * its edge line), no sweep.
  */
 export const toggleSwitch = defineRecipe({
     className: "toggle-switch",
@@ -35,6 +35,10 @@ export const toggleSwitch = defineRecipe({
             width: "3.5",
             height: "3.5",
             background: "muted",
+            // Undoes the cut corner's edge line, which plain buttons draw in `_after` too.
+            borderTopWidth: "0",
+            transform: "none",
+            transformOrigin: "center",
             transitionProperty: "transform, background",
             transitionDuration: "normal",
             transitionTimingFunction: "out",

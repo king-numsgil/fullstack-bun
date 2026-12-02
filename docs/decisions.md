@@ -210,6 +210,10 @@ Choices made with it:
 - **The owner's goblin avatar is the logo and favicon** (2026-12-02), in full color, replacing the gold `Crown` in the
   app bar. It lives in the design package (`assets/`), so every app gets the same mark. `Crown` was then deleted.
 - Pathfinder pieces (initiative tracker, stat block) stay out of the system; they belong to that app's own section.
+- **Prose in the sans** (2026-12-02), on a designer's advice: long reading is easier without serifs. The `prose` text
+  style is Recursive at its plainest (`CASL 0`); Fraunces stays for titles.
+- **The cut corner has an edge** (2026-12-02): `clip-path` cut the border off along the diagonal, which only filled
+  buttons hid. The button's `_after` draws that edge in the border's color and width.
 
 ## Head tags: @solidjs/meta components inside pages
 

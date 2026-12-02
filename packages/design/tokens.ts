@@ -47,7 +47,7 @@ export const tokens = defineTokens({
     fonts: {
         /** Interface text: Recursive, a little casual (see `globalCss`). */
         body: { value: ['"Recursive Variable"', "system-ui", "sans-serif"] },
-        /** Titles and long reading: Fraunces, soft and wonky. */
+        /** Titles: Fraunces, soft and wonky. */
         serif: { value: ['"Fraunces Variable"', "Georgia", "serif"] },
         /** Numbers and code: Recursive again, its MONO axis turned on by the `mono` text style. */
         mono: { value: ['"Recursive Variable"', "ui-monospace", "monospace"] },

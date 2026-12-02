@@ -6,8 +6,14 @@ import { defineRecipe, defineStyles } from "@pandacss/dev";
  * in from the left on hover.
  *
  * Surprise: `clip-path` cuts off anything drawn outside the box, so the focus ring is drawn
- * *inside* (a negative outline offset) rather than around it.
+ * *inside* (a negative outline offset) rather than around it. It cuts the border's corner
+ * off too, which only a filled button hides: `_after` draws the diagonal edge in the
+ * border's own color and width, and on focus the focus ring's diagonal instead.
  */
+const CUT = "8px";
+/** How far inside the edge the focus ring starts: its inward offset less its width. */
+const RING_INSET = "({spacing.1} - {borderWidths.thick})";
+
 export const buttonBase = defineStyles({
     position: "relative",
     isolation: "isolate",
@@ -27,7 +33,7 @@ export const buttonBase = defineStyles({
     borderRadius: "none",
     cursor: "pointer",
     userSelect: "none",
-    clipPath: "polygon(0 0, calc(100% - 8px) 0, 100% 8px, 100% 100%, 0 100%)",
+    clipPath: `polygon(0 0, calc(100% - ${CUT}) 0, 100% ${CUT}, 100% 100%, 0 100%)`,
     transitionProperty: "background, color, border-color, transform",
     transitionDuration: "normal",
     transitionTimingFunction: "out",
@@ -43,6 +49,26 @@ export const buttonBase = defineStyles({
         transitionDuration: "normal",
         transitionTimingFunction: "out",
     },
+    // The cut's edge: a line as long as the diagonal, from where the cut starts on the top
+    // edge, turned 45° so its outer side lies on the cut and its width falls inside.
+    // Positioned from the padding box, so it is moved out by one border width.
+    _after: {
+        content: '""',
+        position: "absolute",
+        top: "calc(-1 * {borderWidths.thin})",
+        left: `calc(100% + {borderWidths.thin} - ${CUT})`,
+        width: `calc(${CUT} * 1.41421356)`,
+        height: "0",
+        borderTopWidth: "inherit",
+        borderTopStyle: "solid",
+        borderTopColor: "inherit",
+        transform: "rotate(45deg)",
+        transformOrigin: "top left",
+        transitionProperty: "border-color",
+        transitionDuration: "normal",
+        transitionTimingFunction: "out",
+        pointerEvents: "none",
+    },
     _hover: {
         borderColor: "accent",
         _before: { transform: "scaleX(1)" },
@@ -53,6 +79,15 @@ export const buttonBase = defineStyles({
         outlineStyle: "solid",
         outlineColor: "accent",
         outlineOffset: "-1",
+        // The cut takes the ring's corner too: the edge line becomes the ring's diagonal,
+        // spanning from where the ring's top side meets the cut to where its right side does.
+        _after: {
+            top: `calc(${RING_INSET} - {borderWidths.thin})`,
+            left: `calc(100% + {borderWidths.thin} - ${CUT} + ${RING_INSET})`,
+            width: `calc((${CUT} - 2 * ${RING_INSET}) * 1.41421356)`,
+            borderTopWidth: "thick",
+            borderTopColor: "accent",
+        },
     },
     _disabled: {
         opacity: "disabled",
@@ -77,7 +112,7 @@ export const button = defineRecipe({
                 color: "accent.ink",
                 borderColor: "accent",
                 _before: { background: "shine" },
-                _focusVisible: { outlineColor: "accent.ink" },
+                _focusVisible: { outlineColor: "accent.ink", _after: { borderTopColor: "accent.ink" } },
             },
             secondary: {},
             ghost: {

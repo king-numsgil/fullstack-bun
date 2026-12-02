@@ -18,7 +18,7 @@ import { textStyles } from "./type.ts";
 
 /**
  * Numsgil, the framework's design system, as a Panda preset: square cuts, tracked
- * uppercase interface, a soft serif for reading, goblin green on dark forest.
+ * uppercase interface, a soft serif for titles, goblin green on dark forest.
  *
  * Apps do not use it directly: `panda lib` (this package's panda.config.ts) bundles it
  * with `@pandacss/preset-base` into dist/panda/, and an app writes
