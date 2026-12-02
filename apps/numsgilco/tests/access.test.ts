@@ -230,6 +230,51 @@ test("shares only reach members, and leaving a space ends them", async () => {
     expect(await outcome(other, "notes.get", { noteId: shared })).toBe("NOT_FOUND");
 });
 
+test("the front page: the owner describes the space; owner and editors pin notes", async () => {
+    interface SpaceDetail {
+        html: string;
+        description: string | null;
+    }
+    expect(await outcome(editor, "spaces.describe", { spaceId, description: "Mine" })).toBe("FORBIDDEN");
+    expect(await outcome(reader, "spaces.describe", { spaceId, description: "Mine" })).toBe("FORBIDDEN");
+    expect(await outcome(outsider, "spaces.describe", { spaceId, description: "Mine" })).toBe("NOT_FOUND");
+    await as(owner, "spaces.describe", {
+        spaceId,
+        description: "A world. Start at [[Secret plot]], then [[Handout]].",
+    });
+
+    // The owner gets the Markdown back; the others the rendering only, with links resolved
+    // for them like a note's.
+    const forOwner = await as<SpaceDetail>(owner, "spaces.get", { spaceId });
+    expect(forOwner.description).toContain("[[Secret plot]]");
+    const forEditor = await as<SpaceDetail>(editor, "spaces.get", { spaceId });
+    expect(forEditor.description).toBeNull();
+    expect(forEditor.html).toContain(`href="/spaces/${spaceId}/notes/${ids["Secret plot"]}"`);
+    const forReader = await as<SpaceDetail>(reader, "spaces.get", { spaceId });
+    expect(forReader.html).toContain('<span class="wikilink unknown">Secret plot</span>');
+    expect(forReader.html).toContain(`href="/spaces/${spaceId}/notes/${ids.Handout}"`);
+
+    const pinnedTitles = async (user: TestUser) =>
+        (await as<{ title: string; pinnedAt: string | null }[]>(user, "notes.tree", { spaceId }))
+            .filter((note) => note.pinnedAt !== null)
+            .map((note) => note.title)
+            .sort();
+    const before = await as<{ updatedAt: string }>(owner, "notes.get", { noteId: ids["Public lore"] });
+    expect(await outcome(editor, "notes.pin", { noteId: ids["Public lore"], pinned: true })).toBe("ok");
+    expect(await outcome(owner, "notes.pin", { noteId: ids["Secret plot"], pinned: true })).toBe("ok");
+    expect(await outcome(reader, "notes.pin", { noteId: ids["Public lore"], pinned: false })).toBe("FORBIDDEN");
+    expect(await outcome(reader, "notes.pin", { noteId: ids["Secret plot"], pinned: false })).toBe("NOT_FOUND");
+    // Pinning is not an edit of the note.
+    const after = await as<{ updatedAt: string }>(owner, "notes.get", { noteId: ids["Public lore"] });
+    expect(after.updatedAt).toBe(before.updatedAt);
+    // A reader sees only the pins they can read.
+    expect(await pinnedTitles(owner)).toEqual(["Public lore", "Secret plot"]);
+    expect(await pinnedTitles(reader)).toEqual(["Public lore"]);
+
+    expect(await outcome(owner, "notes.pin", { noteId: ids["Secret plot"], pinned: false })).toBe("ok");
+    expect(await pinnedTitles(owner)).toEqual(["Public lore"]);
+});
+
 test("a site admin has no say in someone else's space", async () => {
     const { setRole } = await import("@numsgil/framework/db");
     expect(await setRole(database.db, outsider.username, "admin")).toBe(true);

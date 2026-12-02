@@ -49,6 +49,8 @@ export const tokens = defineTokens({
         sidebar: { value: "16rem" },
         /** A column of facts beside a page's main content (a note's properties and links). */
         rail: { value: "20rem" },
+        /** The narrowest a card gets in a grid of them (`minmax(min(100%, var(--sizes-card)), 1fr)`). */
+        card: { value: "16rem" },
     },
     fonts: {
         /** Interface text: Recursive, a little casual (see `globalCss`). */

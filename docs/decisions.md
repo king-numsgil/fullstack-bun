@@ -269,3 +269,8 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   the space (a note, the editor, members) a breadcrumb bar replaces it: the space, the note's parents, the note, and
   New note. A note reads as text on the page with a rail on the right (properties, tags and who can read it, the
   notes inside it and mentioning it); the rail will also hold its portrait. Dates read "2 Dec 2026".
+- **The space's front page is a dashboard** (2026-12-02): under the name, a description (Markdown with links and
+  math, rendered like a note's text; the owner writes it in place, like the name), the pinned notes, and the notes at
+  the top of the space, as cards (tags, how many notes inside, date), with what changed lately in a rail. Owner and
+  editors pin from a note's page; a pin belongs to the space, not to a person, and is not an edit (the note's date
+  stays). Readers see only the pins they can read. More than 48 notes at the top are left to the sidebar's tree.

@@ -29,6 +29,8 @@ export interface NoteSummary {
     tags: string[];
     visibility: Visibility;
     updatedAt: Date;
+    /** When it was pinned to the space's front page, or null. */
+    pinnedAt: Date | null;
 }
 
 export interface NoteRef {
@@ -116,7 +118,7 @@ function isDuplicateTitle(error: unknown): boolean {
  * Where each [[link]] of `body` goes for this caller: a note they can see, else (for
  * editors) the page that creates it, else plain text.
  */
-async function linkResolver(
+export async function linkResolver(
     db: SQL,
     viewer: SessionUser,
     spaceId: Ulid,
@@ -185,7 +187,8 @@ async function checkParent(tx: SQL, spaceId: Ulid, parentId: Ulid | null, id: Ul
 }
 
 const SUMMARY_COLUMNS = (db: SQL) =>
-    db`notes.id, notes.parent_id as "parentId", notes.title, notes.tags, notes.visibility, notes.updated_at as "updatedAt"`;
+    db`notes.id, notes.parent_id as "parentId", notes.title, notes.tags, notes.visibility, notes.updated_at as "updatedAt",
+        notes.pinned_at as "pinnedAt"`;
 
 export const notes = {
     /** Every note of a space the caller may read, by title: the tree, tags and search build on it. */
@@ -309,6 +312,21 @@ export const notes = {
             throw await refusal(db, viewer, id);
         }
         return deleted;
+    },
+
+    /**
+     * Pins a note to its space's front page, or takes it off (owner and editors). Pinning a
+     * pinned note keeps its place; neither counts as a change to the note.
+     */
+    async pin(db: SQL, viewer: SessionUser, id: Ulid, pinned: boolean): Promise<{ spaceId: Ulid }> {
+        const [changed] = await db<{ spaceId: Ulid }[]>`
+            update notes set pinned_at = case when ${pinned} then coalesce(pinned_at, now()) end
+            where id = ${id} and ${notesEditableBy(db, viewer)}
+            returning space_id as "spaceId"`;
+        if (!changed) {
+            throw await refusal(db, viewer, id);
+        }
+        return changed;
     },
 
     /** A body rendered as it would be saved, for the editor's preview (owner and editors). */

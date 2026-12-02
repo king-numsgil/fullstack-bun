@@ -4,7 +4,9 @@ import type { SQL } from "bun";
 import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
-import { requireRole, type SpaceRole } from "./policies.ts";
+import { renderMarkdown } from "./markdown.ts";
+import { linkResolver } from "./notes.ts";
+import { canEdit, requireRole, type SpaceRole } from "./policies.ts";
 import { ulid, ulidSchema, type Ulid } from "./ulid.ts";
 
 export interface Space {
@@ -12,6 +14,14 @@ export interface Space {
     name: string;
     /** The caller's role in it. */
     role: SpaceRole;
+}
+
+/** A space as its front page shows it, to this caller. */
+export interface SpaceDetail extends Space {
+    /** The description, rendered for this caller like a note's text (links included). */
+    html: string;
+    /** For the owner only, who edits it, null for the others: the Markdown. */
+    description: string | null;
 }
 
 export interface Member {
@@ -22,6 +32,7 @@ export interface Member {
 
 export const spaceId = ulidSchema;
 export const spaceName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200));
+export const spaceDescription = v.pipe(v.string(), v.maxLength(50_000));
 /** The roles the owner can give: there is one owner, set when the space is created. */
 export const memberRole = v.picklist(["editor", "reader"]);
 
@@ -34,14 +45,33 @@ export const spaces = {
             order by lower(s.name), s.id`;
     },
 
-    /** A space of the caller's, with their role; NOT_FOUND otherwise. */
-    async get(db: SQL, viewer: SessionUser, id: Ulid): Promise<Space> {
+    /** A space of the caller's, with their role and its description; NOT_FOUND otherwise. */
+    async get(db: SQL, viewer: SessionUser, id: Ulid): Promise<SpaceDetail> {
         const role = await requireRole(db, id, viewer);
-        const [space] = await db<{ id: Ulid; name: string }[]>`select id, name from spaces where id = ${id}`;
+        const [space] = await db<{ id: Ulid; name: string; description: string }[]>`
+            select id, name, description from spaces where id = ${id}`;
         if (!space) {
             throw new RpcError("NOT_FOUND", `No space ${id}`);
         }
-        return { ...space, role };
+        const resolve = await linkResolver(db, viewer, id, space.description, canEdit(role));
+        return {
+            id: space.id,
+            name: space.name,
+            role,
+            html: renderMarkdown(space.description, resolve),
+            description: role === "owner" ? space.description : null,
+        };
+    },
+
+    /** Replaces the description (owner only). */
+    async describe(db: SQL, viewer: SessionUser, id: Ulid, description: string): Promise<{ id: Ulid }> {
+        await requireRole(db, id, viewer, ["owner"]);
+        const [space] = await db<{ id: Ulid }[]>`
+            update spaces set description = ${description} where id = ${id} returning id`;
+        if (!space) {
+            throw new RpcError("NOT_FOUND", `No space ${id}`);
+        }
+        return space;
     },
 
     /** A new space, owned by the caller. */

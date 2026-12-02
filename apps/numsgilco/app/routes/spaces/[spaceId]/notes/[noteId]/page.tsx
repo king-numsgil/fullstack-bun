@@ -1,9 +1,11 @@
 import { Title } from "@solidjs/meta";
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { RouteProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
-import { button, panel, tag } from "@/styled-system/recipes";
+import { alert, button, panel, tag } from "@/styled-system/recipes";
+import { messageFor } from "@/app/errors.ts";
 import { Link } from "@/app/router.ts";
+import { rpc } from "@/app/rpc.ts";
 import { NoteBody } from "../../_parts/note-body.tsx";
 import type { load } from "./route.ts";
 
@@ -61,6 +63,16 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
         note().children.length > 0 ||
         note().backlinks.length > 0;
 
+    const [pinError, setPinError] = createSignal<string | null>(null);
+    async function pin(pinned: boolean) {
+        setPinError(null);
+        try {
+            await rpc.api.notes.pin({ noteId: props.params.noteId, pinned });
+        } catch (failure) {
+            setPinError(messageFor(failure));
+        }
+    }
+
     return (
         <article id="note" class={styles.article}>
             <Title>{note().title} · numsgil.co</Title>
@@ -76,9 +88,40 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                         <Link href={`${base()}/new?parent=${note().id}`} class={button({ tone: "ghost", size: "sm" })}>
                             New note inside
                         </Link>
+                        {/* Two buttons, so the click handler never reads the live note. */}
+                        <Show
+                            when={note().pinnedAt}
+                            fallback={
+                                <button
+                                    id="note-pin"
+                                    type="button"
+                                    class={button({ tone: "ghost", size: "sm" })}
+                                    title="Show it on the space's front page"
+                                    onClick={() => void pin(true)}
+                                >
+                                    Pin
+                                </button>
+                            }
+                        >
+                            <button
+                                id="note-pin"
+                                type="button"
+                                class={button({ tone: "ghost", size: "sm" })}
+                                aria-pressed="true"
+                                title="Take it off the space's front page"
+                                onClick={() => void pin(false)}
+                            >
+                                Unpin
+                            </button>
+                        </Show>
                     </div>
                 </Show>
             </header>
+            <Show when={pinError()}>
+                <p class={alert().root} role="alert">
+                    {pinError()}
+                </p>
+            </Show>
             <div class={styles.columns}>
                 <Show when={note().html.trim() !== ""} fallback={<p class={styles.hint}>This note has no text yet.</p>}>
                     <NoteBody id="note-body" html={note().html} />

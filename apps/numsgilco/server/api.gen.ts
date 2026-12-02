@@ -5,12 +5,14 @@ import { guard, type ProcedureTree } from "@numsgil/framework/server";
 import authed_notes_create_procedure from "@/app/routes/api/(authed)/notes/create.ts";
 import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";
 import authed_notes_get_procedure from "@/app/routes/api/(authed)/notes/get.ts";
+import authed_notes_pin_procedure from "@/app/routes/api/(authed)/notes/pin.ts";
 import authed_notes_preview_procedure from "@/app/routes/api/(authed)/notes/preview.ts";
 import authed_notes_remove_procedure from "@/app/routes/api/(authed)/notes/remove.ts";
 import authed_notes_search_procedure from "@/app/routes/api/(authed)/notes/search.ts";
 import authed_notes_tree_procedure from "@/app/routes/api/(authed)/notes/tree.ts";
 import authed_notes_update_procedure from "@/app/routes/api/(authed)/notes/update.ts";
 import authed_spaces_create_procedure from "@/app/routes/api/(authed)/spaces/create.ts";
+import authed_spaces_describe_procedure from "@/app/routes/api/(authed)/spaces/describe.ts";
 import authed_spaces_get_procedure from "@/app/routes/api/(authed)/spaces/get.ts";
 import authed_spaces_list_procedure from "@/app/routes/api/(authed)/spaces/list.ts";
 import authed_spaces_members_add_procedure from "@/app/routes/api/(authed)/spaces/members/add.ts";
@@ -29,6 +31,7 @@ export const procedures = {
     notes: {
         create: guard(authed_middleware, authed_notes_create_procedure),
         get: guard(authed_middleware, authed_notes_get_procedure),
+        pin: guard(authed_middleware, authed_notes_pin_procedure),
         preview: guard(authed_middleware, authed_notes_preview_procedure),
         remove: guard(authed_middleware, authed_notes_remove_procedure),
         search: guard(authed_middleware, authed_notes_search_procedure),
@@ -37,6 +40,7 @@ export const procedures = {
     },
     spaces: {
         create: guard(authed_middleware, authed_spaces_create_procedure),
+        describe: guard(authed_middleware, authed_spaces_describe_procedure),
         get: guard(authed_middleware, authed_spaces_get_procedure),
         list: guard(authed_middleware, authed_spaces_list_procedure),
         members: {

@@ -136,6 +136,28 @@ test("the owner renames the space from the pencil next to its name", async () =>
     await view.evaluate(`(${q("#space-rename-dialog")}.close(), true)`);
 });
 
+test("the front page: a description, the notes as cards, and pinned notes", async () => {
+    await waitFor(`!!${q("#space-describe")}`);
+    // Both notes are at the top of the space.
+    expect(await view.evaluate(`[...document.querySelectorAll("#space-top li")].length`)).toBe(2);
+    await click("#space-describe");
+    await waitFor(`!!${q("#space-description-input")}`);
+    await type("#space-description-input", "Notes on **quantum mechanics**. Start with [[Hamiltonian]].");
+    await click("#space-description-save");
+    await waitFor(`${q("#space-description-body a.wikilink")}?.textContent === "Hamiltonian"`);
+    expect(await view.evaluate(`${q("#space-description-body strong")}?.textContent`)).toBe("quantum mechanics");
+
+    // Pin a note from its page; it shows above the others.
+    await click("#space-description-body a.wikilink");
+    await waitFor(`${q("#note-title")}?.textContent === "Hamiltonian" && !!${q("#note-pin")}`);
+    await click("#note-pin");
+    await waitFor(`${q("#note-pin")}?.textContent.trim() === "Unpin"`);
+    await clickText("#space-bar a", "Physics research");
+    await waitFor(
+        `[...document.querySelectorAll("#space-pinned a")].map((a) => a.querySelector("span")?.textContent).join() === "Hamiltonian"`,
+    );
+});
+
 test("a reader sees only what is shared with them, without edit controls", async () => {
     const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
         id: string;
@@ -162,6 +184,9 @@ test("a reader sees only what is shared with them, without edit controls", async
         `${q("#space-role")}?.textContent === "reader" && ${q("#note-tree")}?.textContent.includes("Hamiltonian")`,
     );
     expect(await view.evaluate(`${q("#note-tree")}.textContent.includes("Schrödinger")`)).toBe(false);
+    // The front page: the description and the pin they can read, nothing to change them.
+    await waitFor(`${q("#space-pinned")}?.textContent.includes("Hamiltonian")`);
+    expect(await view.evaluate(`!!${q("#space-description-body")} && !${q("#space-describe")}`)).toBe(true);
     expect(await view.evaluate(`[...document.querySelectorAll("a")].some((a) => a.textContent === "New note")`)).toBe(
         false,
     );
