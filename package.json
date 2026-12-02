@@ -10,7 +10,8 @@
     },
     "scripts": {
         "dev": "bun run --cwd apps/testbed dev",
-        "test": "bun run --cwd apps/testbed test",
-        "typecheck": "bun run --cwd packages/design typecheck && bun run --cwd packages/framework typecheck && bun run --cwd apps/testbed typecheck"
+        "dev:numsgilco": "bun run --cwd apps/numsgilco dev",
+        "test": "bun run --cwd apps/testbed test && bun run --cwd apps/numsgilco test",
+        "typecheck": "bun run --cwd packages/design typecheck && bun run --cwd packages/framework typecheck && bun run --cwd apps/testbed typecheck && bun run --cwd apps/numsgilco typecheck"
     }
 }

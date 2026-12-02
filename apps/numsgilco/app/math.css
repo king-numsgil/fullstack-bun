@@ -1,0 +1,24 @@
+/*
+ * Math in notes: the server renders it to MathML with Temml (server/markdown.ts), which
+ * browsers draw natively. What they need is Temml's rules and a math font.
+ */
+@import "temml/dist/Temml-Local.css";
+
+/*
+ * Noto Sans Math, matching the sans prose. Declared here rather than with Fontsource's
+ * CSS, which limits it to Latin characters (unicode-range): math needs the whole font.
+ */
+@font-face {
+    font-family: "Noto Sans Math";
+    src: url("@fontsource/noto-sans-math/files/noto-sans-math-latin-400-normal.woff2") format("woff2");
+    font-display: swap;
+}
+
+math {
+    font-family: "Noto Sans Math", math;
+}
+
+/* A TeX mistake: Temml shows the source and the error, with an inline color of its own. */
+.temml-error {
+    color: var(--colors-danger) !important;
+}

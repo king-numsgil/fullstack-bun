@@ -212,6 +212,10 @@ Choices made with it:
 - Pathfinder pieces (initiative tracker, stat block) stay out of the system; they belong to that app's own section.
 - **Prose in the sans** (2026-12-02), on a designer's advice: long reading is easier without serifs. The `prose` text
   style is Recursive at its plainest (`CASL 0`); Fraunces stays for titles.
+- **An app shell with a left sidebar** (2026-12-02): `AppShell` puts a full-width top bar (brand, then the account and
+  theme toggle on the right) over a sidebar for navigation and the page, which takes the rest of the width (pages set
+  their own reading widths). From `md` the sidebar is a sticky column; below, a drawer behind a menu button. The
+  window scrolls, not an inner panel, so the router's scroll-to-top and sticky elements keep working.
 - **The cut corner has an edge** (2026-12-02): `clip-path` cut the border off along the diagonal, which only filled
   buttons hid. The button's `_after` draws that edge in the border's color and width.
 
@@ -220,3 +224,36 @@ Choices made with it:
 Pages render `<Title>`, `<Meta>`... where they need them. Solid 2 does the work (`useHead` in `@solidjs/web`, no
 provider): the most recently mounted tag wins and the previous one comes back when it unmounts. In an SPA this is
 browser-only, so link previews see only `app/index.html`'s static head (see `TODO.md`).
+
+## The notes app, numsgil.co (2026-12-02)
+
+`apps/numsgilco` is the user's own app, named after their domain. Notes come first; the Pathfinder rules and the MCP
+server join it later (see `TODO.md`). Its notes hold two worlds, a game design document and physics research, so
+**nothing is specific to worldbuilding**: no entity types, just notes.
+
+- **Spaces of notes.** A space (a world, a project, a topic) has members: one owner, editors, readers. A note has a
+  parent (a tree, Kanka-style), free tags, free key/value properties, and a Markdown body. Site admins have no access
+  to spaces they are not in.
+- **Titles are unique per space, case ignored**, like file names in Obsidian: `[[links]]` name notes by title, and
+  backlinks come from a `note_links` table rewritten on every save. Renaming a note does not update links to it yet.
+- **Sharing with players is per note**: private (owner and editors), all members, or shared with chosen readers.
+  What a caller may not see is NOT_FOUND, in links and backlinks too: a link to a hidden note renders as plain text.
+  Changing a note one can read but not edit is FORBIDDEN.
+- **The server renders Markdown** with `Bun.markdown.html` and sends HTML, so readers never get the source. Raw HTML
+  is escaped, link and image addresses are allow-listed (http, https, mailto), and `HTMLRewriter` turns wiki links
+  into the reader's links. The editor is a textarea with the server's rendering as preview; a richer editor is later.
+- **Math: Temml, with Noto Sans Math.** Temml writes MathML (about 1 KB and 0.2 ms per formula, against KaTeX's 7.7 KB
+  and 0.5 ms, measured with physics formulas in a spike), which browsers draw natively with a math font. Libertinus
+  Math was dropped: its large delimiters did not stretch. Fontsource's CSS for the font limits it to Latin characters,
+  so `app/math.css` declares it itself. `\xrightarrow` does not stretch in Chromium; the user does not mind.
+- **Math is swapped out before Markdown**, because Bun 1.4.5's `latexMath` option does nothing and Markdown escaping
+  eats TeX backslashes. `$…$` and `$$…$$` outside code become placeholders, Temml renders them after (Pandoc's rule:
+  no space inside the dollars, no digit after the closing one, so `$5 and $6` stays text).
+- **Uploads are postponed.** They will go to a DigitalOcean Space (S3-compatible, through `Bun.s3`).
+- **Spaces and notes are identified by ULIDs**, not integers: URLs read `/spaces/01JD…/notes/01JD…`, and the id
+  carries the creation time, so there is no `created_at`. The server makes them (`server/ulid.ts`, no dependency);
+  Postgres checks their shape through a `ulid` domain with collation "C". Users keep the framework's integer ids.
+  The migration was edited in place: the app had no real data yet.
+- **One sidebar**: the open space's notes (filter, tags, tree) are in the app's sidebar, above the list of spaces,
+  and the space's page is a header (its name with a pencil that renames it in a dialog, the role, Members, New note)
+  over the note.

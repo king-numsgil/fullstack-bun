@@ -6,8 +6,8 @@ things before building them.
 
 The repository is a Bun workspace. This file covers how to work and how apps use the framework and the design
 system. The framework's internals and the Bun gotchas behind them are in `packages/framework/CLAUDE.md`, the design
-system's in `packages/design/CLAUDE.md`, the testbed's tests in `apps/testbed/CLAUDE.md`. Each loads when its folder
-is touched.
+system's in `packages/design/CLAUDE.md`, the testbed's tests in `apps/testbed/CLAUDE.md`, the notes app's in
+`apps/numsgilco/CLAUDE.md`. Each loads when its folder is touched.
 
 ## Ground rules
 
@@ -36,6 +36,7 @@ is touched.
 packages/framework/   @numsgil/framework, imported through its entries only (see below)
 packages/design/      @numsgil/design: the Numsgil design system (a Panda design system) and shared components
 apps/testbed/         The todo app: the framework's test bed and home of its tests
+apps/numsgilco/       numsgil.co, the user's own app: notes in spaces, with [[links]], math and sharing
 tsconfig.base.json    Compiler options; each package's tsconfig.json extends it
 bunfig.toml           [fmt], and the dev plugins for the dev server (which runs from here); each app's
                       bunfig.toml repeats the plugins for its tests and adds the test preload
@@ -73,8 +74,9 @@ docs/, TODO.md        Decisions and open work, for the whole repo
 
 ## Commands
 
-From the root, `bun run dev`, `bun run test` and `bun run typecheck` run in the testbed (typecheck checks the design
-system and the framework first). Everything else runs from `apps/testbed/`:
+From the root, `bun run dev` runs the testbed and `bun run dev:numsgilco` the notes app (one at a time: both use
+Postgres's port). `bun run test` and `bun run typecheck` cover both apps (typecheck checks the design system and the
+framework first). Everything else runs from an app's folder (`apps/testbed/`, `apps/numsgilco/`):
 
 | Command               | What it does                                                              |
 | --------------------- | ------------------------------------------------------------------------- |

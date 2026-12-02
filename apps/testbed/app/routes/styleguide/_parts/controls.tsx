@@ -1,6 +1,7 @@
 import { createSignal } from "solid-js";
+import { ChevronIcon, MenuIcon, PencilIcon } from "@numsgil/design";
 import { css } from "@/styled-system/css";
-import { alert, button, field, meter, panel, tag, toggleSwitch } from "@/styled-system/recipes";
+import { alert, bareButton, button, field, meter, panel, tag, toggleSwitch } from "@/styled-system/recipes";
 
 const styles = {
     row: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
@@ -46,6 +47,22 @@ export function Buttons() {
                     Small
                 </button>
                 <button type="button">Plain &lt;button&gt;</button>
+                <button type="button" class={button({ tone: "ghost", size: "sm" })} aria-label="Rename">
+                    <PencilIcon />
+                </button>
+                <button type="button" class={button({ tone: "ghost", size: "sm" })} aria-label="Menu">
+                    <MenuIcon />
+                </button>
+                <button type="button" class={button({ tone: "ghost", size: "sm" })} aria-label="Expand">
+                    <ChevronIcon />
+                </button>
+                {/* bareButton: no frame, for a chevron or "…" in a line of text. */}
+                <button type="button" class={bareButton()} aria-label="Expand">
+                    <ChevronIcon />
+                </button>
+                <button type="button" class={bareButton()}>
+                    All 40
+                </button>
             </div>
         </section>
     );

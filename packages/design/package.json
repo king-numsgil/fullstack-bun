@@ -45,7 +45,7 @@
     },
     "scripts": {
         "lib": "panda codegen && panda lib",
-        "watch": "panda codegen && panda lib --watch",
+        "watch": "bun watch.ts",
         "typecheck": "bun run lib && bun check"
     },
     "dependencies": {

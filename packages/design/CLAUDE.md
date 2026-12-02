@@ -11,7 +11,9 @@ It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
 - `panda.config.ts` builds it: preset-base + `numsgil` (`preset.ts`), `strictTokens`, scanning `components/`.
 - `bun run lib` = `panda codegen` (writes `styled-system/`, what components import as `@numsgil/design/css` and
   `/recipes`) + `panda lib` (writes `dist/panda/`: the bundled preset and the components' extracted styles). Both
-  folders are generated and git-ignored. `bun run watch` does the same and keeps watching (an app's `dev:design`).
+  folders are generated and git-ignored. `bun run watch` (`watch.ts`, an app's `dev:design`) reruns `bun run lib` on
+  every change to the sources. Not `codegen --watch` beside `lib --watch`: run separately, `lib` can publish a new
+  recipe before `codegen` writes its file, and the app's import of it fails to resolve.
 - An app writes `designSystem: "@numsgil/design"`; its Panda reads `dist/panda/`, so it gets every token and recipe
   and the components' CSS without scanning this package.
 - `panda lib` rewrites this package.json's `exports` (2-space indent) when the generated entries change: run
@@ -32,7 +34,7 @@ It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
 preset.ts            Assembles the preset: tokens, semantic colors, conditions, global styles, recipes
 tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.ts (plain elements)
 recipes/             One recipe per file
-components/          Logo (the goblin), ThemeToggle
+components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (an app's frame)
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
                      Apple touch icon), goblin.png (the owner's original 500 × 500 avatar, unused)
 theme.ts             Light/dark in the browser: applyStoredTheme, currentTheme, setTheme
@@ -65,8 +67,13 @@ height: 512, scale: size / 512 }`. A WebView ignores tiny window sizes and canno
 
 - Panda checks token names in `css()` calls but not inside the config (recipes, `globalCss`, text styles): a typo
   there is emitted as a raw CSS value. Grep an app's `styled-system/styles.css` after changing them.
+- An app's Panda only writes the CSS of recipe variants it can read in the source: `sidebarLink({ active: isOpen() })`
+  gets no CSS for `active`. Write the literal calls (`isOpen() ? sidebarLink({ active: true }) : sidebarLink()`).
+- Every plain `<button>` gets the button look from `globalCss`, `::before` (the hover sweep) and `::after` included.
+  `all: "unset"` clears the button but not those, which then position themselves against the nearest positioned
+  ancestor (once: a sidebar-tall highlight). For a button without a frame, use the `bareButton` recipe.
 - `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
   `outlineOffset`.
 - In dev, a component's code hot-reloads like the app's (the dev server runs from the workspace root). Its styles
-  take a longer path: `panda lib --watch` rewrites `dist/panda/`, the app's `panda --watch` regenerates its CSS, and
+  take a longer path: `watch.ts` rewrites `styled-system/` and `dist/panda/`, the app's `panda --watch` regenerates its CSS, and
   the page reloads it.

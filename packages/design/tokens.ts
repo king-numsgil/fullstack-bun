@@ -22,6 +22,8 @@ const spacing = defineTokens.spacing({
     16: { value: "4rem" },
     20: { value: "5rem" },
     24: { value: "6rem" },
+    /** The app shell's top bar: its height, and where the sticky sidebar starts (`top: "bar"`). */
+    bar: { value: "3.5rem" },
 });
 
 /**
@@ -43,6 +45,8 @@ export const tokens = defineTokens({
         prose: { value: "62ch" },
         /** Widest a page's content gets. */
         page: { value: "76rem" },
+        /** The app shell's sidebar. */
+        sidebar: { value: "16rem" },
     },
     fonts: {
         /** Interface text: Recursive, a little casual (see `globalCss`). */
@@ -100,6 +104,8 @@ export const tokens = defineTokens({
         behind: { value: "-1" },
         base: { value: "0" },
         sticky: { value: "10" },
+        /** Above sticky bars: the shell's sidebar when it slides over the page on small screens. */
+        overlay: { value: "20" },
     },
     durations: {
         fast: { value: "90ms" },

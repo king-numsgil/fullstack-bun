@@ -80,12 +80,12 @@ What was found (2026-11-30, MCP spec 2026-07-28):
   inline or as links the app hosts. TAMS credentials stay on the server.
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport.
 
-### Pathfinder rules and worldbuilding notes, not started
+### Pathfinder rules, not started; notes started in apps/numsgilco
 
-Goal: the user's three personal apps become one app on this framework: Pathfinder 1E rules (feats and spells, from
-the books), worldbuilding notes that refer to the rules, and the MCP server (see above) reading both. They share their
-data on purpose; folders by domain are for readability, not isolation. Rules are the bottom layer and never import
-from notes.
+Goal: the user's three personal apps become one app on this framework, `apps/numsgilco`: Pathfinder 1E rules (feats
+and spells, from the books), notes that refer to the rules (started: see `docs/decisions.md`, "The notes app"), and
+the MCP server (see above) reading both. They share their data on purpose; folders by domain are for readability, not
+isolation. Rules are the bottom layer and never import from notes.
 
 **Before starting, ask the user for their existing app's code**, plus the rules pipeline that already exists: a polite
 scraper of Archive of Nethys (feats and spells), Markdown cleaned up by an LLM, then JSON for a database import. Read
@@ -112,10 +112,25 @@ Points raised so far (2026-11-30), not yet decided:
     | Tests (`bun test`)           | the app's folder  | the source file's folder              | the app's folder |
     | Production (`bun run start`) | `dist/`           | `dist/` (measured: bundling moves it) | `dist/`          |
 
-    The build empties `dist/`, so production has no app folder to write into. Proposed: the framework takes the
-    location from configuration (a `DATA_DIR`-style variable, like `DATABASE_URL`) with a dev default under the app's
-    `.data/`, and app code builds every file path from it. Or store files in Postgres, or in an object store. To decide
-    with the notes app.
+    The build empties `dist/`, so production has no app folder to write into. Decided for the notes app (2026-12-02):
+    an object store, a DigitalOcean Space through `Bun.s3`, so no folder is needed in production. Still open: what
+    dev and tests use (a local S3 server, or a folder under `.data/` behind the same interface).
+
+### Notes app follow-ups
+
+- **Uploads**: images in notes, stored in a DigitalOcean Space (see above). Postponed by the user.
+- **Renaming a note leaves links to it dangling**: `[[Old title]]` becomes a link to a missing note. Offer to rewrite
+  the links (the `note_links` table knows where they are), or link by id behind the scenes.
+- **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.
+- **GM-only parts inside a shared note**: today a note is shared whole.
+- **A richer editor** than the textarea, and **property templates** per kind of note (a character, a formula sheet).
+- **Search is `ilike`** on title and body, fine for one person's notes; Postgres full-text search when it is not.
+- **A whole space refetches on any change in it** (one `space:<id>` tag): cheap at a person's scale. With 2000
+  notes, each edit sends every open page the whole tree again (365 KB of JSON, `bun run seed` to reproduce); a
+  smaller tree query (no `visibility`, no `updatedAt`) or sending only what changed would cut it.
+- **Moving a note in a big space** is a `<select>` of every note, indented by depth: usable at 2000, not pleasant.
+  Drag and drop in the sidebar, or a searchable picker.
+- **Branches open or closed are forgotten** on reload; localStorage per space would keep them.
 
 ### Sending email through FastMail (hypothetical)
 

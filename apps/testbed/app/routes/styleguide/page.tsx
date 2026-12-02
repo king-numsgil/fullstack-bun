@@ -6,6 +6,7 @@ import { Buttons, Fields, Status } from "./_parts/controls.tsx";
 import { Dialog } from "./_parts/dialog.tsx";
 import { Initiative } from "./_parts/initiative.tsx";
 import { Palette, Type } from "./_parts/palette.tsx";
+import { Sidebar } from "./_parts/sidebar.tsx";
 
 const styles = {
     page: css({ display: "grid", gap: "4" }),
@@ -66,6 +67,7 @@ export default function StyleGuide() {
                 <Fields />
                 <Status />
                 <Dialog />
+                <Sidebar />
                 <Type />
             </div>
             <Palette />

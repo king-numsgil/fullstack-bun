@@ -1,0 +1,237 @@
+// Who sees and changes what in a space: owner, editor, reader and outsider, over HTTP.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createAttemptLimiter } from "@numsgil/framework/server";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
+import { startServer } from "../server.ts";
+import { call, signUp, type TestUser } from "./auth-helpers.ts";
+
+let database: TestDatabase;
+let server: ReturnType<typeof startServer>;
+/** Owner of the space. */
+let owner: TestUser;
+let editor: TestUser;
+let reader: TestUser;
+/** A second reader, with nothing shared. */
+let other: TestUser;
+let outsider: TestUser;
+let spaceId: string;
+const ids: Record<string, string> = {};
+const userIds = { editor: 0, reader: 0, other: 0 };
+
+async function as<T>(user: TestUser | null, key: string, input?: unknown): Promise<T> {
+    const response = await call(server.url, user, key, input);
+    if (!response.ok) {
+        throw new Error(`${key}: ${response.status} ${await response.text()}`);
+    }
+    return response.json() as Promise<T>;
+}
+
+/** The error code a call fails with, or "ok". */
+async function outcome(user: TestUser | null, key: string, input?: unknown): Promise<string> {
+    const response = await call(server.url, user, key, input);
+    return response.ok ? "ok" : ((await response.json()) as { error: { code: string } }).error.code;
+}
+
+const fields = (title: string, more: Record<string, unknown> = {}) => ({
+    title,
+    body: "",
+    parentId: null,
+    tags: [],
+    properties: [],
+    visibility: "private",
+    sharedWith: [],
+    ...more,
+});
+
+interface Note {
+    id: string;
+    title: string;
+    html: string;
+    body: string | null;
+    canEdit: boolean;
+    backlinks: { id: string; title: string }[];
+    children: { id: string; title: string }[];
+    ancestors: { id: string; title: string }[];
+    sharedWith: { userId: number }[] | null;
+}
+
+async function create(title: string, more: Record<string, unknown> = {}): Promise<string> {
+    const note = await as<{ id: string }>(owner, "notes.create", { spaceId, fields: fields(title, more) });
+    ids[title] = note.id;
+    return note.id;
+}
+
+const visibleTitles = async (user: TestUser) =>
+    (await as<{ title: string }[]>(user, "notes.tree", { spaceId })).map((note) => note.title).sort();
+
+beforeAll(async () => {
+    database = await createTestDatabase();
+    server = startServer({ port: 0, db: database.db, limiter: createAttemptLimiter({ max: 1000 }) });
+    [owner, editor, reader, other, outsider] = await Promise.all([
+        signUp(server.url),
+        signUp(server.url),
+        signUp(server.url),
+        signUp(server.url),
+        signUp(server.url),
+    ]);
+    spaceId = (await as<{ id: string }>(owner, "spaces.create", { name: "Aldor" })).id;
+    for (const [name, user, role] of [
+        ["editor", editor, "editor"],
+        ["reader", reader, "reader"],
+        ["other", other, "reader"],
+    ] as const) {
+        userIds[name] = (
+            await as<{ userId: number }>(owner, "spaces.members.add", { spaceId, username: user.username, role })
+        ).userId;
+    }
+
+    await create("Secret plot", { body: "The king is [[Public lore|a fraud]]." });
+    await create("Public lore", { visibility: "members", body: "See [[Secret plot]] and [[Handout]]." });
+    await create("Handout", {
+        visibility: "shared",
+        sharedWith: [userIds.reader],
+        parentId: ids["Secret plot"],
+        body: "For the players. $\\sqrt{2}$",
+    });
+});
+
+afterAll(async () => {
+    await server.stop(true);
+    await database.drop();
+});
+
+test("visitors and outsiders cannot open the space or its notes", async () => {
+    expect(await outcome(null, "spaces.list")).toBe("UNAUTHORIZED");
+    expect(await outcome(outsider, "spaces.get", { spaceId })).toBe("NOT_FOUND");
+    expect(await outcome(outsider, "notes.tree", { spaceId })).toBe("NOT_FOUND");
+    expect(await outcome(outsider, "notes.get", { noteId: ids["Public lore"] })).toBe("NOT_FOUND");
+    expect(await outcome(outsider, "notes.search", { spaceId, text: "king" })).toBe("NOT_FOUND");
+    expect(await as<unknown[]>(outsider, "spaces.list")).toEqual([]);
+});
+
+test("owner and editors see every note; a reader sees members' notes and those shared with them", async () => {
+    const all = ["Handout", "Public lore", "Secret plot"];
+    expect(await visibleTitles(owner)).toEqual(all);
+    expect(await visibleTitles(editor)).toEqual(all);
+    expect(await visibleTitles(reader)).toEqual(["Handout", "Public lore"]);
+    expect(await visibleTitles(other)).toEqual(["Public lore"]);
+    // Hidden is the same as absent.
+    expect(await outcome(reader, "notes.get", { noteId: ids["Secret plot"] })).toBe("NOT_FOUND");
+    expect(await outcome(other, "notes.get", { noteId: ids.Handout })).toBe("NOT_FOUND");
+});
+
+test("ids are ULIDs: a note's creation date comes from its id, and other ids are refused", async () => {
+    const before = Date.now();
+    const id = await create("Fresh");
+    const note = await as<{ id: string; createdAt: string }>(owner, "notes.get", { noteId: id });
+    expect(id).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
+    expect(new Date(note.createdAt).getTime()).toBeGreaterThanOrEqual(before);
+    expect(new Date(note.createdAt).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(await outcome(owner, "notes.get", { noteId: "1" })).toBe("INVALID_INPUT");
+    expect(await outcome(owner, "spaces.get", { spaceId: id.toLowerCase() })).toBe("INVALID_INPUT");
+    // A well-formed id of nothing.
+    expect(await outcome(owner, "notes.get", { noteId: "01ARZ3NDEKTSV4RRFFQ69G5FAV" })).toBe("NOT_FOUND");
+    expect(await outcome(owner, "notes.remove", { noteId: id })).toBe("ok");
+});
+
+test("readers get the rendering, never the Markdown or the share list", async () => {
+    const seen = await as<Note>(reader, "notes.get", { noteId: ids.Handout });
+    expect(seen.canEdit).toBe(false);
+    expect(seen.body).toBeNull();
+    expect(seen.sharedWith).toBeNull();
+    expect(seen.html).toContain("<math>");
+    // Its parent is hidden from this reader, so it has no visible ancestors.
+    expect(seen.ancestors).toEqual([]);
+
+    const edited = await as<Note>(editor, "notes.get", { noteId: ids.Handout });
+    expect(edited.canEdit).toBe(true);
+    expect(edited.body).toContain("For the players.");
+    expect(edited.sharedWith?.map((person) => person.userId)).toEqual([userIds.reader]);
+    expect(edited.ancestors.map((note) => note.title)).toEqual(["Secret plot"]);
+});
+
+test("links and backlinks do not reveal notes the reader cannot see", async () => {
+    const forReader = await as<Note>(reader, "notes.get", { noteId: ids["Public lore"] });
+    expect(forReader.html).toContain('<span class="wikilink unknown">Secret plot</span>');
+    expect(forReader.html).toContain(`<a href="/spaces/${spaceId}/notes/${ids.Handout}" class="wikilink">Handout</a>`);
+    expect(forReader.backlinks).toEqual([]);
+
+    const forOwner = await as<Note>(owner, "notes.get", { noteId: ids["Public lore"] });
+    expect(forOwner.backlinks.map((note) => note.title)).toEqual(["Secret plot"]);
+    expect(forOwner.html).toContain(`href="/spaces/${spaceId}/notes/${ids["Secret plot"]}"`);
+
+    const secret = await as<Note>(owner, "notes.get", { noteId: ids["Secret plot"] });
+    expect(secret.children.map((note) => note.title)).toEqual(["Handout"]);
+    expect(secret.backlinks.map((note) => note.title)).toEqual(["Public lore"]);
+});
+
+test("search finds only what the caller may read", async () => {
+    const titles = async (user: TestUser, text: string) =>
+        (await as<{ title: string }[]>(user, "notes.search", { spaceId, text })).map((note) => note.title);
+    expect(await titles(owner, "king")).toEqual(["Secret plot"]);
+    expect(await titles(reader, "king")).toEqual([]);
+    // LIKE wildcards are literal.
+    expect(await titles(owner, "%")).toEqual([]);
+});
+
+test("readers cannot write, and only the owner manages members", async () => {
+    expect(await outcome(reader, "notes.create", { spaceId, fields: fields("Mine") })).toBe("FORBIDDEN");
+    expect(await outcome(reader, "notes.update", { noteId: ids["Public lore"], fields: fields("Public lore") })).toBe(
+        "FORBIDDEN",
+    );
+    expect(await outcome(reader, "notes.remove", { noteId: ids["Public lore"] })).toBe("FORBIDDEN");
+    // A note the reader cannot see is not there, even to change.
+    expect(await outcome(reader, "notes.remove", { noteId: ids["Secret plot"] })).toBe("NOT_FOUND");
+    expect(await outcome(reader, "notes.preview", { spaceId, body: "x" })).toBe("FORBIDDEN");
+    expect(await outcome(reader, "spaces.members.list", { spaceId })).toBe("FORBIDDEN");
+    expect(await outcome(editor, "spaces.members.add", { spaceId, username: outsider.username, role: "reader" })).toBe(
+        "FORBIDDEN",
+    );
+    expect(await outcome(editor, "spaces.rename", { spaceId, name: "Mine now" })).toBe("FORBIDDEN");
+    expect(await outcome(owner, "spaces.members.add", { spaceId, username: reader.username, role: "editor" })).toBe(
+        "CONFLICT",
+    );
+    expect(await outcome(owner, "spaces.members.add", { spaceId, username: "nobody_at_all", role: "reader" })).toBe(
+        "NOT_FOUND",
+    );
+});
+
+test("an editor writes notes; titles are unique per space, whatever the case", async () => {
+    const note = await as<{ id: string }>(editor, "notes.create", { spaceId, fields: fields("Timeline") });
+    expect(await outcome(editor, "notes.create", { spaceId, fields: fields("TIMELINE") })).toBe("CONFLICT");
+    expect(await outcome(editor, "notes.create", { spaceId, fields: fields("Bad [title]") })).toBe("INVALID_INPUT");
+    expect(await outcome(editor, "notes.remove", { noteId: note.id })).toBe("ok");
+});
+
+test("a note cannot move under itself or one of its own notes", async () => {
+    expect(
+        await outcome(owner, "notes.update", {
+            noteId: ids["Secret plot"],
+            fields: fields("Secret plot", { parentId: ids.Handout }),
+        }),
+    ).toBe("INVALID_INPUT");
+    expect(
+        await outcome(owner, "notes.update", {
+            noteId: ids["Secret plot"],
+            fields: fields("Secret plot", { parentId: ids["Secret plot"] }),
+        }),
+    ).toBe("INVALID_INPUT");
+});
+
+test("shares only reach members, and leaving a space ends them", async () => {
+    const shared = await create("Map", { visibility: "shared", sharedWith: [userIds.other, 999_999] });
+    const note = await as<Note>(owner, "notes.get", { noteId: shared });
+    expect(note.sharedWith?.map((person) => person.userId)).toEqual([userIds.other]);
+    expect(await outcome(other, "notes.get", { noteId: shared })).toBe("ok");
+
+    await as(owner, "spaces.members.remove", { spaceId, userId: userIds.other });
+    expect(await outcome(other, "notes.get", { noteId: shared })).toBe("NOT_FOUND");
+    await as(owner, "spaces.members.add", { spaceId, username: other.username, role: "reader" });
+    expect(await outcome(other, "notes.get", { noteId: shared })).toBe("NOT_FOUND");
+});
+
+test("a site admin has no say in someone else's space", async () => {
+    const { setRole } = await import("@numsgil/framework/db");
+    expect(await setRole(database.db, outsider.username, "admin")).toBe(true);
+    expect(await outcome(outsider, "spaces.get", { spaceId })).toBe("NOT_FOUND");
+});
