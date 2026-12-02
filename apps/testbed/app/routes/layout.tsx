@@ -1,6 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { Loading, Show } from "solid-js";
-import { Crown, ThemeToggle } from "@numsgil/design";
+import { Logo, ThemeToggle } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
@@ -33,7 +33,6 @@ const styles = {
         margin: "0",
         fontSize: "xl",
         "& a": { color: "fg", textDecoration: "none" },
-        "& svg": { color: "gold" },
     }),
     nav: css({ display: "flex", flexWrap: "wrap", gap: "0.5" }),
     account: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2", marginInlineStart: "auto" }),
@@ -86,7 +85,7 @@ export default function RootLayout() {
             <Title>fullstack-bun</Title>
             <header class={styles.bar}>
                 <h1 class={styles.wordmark}>
-                    <Crown />
+                    <Logo />
                     <Link href="/">fullstack-bun</Link>
                 </h1>
                 <nav class={styles.nav} aria-label="Main">

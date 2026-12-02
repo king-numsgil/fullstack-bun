@@ -400,11 +400,20 @@ import { css } from "@/styled-system/css";
 const note = css({ textStyle: "prose", color: "fg", maxWidth: "prose", paddingBlock: "4" });
 ```
 
-The package also has components every app can use, `Crown` (the mark) and `ThemeToggle`, and the fonts:
+The package also has components every app can use, `Logo` (the goblin), `Crown` (a small single-color mark) and
+`ThemeToggle`, and the fonts:
 
 ```tsx
-import { applyStoredTheme, Crown, ThemeToggle } from "@numsgil/design";
+import { applyStoredTheme, Logo, ThemeToggle } from "@numsgil/design";
 import "@numsgil/design/fonts";
+```
+
+The goblin is the favicon too. An app's `index.html` links it straight from the package, and the build copies it:
+
+```html
+<link rel="icon" type="image/svg+xml" href="@numsgil/design/assets/goblin.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="@numsgil/design/assets/goblin-32.png" />
+<link rel="apple-touch-icon" href="@numsgil/design/assets/goblin-180.png" />
 ```
 
 The theme follows the OS until someone picks one; `ThemeToggle` switches it, and `setTheme` / `currentTheme` are

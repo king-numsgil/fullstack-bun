@@ -62,8 +62,9 @@ docs/, TODO.md        Decisions and open work, for the whole repo
 
 - **The design system** is a Panda design system: `bun run lib` in `packages/design/` (an app's `bun run design`)
   generates its `styled-system/` and `dist/panda/` (both git-ignored), and an app's `panda.config.ts` says
-  `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Crown, ThemeToggle, applyStoredTheme, setTheme...)
-  and `@numsgil/design/fonts`; recipes and `css()` still come from the app's own `@/styled-system/...`.
+  `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Logo, Crown, ThemeToggle, applyStoredTheme,
+  setTheme...) and `@numsgil/design/fonts`; recipes and `css()` still come from the app's own `@/styled-system/...`.
+  The favicon links in an app's `index.html` name `@numsgil/design/assets/...` directly.
 - **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
   `numsgil-set-role`), called from an app's scripts. They run from the app's folder: `app/routes/`, `server/`,
   `db/migrations/`, `.data/` are all relative to it. The one exception is the hot server, which `numsgil-dev` starts

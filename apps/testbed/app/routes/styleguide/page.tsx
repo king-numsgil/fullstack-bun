@@ -1,3 +1,4 @@
+import { Logo } from "@numsgil/design";
 import { Title } from "@solidjs/meta";
 import { css } from "@/styled-system/css";
 import { panel, tag } from "@/styled-system/recipes";
@@ -9,6 +10,7 @@ import { Palette, Type } from "./_parts/palette.tsx";
 const styles = {
     page: css({ display: "grid", gap: "4" }),
     intro: css({ display: "grid", gap: "2", maxWidth: "prose", "& *": { margin: "0" } }),
+    title: css({ display: "flex", alignItems: "center", gap: "3" }),
     lead: css({ color: "muted" }),
     grid: css({
         display: "grid",
@@ -27,10 +29,14 @@ export default function StyleGuide() {
         <div class={styles.page}>
             <Title>Style guide</Title>
             <header class={styles.intro}>
-                <h2>Numsgil</h2>
+                <h2 class={styles.title}>
+                    <Logo height={48} />
+                    Numsgil
+                </h2>
                 <p class={styles.lead}>
                     The framework's design system: Vanguard's frame, Ledger's soul. Tokens, recipes and global styles
-                    live in its own package, @numsgil/design; the toggle in the bar flips light and dark.
+                    live in its own package, @numsgil/design, with the goblin logo; the toggle in the bar flips light
+                    and dark.
                 </p>
             </header>
             <div class={styles.grid}>
