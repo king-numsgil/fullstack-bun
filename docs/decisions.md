@@ -223,6 +223,10 @@ Choices made with it:
   window scrolls, not an inner panel, so the router's scroll-to-top and sticky elements keep working.
 - **The cut corner has an edge** (2026-12-02): `clip-path` cut the border off along the diagonal, which only filled
   buttons hid. The button's `_after` draws that edge in the border's color and width.
+- **Quieter controls** (2026-12-02), after an audit of the notes app with the owner, who found it "too loud" and
+  "empty and unbalanced" (not too boxy, not the colors). Tracked uppercase stays for section headings, field labels
+  and tags; buttons and nav links are normal case, semibold, keeping the cut corner and the sweep. Kanka is the
+  reference for structure, kept general rather than game-specific.
 
 ## Head tags: @solidjs/meta components inside pages
 
@@ -259,6 +263,9 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   carries the creation time, so there is no `created_at`. The server makes them (`server/ulid.ts`, no dependency);
   Postgres checks their shape through a `ulid` domain with collation "C". Users keep the framework's integer ids.
   The migration was edited in place: the app had no real data yet.
-- **One sidebar**: the open space's notes (filter, tags, tree) are in the app's sidebar, above the list of spaces,
-  and the space's page is a header (its name with a pencil that renames it in a dialog, the role, Members, New note)
-  over the note.
+- **One sidebar**: "Spaces" with the caller's spaces under it, then the open space's notes (filter, tags, tree).
+- **Layout after the style audit** (2026-12-02): pages fill the width and use it rather than sit in a corner. Home
+  shows the spaces as cards. A space's front page has its big name and its settings (rename, role, Members); inside
+  the space (a note, the editor, members) a breadcrumb bar replaces it: the space, the note's parents, the note, and
+  New note. A note reads as text on the page with a rail on the right (properties, tags and who can read it, the
+  notes inside it and mentioning it); the rail will also hold its portrait. Dates read "2 Dec 2026".

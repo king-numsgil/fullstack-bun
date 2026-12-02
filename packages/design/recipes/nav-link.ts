@@ -1,9 +1,9 @@
 import { defineRecipe } from "@pandacss/dev";
 
 /**
- * A link in a navigation bar: tracked caps with an accent underline that slides in from
- * the left, half on hover and fully on the current page (`aria-current="page"`, which the
- * router's `Link` sets on its own).
+ * A link in a navigation bar: a semibold label with an accent underline that slides in
+ * from the left, half on hover and fully on the current page (`aria-current="page"`, which
+ * the router's `Link` sets on its own).
  */
 export const navLink = defineRecipe({
     className: "nav-link",
@@ -12,7 +12,9 @@ export const navLink = defineRecipe({
         display: "inline-block",
         paddingBlock: "1.5",
         paddingInline: "2.5",
-        textStyle: "label",
+        fontSize: "sm",
+        fontWeight: "semibold",
+        lineHeight: "snug",
         color: "muted",
         textDecoration: "none",
         transitionProperty: "color",

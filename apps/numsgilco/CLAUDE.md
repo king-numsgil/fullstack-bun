@@ -18,8 +18,9 @@ document and physics research): keep names and features general.
   the framework's integer ids.
 - `app/routes/layout.tsx`: the `AppShell`. Its sidebar lists the caller's spaces and, inside one, that space's notes
   (`_parts/space-notes.tsx`: filter, tags, tree).
-- `app/routes/spaces/[spaceId]/page.tsx`: the space's header (name, rename dialog, role, Members, New note) over an
-  outlet where notes, the editor and members open. The editor is in its `_parts/`.
+- `app/routes/spaces/[spaceId]/page.tsx`: the space's front page (name, rename dialog, role, Members, New note, what
+  changed lately), or, when a note, the editor or the members are open in its outlet, the breadcrumb bar above them
+  (`_parts/space-bar.tsx`, which finds the note's parents in the space's tree). The editor is in its `_parts/` too.
 
 ## Many notes
 

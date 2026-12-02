@@ -22,8 +22,19 @@ const styles = {
         textDecoration: "none",
         whiteSpace: "nowrap",
     }),
-    whoami: css({ textStyle: "mono", fontSize: "sm", color: "muted", hideBelow: "sm" }),
+    // On a phone the goblin alone: the name would crowd the account's actions.
+    wordmarkText: css({ hideBelow: "sm" }),
+    whoami: css({ fontSize: "sm", color: "muted", hideBelow: "sm" }),
     nav: css({ paddingInline: "2" }),
+    // The spaces hang under "Spaces", along a guide line like the notes' tree.
+    spaces: css({
+        display: "grid",
+        gap: "0.5",
+        marginInlineStart: "3",
+        borderInlineStartWidth: "thin",
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: "line",
+    }),
 };
 
 /** Who is logged in, with a logout button; or a link to log in. */
@@ -58,29 +69,37 @@ function Account() {
     );
 }
 
-/** The caller's spaces; the open one is marked even while one of its notes is. */
+/** "Spaces" (the home page), the caller's spaces under it, then the open space's notes. */
 function SpaceLinks() {
     const me = createLiveQuery(rpc, "auth.me");
     return (
-        <Loading fallback={null}>
-            <Show when={me()}>
-                <SpaceList />
-            </Show>
-        </Loading>
+        <>
+            <SidebarSection>
+                <Link href="/" class={sidebarLink()}>
+                    Spaces
+                </Link>
+                <Loading fallback={null}>
+                    <Show when={me()}>
+                        <SpaceList />
+                    </Show>
+                </Loading>
+            </SidebarSection>
+            <Loading fallback={null}>
+                <Show when={me()}>
+                    <OpenSpace />
+                </Show>
+            </Loading>
+        </>
     );
 }
 
+/** The caller's spaces; the open one is marked even while one of its notes is. */
 function SpaceList() {
     const spaces = createLiveQuery(rpc, "spaces.list");
     const inside = (id: string) => location().pathname.startsWith(`/spaces/${id}/`);
-    /** The space the page is in, if it is one of the caller's. */
-    const openSpace = createMemo(() => {
-        const id = /^\/spaces\/([0-9A-Z]{26})(\/|$)/.exec(location().pathname)?.[1];
-        return spaces().find((space) => space.id === id) ?? null;
-    });
     return (
         <Show when={spaces().length > 0}>
-            <SidebarSection title="Your spaces">
+            <div class={styles.spaces}>
                 <For each={spaces()}>
                     {(space) => (
                         // Literal variants: Panda only generates the CSS of variants it can read.
@@ -92,19 +111,31 @@ function SpaceList() {
                         </Link>
                     )}
                 </For>
-            </SidebarSection>
-            <Show when={openSpace()}>
-                {(space) => (
-                    <SidebarSection title={space().name}>
-                        {/* A space just left, or a hiccup: the sidebar stays, the page reports it. */}
-                        <Errored fallback={null}>
-                            <Loading fallback={null}>
-                                <SpaceNotes spaceId={space().id} />
-                            </Loading>
-                        </Errored>
-                    </SidebarSection>
-                )}
-            </Show>
+            </div>
+        </Show>
+    );
+}
+
+/** The open space's notes, under its name. */
+function OpenSpace() {
+    const spaces = createLiveQuery(rpc, "spaces.list");
+    /** The space the page is in, if it is one of the caller's. */
+    const openSpace = createMemo(() => {
+        const id = /^\/spaces\/([0-9A-Z]{26})(\/|$)/.exec(location().pathname)?.[1];
+        return spaces().find((space) => space.id === id) ?? null;
+    });
+    return (
+        <Show when={openSpace()}>
+            {(space) => (
+                <SidebarSection title={space().name}>
+                    {/* A space just left, or a hiccup: the sidebar stays, the page reports it. */}
+                    <Errored fallback={null}>
+                        <Loading fallback={null}>
+                            <SpaceNotes spaceId={space().id} />
+                        </Loading>
+                    </Errored>
+                </SidebarSection>
+            )}
         </Show>
     );
 }
@@ -117,9 +148,10 @@ export default function RootLayout() {
             <Title>numsgil.co</Title>
             <AppShell
                 brand={
-                    <Link href="/" class={styles.wordmark}>
+                    <Link href="/" class={styles.wordmark} aria-label="numsgil.co">
+                        {/* The name hides on phones: the label keeps the link named. */}
                         <Logo height={26} />
-                        numsgil.co
+                        <span class={styles.wordmarkText}>numsgil.co</span>
                     </Link>
                 }
                 actions={
@@ -130,11 +162,6 @@ export default function RootLayout() {
                 }
                 sidebar={
                     <nav class={styles.nav} aria-label="Main">
-                        <SidebarSection>
-                            <Link href="/" class={sidebarLink()}>
-                                Spaces
-                            </Link>
-                        </SidebarSection>
                         <SpaceLinks />
                     </nav>
                 }

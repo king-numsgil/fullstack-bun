@@ -2,8 +2,9 @@ import { defineRecipe, defineStyles } from "@pandacss/dev";
 
 /**
  * What every button looks like, including a plain `<button>` with no class (`globalCss`
- * applies this too): a square-cut corner, tracked uppercase, and a tinted band that sweeps
- * in from the left on hover.
+ * applies this too): a square-cut corner, a semibold label in normal case, and a tinted
+ * band that sweeps in from the left on hover. It works on a link too (`<Link class=...>`):
+ * the link's underline is taken off.
  *
  * Surprise: `clip-path` cuts off anything drawn outside the box, so the focus ring is drawn
  * *inside* (a negative outline offset) rather than around it. It cuts the border's corner
@@ -24,7 +25,15 @@ export const buttonBase = defineStyles({
     gap: "2",
     paddingBlock: "2",
     paddingInline: "4",
-    textStyle: "label",
+    // Controls speak in normal case; tracked uppercase is for headings, labels and tags.
+    fontFamily: "body",
+    fontSize: "sm",
+    fontWeight: "semibold",
+    lineHeight: "snug",
+    letterSpacing: "normal",
+    textTransform: "none",
+    textDecoration: "none",
+    fontVariationSettings: '"CASL" 0',
     color: "fg",
     background: "raised",
     borderWidth: "thin",

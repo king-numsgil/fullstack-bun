@@ -47,6 +47,8 @@ export const tokens = defineTokens({
         page: { value: "76rem" },
         /** The app shell's sidebar. */
         sidebar: { value: "16rem" },
+        /** A column of facts beside a page's main content (a note's properties and links). */
+        rail: { value: "20rem" },
     },
     fonts: {
         /** Interface text: Recursive, a little casual (see `globalCss`). */

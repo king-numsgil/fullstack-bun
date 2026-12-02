@@ -1,6 +1,9 @@
 import { defineRecipe } from "@pandacss/dev";
 
-/** A small outlined label in mono caps. `muted` is dashed, for tags that are a status, not content. */
+/**
+ * A small outlined label in mono caps. `muted` is dashed, for tags that are a status, not content.
+ * On a `<button>` (a tag that filters) it stays a tag: none of the button look from `globalCss`.
+ */
 export const tag = defineRecipe({
     className: "tag",
     base: {
@@ -14,9 +17,19 @@ export const tag = defineRecipe({
         lineHeight: "snug",
         letterSpacing: "wide",
         textTransform: "uppercase",
+        background: "transparent",
         borderWidth: "thin",
         borderStyle: "solid",
         borderColor: "current",
+        clipPath: "none",
+        _before: { content: "none" },
+        _after: { content: "none" },
+        "&:is(button)": {
+            cursor: "pointer",
+            transitionProperty: "color",
+            transitionDuration: "fast",
+            _hover: { color: "fg", borderColor: "current" },
+        },
     },
     variants: {
         tone: {

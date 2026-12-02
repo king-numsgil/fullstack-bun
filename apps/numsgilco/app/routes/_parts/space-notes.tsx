@@ -71,7 +71,8 @@ export function SpaceNotes(props: { spaceId: string }) {
                     class={styles.filter}
                     type="search"
                     aria-label="Filter notes by title, Enter to search their text"
-                    placeholder="Filter · Enter searches text"
+                    placeholder="Filter notes…"
+                    title="Filters titles as you type; Enter searches the text too"
                     value={filter()}
                     onInput={(event) => {
                         setFilter(event.currentTarget.value);

@@ -118,7 +118,10 @@ Points raised so far (2026-11-30), not yet decided:
 
 ### Notes app follow-ups
 
-- **Uploads**: images in notes, stored in a DigitalOcean Space (see above). Postponed by the user.
+- **Uploads**: images in notes, stored in a DigitalOcean Space (see above). Postponed by the user. Two shapes were
+  chosen (2026-12-02): a portrait at the top of a note's rail, and images embedded in its Markdown.
+- **The space's front page as a dashboard** (chosen 2026-12-02, next): a short Markdown description its owner edits,
+  pinned notes (a new pin action), and the top-level notes as cards. Needs a migration (description, pins).
 - **Renaming a note leaves links to it dangling**: `[[Old title]]` becomes a link to a missing note. Offer to rewrite
   the links (the `note_links` table knows where they are), or link by id behind the scenes.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.

@@ -2,8 +2,9 @@ import { defineTextStyles } from "@pandacss/dev";
 
 /**
  * The type system, as Panda text styles (`textStyle: "label"`). The "Field Manual" rule:
- * the interface speaks in tracked uppercase (labels, headings, buttons), titles are in the
- * serif, long reading is in the plain sans (easier to read), and numbers are mono.
+ * section headings, field labels and tags are tracked uppercase; controls (buttons, links)
+ * are normal case, so they do not all shout at once; titles are in the serif, long reading
+ * is in the plain sans (easier to read), and numbers are mono.
  */
 export const textStyles = defineTextStyles({
     /** Page and record titles: Fraunces with its soft, wonky shapes. Set a `fontSize` with it. */
@@ -29,7 +30,7 @@ export const textStyles = defineTextStyles({
             fontVariationSettings: '"CASL" 0',
         },
     },
-    /** Form labels, table headers, buttons, tags: like `heading`, smaller. */
+    /** Form labels, table headers, property names: like `heading`, smaller. */
     label: {
         value: {
             fontFamily: "body",

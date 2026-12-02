@@ -5,21 +5,23 @@ import { Outlet, type RouteProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
 import { alert, button, dialog, field, navLink, panel, tag } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
-import { Link } from "@/app/router.ts";
+import { formatDate } from "@/app/format.ts";
+import { Link, location } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { SpaceBar } from "./_parts/space-bar.tsx";
 import type { load } from "./route.ts";
 
 type Props = RouteProps<"/spaces/:spaceId", ReturnType<typeof load>>;
 
 const styles = {
-    page: css({ display: "grid", gap: "4" }),
+    page: css({ display: "grid", gap: "6" }),
     head: css({ display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: "4", rowGap: "2" }),
     title: css({ display: "flex", alignItems: "center", gap: "1", minWidth: "0" }),
     name: css({ margin: "0", fontSize: "3xl", overflowWrap: "anywhere" }),
     links: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
     newNote: css({ marginInlineStart: "auto" }),
     recent: css({ display: "grid", gap: "1.5", "& a": { textDecoration: "none" } }),
-    date: css({ textStyle: "mono", fontSize: "sm", color: "muted", marginInlineStart: "2" }),
+    date: css({ fontSize: "sm", color: "muted", marginInlineStart: "2" }),
     hint: css({ color: "muted", fontSize: "sm", margin: "0" }),
 };
 
@@ -101,59 +103,23 @@ function Rename(props: { spaceId: string; name: string }) {
     );
 }
 
-/** With no note open: what changed lately. */
-function SpaceHome(props: { data: Props["data"] }) {
+/** The space's front page: its name and settings over what changed lately. */
+function SpaceHome(props: { data: Props["data"]; spaceId: string }) {
     const space = () => props.data.space();
+    const editor = () => space().role !== "reader";
     const recent = () =>
         [...props.data.tree()].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0, 10);
 
     return (
-        <section id="space-home" class={panel()}>
-            <h3>Recently changed</h3>
-            <Show
-                when={recent().length > 0}
-                fallback={
-                    <p id="space-empty" class={styles.hint}>
-                        No notes here yet.
-                    </p>
-                }
-            >
-                <ul class={styles.recent}>
-                    <For each={recent()}>
-                        {(note) => (
-                            <li>
-                                <Link href={`/spaces/${space().id}/notes/${note.id}`}>{note.title}</Link>
-                                <span class={styles.date}>{note.updatedAt.toLocaleDateString()}</span>
-                            </li>
-                        )}
-                    </For>
-                </ul>
-            </Show>
-        </section>
-    );
-}
-
-/**
- * /spaces/:spaceId: the space's name and actions, over an outlet where a note, the editor
- * or the members open (the space's home when none is). Its notes are in the app's sidebar.
- */
-export default function SpacePage(props: Props) {
-    const space = () => props.data.space();
-    const editor = () => space().role !== "reader";
-
-    return (
-        <div class={styles.page}>
-            <Title>{space().name} · numsgil.co</Title>
+        <>
             <header class={styles.head}>
                 <div class={styles.title}>
                     <h2 id="space-name" class={styles.name}>
-                        <Link href={`/spaces/${space().id}`} class={css({ color: "fg", textDecoration: "none" })}>
-                            {space().name}
-                        </Link>
+                        {space().name}
                     </h2>
                     {/* Outside the heading: its dialog is not part of the title. */}
                     <Show when={space().role === "owner"}>
-                        <Rename spaceId={props.params.spaceId} name={space().name} />
+                        <Rename spaceId={props.spaceId} name={space().name} />
                     </Show>
                 </div>
                 <div class={styles.links}>
@@ -161,21 +127,67 @@ export default function SpacePage(props: Props) {
                         {space().role}
                     </span>
                     <Show when={editor()}>
-                        <Link href={`/spaces/${space().id}/members`} class={navLink()}>
+                        <Link href={`/spaces/${props.spaceId}/members`} class={navLink()}>
                             Members
                         </Link>
                     </Show>
                 </div>
                 <Show when={editor()}>
                     <Link
-                        href={`/spaces/${space().id}/new`}
+                        href={`/spaces/${props.spaceId}/new`}
                         class={`${button({ tone: "primary", size: "sm" })} ${styles.newNote}`}
                     >
                         New note
                     </Link>
                 </Show>
             </header>
-            <Outlet fallback={<p>Loading…</p>} empty={<SpaceHome data={props.data} />} />
+            <section id="space-home" class={panel()}>
+                <h3>Recently changed</h3>
+                <Show
+                    when={recent().length > 0}
+                    fallback={
+                        <p id="space-empty" class={styles.hint}>
+                            No notes here yet.
+                        </p>
+                    }
+                >
+                    <ul class={styles.recent}>
+                        <For each={recent()}>
+                            {(note) => (
+                                <li>
+                                    <Link href={`/spaces/${props.spaceId}/notes/${note.id}`}>{note.title}</Link>
+                                    <span class={styles.date}>{formatDate(note.updatedAt)}</span>
+                                </li>
+                            )}
+                        </For>
+                    </ul>
+                </Show>
+            </section>
+        </>
+    );
+}
+
+/**
+ * /spaces/:spaceId: a frame for the space's pages. Its front page has the big name and the
+ * settings; a note, the editor and the members open under a breadcrumb bar instead. The
+ * notes themselves are in the app's sidebar.
+ */
+export default function SpacePage(props: Props) {
+    const space = () => props.data.space();
+    const onFrontPage = () => location().pathname.replace(/\/$/, "") === `/spaces/${props.params.spaceId}`;
+
+    return (
+        <div class={styles.page}>
+            <Title>{space().name} · numsgil.co</Title>
+            <Show when={!onFrontPage()}>
+                <SpaceBar
+                    spaceId={props.params.spaceId}
+                    name={space().name}
+                    tree={props.data.tree()}
+                    canEdit={space().role !== "reader"}
+                />
+            </Show>
+            <Outlet fallback={<p>Loading…</p>} empty={<SpaceHome data={props.data} spaceId={props.params.spaceId} />} />
         </div>
     );
 }

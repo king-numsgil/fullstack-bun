@@ -20,8 +20,16 @@ const styles = {
         md: { paddingInline: "4" },
     }),
     menu: css({ md: { display: "none" } }),
-    brand: css({ display: "flex", alignItems: "center", minWidth: "0" }),
-    actions: css({ display: "flex", alignItems: "center", gap: "2", marginInlineStart: "auto", whiteSpace: "nowrap" }),
+    // On a narrow bar the brand gives way (clipped) rather than running under the actions.
+    brand: css({ display: "flex", alignItems: "center", minWidth: "0", overflow: "hidden" }),
+    actions: css({
+        display: "flex",
+        alignItems: "center",
+        gap: "2",
+        flexShrink: "0",
+        marginInlineStart: "auto",
+        whiteSpace: "nowrap",
+    }),
     body: css({
         display: "grid",
         gridTemplateColumns: "minmax(0, 1fr)",
