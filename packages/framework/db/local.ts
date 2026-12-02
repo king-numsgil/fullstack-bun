@@ -187,7 +187,10 @@ export async function startLocalPostgres(options: LocalPostgresOptions = {}): Pr
             "start",
             `--pgdata=${dataDir}`,
             `--log=${logFile}`,
-            `--options=-p ${port} -c listen_addresses=127.0.0.1`,
+            // fsync=off: the cluster only holds dev and test data, which an OS crash may
+            // corrupt; a killed server is still safe. With fsync on, the checkpoint the first
+            // DROP DATABASE forces took 4.4s on WSL2's virtual disk, past test hooks' 5s.
+            `--options=-p ${port} -c listen_addresses=127.0.0.1 -c fsync=off`,
             "--wait",
             // Crash recovery after a killed server can take a while on a large cluster.
             "--timeout=120",

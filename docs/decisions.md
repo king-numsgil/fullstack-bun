@@ -89,6 +89,11 @@ postinstall, which Bun blocks, re-creates the shared-library symlinks (`libpq.so
 framework creates the missing ones itself before running a binary, rather than every app listing the packages in
 `trustedDependencies`.
 
+The local cluster runs with `fsync=off` (2026-12-02): it holds only dev and test data, and an OS crash or power loss
+that corrupts it costs a fresh `.data/postgres`. A killed server is still safe. With fsync on, the first
+`DROP DATABASE` of a test run forces a checkpoint that fsyncs every file the test databases' copies wrote: 4.4s on
+WSL2's virtual disk, past the 5s `afterAll` limit. With it off, the suite passed in 22.6s instead of 44s there.
+
 Only its binaries are used: the framework runs Postgres's own `initdb` and `pg_ctl`. On Windows, `embedded-postgres`
 stops the server with `taskkill /f /t` and does not wait for its child processes, and a leftover PG18 `io_worker` then
 kept the next start from working. `pg_ctl stop` shuts down cleanly, and the server it starts outlives a crashed dev

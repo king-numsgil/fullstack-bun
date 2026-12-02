@@ -60,8 +60,9 @@ cache.ts                Cache-Control for prebuilt HTML routes
 - **Invalidation** lives in the server core and goes through Bun pub/sub. Clients only send `unsub`; there is no
   `sub`.
 - **Local Postgres** (dev and tests): binaries from `@embedded-postgres/<platform>` (optional dependencies, one per
-  platform; the `embedded-postgres` package itself is never used), cluster in `.data/postgres`, port 55432, started
-  and stopped with `pg_ctl` and reused when already running. Started on a hidden console, it outlives a killed parent
+  platform; the `embedded-postgres` package itself is never used), cluster in `.data/postgres`, port 55432,
+  `fsync=off`, started and stopped with `pg_ctl` and reused when already running (a reused one keeps the settings it
+  started with). Bun skips the packages' postinstall, so `local.ts` creates the `.so`/`.dylib` links it would have. Started on a hidden console, it outlives a killed parent
   and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `numsgil-dev` starts it, then the Panda
   watchers and the hot server, and on Ctrl+C stops them and then Postgres; the server (which reuses it) creates the
   `app` database and migrates before serving.
