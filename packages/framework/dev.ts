@@ -105,14 +105,9 @@ async function stopAll(): Promise<never> {
     process.exit(code);
 }
 
-let interrupts = 0;
-process.on("SIGINT", () => {
-    // A second Ctrl+C gives up waiting. Postgres keeps running; the next start reuses it.
-    if (++interrupts > 1) {
-        process.exit(1);
-    }
-    void shutDown();
-});
+// Every Ctrl+C waits for the clean shutdown: there is no "press again to give up". On
+// Linux one Ctrl+C arrives twice anyway (from the terminal, and forwarded by `bun run`).
+process.on("SIGINT", () => void shutDown());
 process.on("SIGTERM", () => void shutDown());
 
 // Either watcher exiting takes the rest down, rather than leaving a half-working dev
