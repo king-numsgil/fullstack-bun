@@ -99,10 +99,12 @@ async function linkLibraries(packageRoot: string): Promise<void> {
  * Runs a Postgres tool to completion; throws with its output when it fails.
  * `server` is for `pg_ctl start`: the server it launches inherits its stdout and stderr
  * and keeps them open, so they are discarded (reading them would never finish).
- * `windowsHide` gives pg_ctl a hidden console of its own, which the server inherits: Ctrl+C
- * in the terminal does not reach it. `detached` would too, but then the `cmd` that pg_ctl
- * starts the server through opens a visible console window. Either way the server outlives
- * this process, even killed: Bun's job object lets grandchildren break away.
+ * On Windows, `windowsHide` gives pg_ctl a hidden console of its own, which the server
+ * inherits: Ctrl+C in the terminal does not reach it. `detached` would too, but then the
+ * `cmd` that pg_ctl starts the server through opens a visible console window. Either way
+ * the server outlives this process, even killed: Bun's job object lets grandchildren break
+ * away. On Linux and macOS, pg_ctl itself puts the server in a session of its own
+ * (`setsid`), out of the terminal's process group, so Ctrl+C does not reach it there either.
  */
 async function run(command: string[], server = false): Promise<void> {
     if (server) {

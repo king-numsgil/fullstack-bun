@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
-// `bun run dev`: starts the local Postgres, then the Panda watchers and the hot server,
-// and on Ctrl+C stops them all. Run `numsgil-dev` from the app's folder, which needs a
-// `dev:css` script and a server.ts (and may have a `dev:design` script).
+// `bun run dev`: starts the local Postgres, builds the design system, then starts the Panda
+// watchers and the hot server, and on Ctrl+C stops them all. Run `numsgil-dev` from the
+// app's folder, which needs a `dev:css` script and a server.ts (and may have `design` and
+// `dev:design` scripts).
 import { existsSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { APP_ROOT_VARIABLE } from "./app-root.ts";

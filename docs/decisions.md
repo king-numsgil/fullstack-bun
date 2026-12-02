@@ -99,6 +99,11 @@ stops the server with `taskkill /f /t` and does not wait for its child processes
 kept the next start from working. `pg_ctl stop` shuts down cleanly, and the server it starts outlives a crashed dev
 server, to be reused by the next start.
 
+Every Ctrl+C in `numsgil-dev` waits for that clean shutdown (2026-12-02); a second one used to give up and leave
+Postgres running. On Linux one Ctrl+C arrives twice (from the terminal, and forwarded by `bun run`), so every Ctrl+C
+gave up there. No debounce brings the escape back: if a shutdown ever hangs, closing the terminal or killing the
+process is the way out, and the next start reuses the Postgres left running.
+
 A spike compared it with PGlite (Postgres compiled to WASM, served to `Bun.SQL` through `pglite-socket`), with the same
 checks through `Bun.SQL`:
 

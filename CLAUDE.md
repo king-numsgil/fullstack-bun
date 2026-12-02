@@ -81,7 +81,7 @@ framework first). Everything else runs from an app's folder (`apps/testbed/`, `a
 | Command               | What it does                                                              |
 | --------------------- | ------------------------------------------------------------------------- |
 | `bun install`         | Install dependencies (from anywhere in the workspace)                     |
-| `bun run dev`         | `numsgil-dev`: Postgres, both Panda watchers, `bun --hot server.ts`       |
+| `bun run dev`         | `numsgil-dev`: Postgres, design build, Panda watchers, `bun --hot`        |
 | `bun run design`      | Build the design system (`panda lib` in `packages/design/`)               |
 | `bun run codegen`     | Design system, Panda output, `numsgil-routes` (the two `*.gen.ts` files)  |
 | `bun run test`        | Codegen, then every test (includes a production build into a temp folder) |

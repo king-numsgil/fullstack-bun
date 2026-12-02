@@ -41,8 +41,8 @@ db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (n
                         server's database), testing.ts (a database per test file)
 auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
                         set-role.ts (numsgil-set-role), client.ts (browser)
-dev.ts                  numsgil-dev: starts Postgres, the app's dev:design and dev:css watchers and the hot
-                        server (from the workspace root), stops them all on Ctrl+C
+dev.ts                  numsgil-dev: starts Postgres, builds the design system, starts the app's dev:design and
+                        dev:css watchers and the hot server (from the workspace root), stops them all on Ctrl+C
 app-root.ts             appRoot(): the app's folder, for every default app path
 plugins/solid.ts        Bun plugin: Solid 2 compiler + hot refresh adapter
 plugins/server-only.ts  Dev guard: browser bundles may not load app/routes/api/, server/ or server entries
@@ -62,10 +62,12 @@ cache.ts                Cache-Control for prebuilt HTML routes
 - **Local Postgres** (dev and tests): binaries from `@embedded-postgres/<platform>` (optional dependencies, one per
   platform; the `embedded-postgres` package itself is never used), cluster in `.data/postgres`, port 55432,
   `fsync=off`, started and stopped with `pg_ctl` and reused when already running (a reused one keeps the settings it
-  started with). Bun skips the packages' postinstall, so `local.ts` creates the `.so`/`.dylib` links it would have. Started on a hidden console, it outlives a killed parent
-  and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `numsgil-dev` starts it, then the Panda
-  watchers and the hot server, and on Ctrl+C stops them and then Postgres; the server (which reuses it) creates the
-  `app` database and migrates before serving.
+  started with). Bun skips the packages' postinstall, so `local.ts` creates the `.so`/`.dylib` links it would have.
+  Started on a hidden console (Windows) or in its own session (`pg_ctl` calls `setsid` on Linux and macOS), it
+  outlives a killed parent and ignores Ctrl+C; only `stop()` ends it. Log: `.data/postgres.log`. `numsgil-dev`
+  starts it, builds the design system (the app's `design` script), then starts the Panda watchers and the hot server,
+  and on Ctrl+C stops them and then Postgres; the server (which reuses it) creates the `app` database and migrates
+  before serving. Every Ctrl+C waits for that clean shutdown: there is no "press again to give up".
 - **Sessions**: the `sessions` row is keyed by the SHA-256 of the cookie's token.
 - **Migrations** run under an advisory lock, each with its `_migrations` row in the same transaction.
 - **Roles** (`auth/roles.ts`) are shared with the browser: keep that file free of server code.
@@ -119,6 +121,9 @@ cache.ts                Cache-Control for prebuilt HTML routes
   Ctrl+C's reach. `detached: true` does too, but the `cmd` pg_ctl starts the server through then opens a visible
   console window. Either way the server outlives a killed Bun: its job object lets grandchildren break away.
   `bun run --parallel` did not pass Ctrl+C on, hence `dev.ts`.
+- On Linux, one Ctrl+C reaches `numsgil-dev` twice in the same millisecond: from the terminal (the whole foreground
+  process group) and forwarded by `bun run`. A SIGINT handler must be idempotent, and "a second Ctrl+C means
+  something else" cannot work there.
 - `Bun.spawn(...).kill("SIGINT")` on Windows terminates the child without running its SIGINT handler (exit 130).
   A real Ctrl+C needs `GenerateConsoleCtrlEvent` from a process attached to the target's console, and the target
   must be started with Ctrl+C enabled (`SetConsoleCtrlHandler(NULL, FALSE)` first): Claude Code's shell starts

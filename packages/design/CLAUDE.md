@@ -75,5 +75,5 @@ height: 512, scale: size / 512 }`. A WebView ignores tiny window sizes and canno
 - `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
   `outlineOffset`.
 - In dev, a component's code hot-reloads like the app's (the dev server runs from the workspace root). Its styles
-  take a longer path: `watch.ts` rewrites `styled-system/` and `dist/panda/`, the app's `panda --watch` regenerates its CSS, and
-  the page reloads it.
+  take a longer path: `watch.ts` rewrites `styled-system/` and `dist/panda/`, the app's `panda --watch` regenerates
+  its CSS, and the page reloads it.
