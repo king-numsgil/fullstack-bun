@@ -11,7 +11,7 @@ function pair(dark: string, light: string) {
  * purpose: with `strictTokens`, a color that is not listed here cannot be used.
  *
  * Dark is goblin-green ink on a near-black forest ground with parchment text; light is the
- * same on pale sage paper. `gold` is the crown (and warnings), `rose` and `sky` exist for
+ * same on pale sage paper. `gold` is for warnings and highlights, `rose` and `sky` exist for
  * tags and charts.
  */
 export const colors = defineSemanticTokens.colors({

@@ -200,7 +200,7 @@ Choices made with it:
   liked the loop; it spans the whole row), a shake on damage. All of it stops under `prefers-reduced-motion`.
 - **Square corners everywhere**: `radii` has only `none` and `full`.
 - **The owner's goblin avatar is the logo and favicon** (2026-12-02), in full color, replacing the gold `Crown` in the
-  app bar. It lives in the design package (`assets/`), so every app gets the same mark; `Crown` stays available.
+  app bar. It lives in the design package (`assets/`), so every app gets the same mark. `Crown` was then deleted.
 - Pathfinder pieces (initiative tracker, stat block) stay out of the system; they belong to that app's own section.
 
 ## Head tags: @solidjs/meta components inside pages

@@ -32,7 +32,7 @@ It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
 preset.ts            Assembles the preset: tokens, semantic colors, conditions, global styles, recipes
 tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.ts (plain elements)
 recipes/             One recipe per file
-components/          Logo (the goblin), Crown (a small single-color mark), ThemeToggle
+components/          Logo (the goblin), ThemeToggle
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
                      Apple touch icon), goblin.png (the owner's original 500 × 500 avatar, unused)
 theme.ts             Light/dark in the browser: applyStoredTheme, currentTheme, setTheme

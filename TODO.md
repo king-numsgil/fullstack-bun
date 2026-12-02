@@ -145,7 +145,7 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
   `field`, `panel`, `tag`, `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`). The one piece with behavior is
   `dialog`, a recipe for the platform's modal `<dialog>`. Menus, dropdowns, tooltips, tabs, toasts and comboboxes do
   not exist yet. Even `toggleSwitch` is only a style; the page handles the click. Components now have a home,
-  `packages/design/components/` (so far `Crown` and `ThemeToggle`).
+  `packages/design/components/` (so far `Logo` and `ThemeToggle`).
 - **A separate component package** (`@numsgil/ui`, a Panda design system extending `@numsgil/design`) once there are
   enough components to justify it. Panda supports design systems that extend each other; not tried.
 - **Leaning toward platform primitives, built as they are needed** rather than as a full kit up front.

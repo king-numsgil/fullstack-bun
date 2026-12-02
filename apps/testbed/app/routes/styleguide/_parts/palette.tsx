@@ -12,7 +12,7 @@ const swatches = [
     { name: "accent", note: "actions, current", class: css({ background: "accent" }) },
     { name: "accent.soft", note: "tints", class: css({ background: "accent.soft" }) },
     { name: "accent.deep", note: "pressed", class: css({ background: "accent.deep" }) },
-    { name: "gold", note: "the crown, warnings", class: css({ background: "gold" }) },
+    { name: "gold", note: "warnings, highlights", class: css({ background: "gold" }) },
     { name: "danger", note: "errors, damage", class: css({ background: "danger" }) },
     { name: "rose", note: "tags", class: css({ background: "rose" }) },
     { name: "sky", note: "tags", class: css({ background: "sky" }) },

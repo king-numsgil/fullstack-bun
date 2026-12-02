@@ -400,8 +400,7 @@ import { css } from "@/styled-system/css";
 const note = css({ textStyle: "prose", color: "fg", maxWidth: "prose", paddingBlock: "4" });
 ```
 
-The package also has components every app can use, `Logo` (the goblin), `Crown` (a small single-color mark) and
-`ThemeToggle`, and the fonts:
+The package also has components every app can use, `Logo` (the goblin) and `ThemeToggle`, and the fonts:
 
 ```tsx
 import { applyStoredTheme, Logo, ThemeToggle } from "@numsgil/design";
