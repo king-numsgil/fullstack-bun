@@ -6,6 +6,9 @@ styled-system
 dist
 # Each app's local Postgres cluster (@numsgil/framework/db/local.ts)
 .data
+# Secrets (an app's .env files hold its keys)
+.env
+.env.*
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
