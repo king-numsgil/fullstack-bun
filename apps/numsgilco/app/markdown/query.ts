@@ -1,6 +1,6 @@
 // The query language of ```query blocks: a subset of Obsidian Dataview's (DQL), so simple
 // Dataview queries work as written. Parsed here (shared: plain TypeScript), run on the
-// server (server/query/).
+// server (server/query/). The reference is docs/queries.md: change it with the language.
 //
 //   table Class, Level as "Lvl"     the output: list (the default), table or cards, and fields to show
 //   from #character and -[[Graveyard]]  where from: #tags (sub-tags included) and [[notes]] (what is inside

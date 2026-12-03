@@ -7,6 +7,9 @@ document and physics research): keep names and features general.
 
 ## Where things are
 
+`docs/`: references for the user, about using the app (not how it is built): `queries.md`, the query language.
+Each one changes with what it describes.
+
 - `server/policies.ts`: who sees and changes what. `notesVisibleTo` / `notesEditableBy` are SQL fragments on the
   `notes` table; `requireRole` throws NOT_FOUND for non-members and FORBIDDEN for a role too low. Every query that
   returns notes, links included, goes through `notesVisibleTo`.
@@ -41,7 +44,8 @@ document and physics research): keep names and features general.
   `renderMarkdown` swaps each block for a placeholder, renders the rest, then puts in each construct's HTML; a
   construct renders its content through `ctx.render`, so blocks nest and links and math work inside. Unknown
   `:::name` renders as a plain box. Adding one: "Adding to the notes" below.
-- **Queries** (` ```query `, a Dataview subset): `app/markdown/query.ts` parses them (shared, for the editor
+- **Queries** (` ```query `, a Dataview subset; the language's reference, for the user, is `docs/queries.md`,
+  **updated in the same commit as any change to the language, its matching or its outputs**): `app/markdown/query.ts` parses them (shared, for the editor
   too), `server/query/evaluate.ts` selects and sorts, `server/query/outputs.ts` renders list, table and cards (a new
   output kind is an entry there), `server/query/run.ts` runs a body's queries before it renders (through
   `loadRenderData`). Queries see the space's notes through `notesVisibleTo`, never the note they are in; results stay
@@ -116,11 +120,12 @@ adds behavior to the static HTML and returns a cleanup that runs when the HTML i
 
 **A query output** (a timeline, a calendar of notes): its name in `OUTPUT_KINDS` (`app/markdown/query.ts`; the parser
 and the editor's completion follow) and a renderer in `OUTPUTS` (`server/query/outputs.ts`), plus a test in
-`tests/query.test.ts`.
+`tests/query.test.ts` and its entry in `docs/queries.md`.
 
 **A kind of value in queries** (in-world dates, distances): `kindOf`, `compareText` and `displayValue` in
 `server/query/evaluate.ts` decide what a property's text is and how two values compare. A fantasy calendar's dates
-belong there, read through the space's calendar. Where a space keeps such settings is not decided yet: ask.
+belong there, read through the space's calendar. Where a space keeps such settings is not decided yet: ask. Then
+`docs/queries.md`.
 
 **Anything else that touches notes**: a new place that can hold a file goes in the sweep's "in use" query
 (`server/files.ts`). Anything that changes a note's content bumps `version` and calls `recordVersion` (History,
