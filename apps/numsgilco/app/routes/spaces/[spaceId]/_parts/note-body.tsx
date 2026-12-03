@@ -1,5 +1,6 @@
 import { css } from "@/styled-system/css";
 import { navigate } from "@/app/router.ts";
+import { noteBlocks } from "./note-blocks.ts";
 
 /**
  * A note's body, as the server rendered it (server/markdown.ts: raw HTML escaped, unsafe
@@ -76,5 +77,5 @@ function followInPlace(event: MouseEvent) {
 }
 
 export function NoteBody(props: { html: string; id?: string }) {
-    return <div id={props.id} class={noteBody} innerHTML={props.html} onClick={followInPlace} />;
+    return <div id={props.id} class={`${noteBody} ${noteBlocks}`} innerHTML={props.html} onClick={followInPlace} />;
 }

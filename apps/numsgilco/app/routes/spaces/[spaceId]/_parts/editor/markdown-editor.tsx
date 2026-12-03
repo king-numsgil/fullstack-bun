@@ -9,7 +9,8 @@ import { EditorState } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from "@codemirror/view";
 import { createEffect, onCleanup } from "solid-js";
 import { imageMarkdown, type Uploaded } from "@/app/upload.ts";
-import { completeLinks } from "./complete.ts";
+import { blockLines } from "./blocks.ts";
+import { completeConstructs, completeLinks } from "./complete.ts";
 import { livePreview, setNoteTitles } from "./live-preview.ts";
 import { editorHighlighting, editorTheme } from "./theme.ts";
 import { insertBlock, pasteAndDrop, uploadInto, type UploadFn } from "./uploads.ts";
@@ -64,9 +65,10 @@ export function MarkdownEditor(props: {
                     editorHighlighting,
                     editorTheme,
                     livePreview,
+                    blockLines,
                     search({ top: true }),
                     highlightSelectionMatches(),
-                    autocompletion({ override: [completeLinks(() => titles)], icons: false }),
+                    autocompletion({ override: [completeLinks(() => titles), completeConstructs], icons: false }),
                     // No Mod-s here: Ctrl+S bubbles to the form, which saves.
                     keymap.of([
                         ...completionKeymap,

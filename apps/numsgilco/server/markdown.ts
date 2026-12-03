@@ -3,7 +3,10 @@
 // addresses. The result goes into the page as HTML, so everything a note's author typed
 // comes out escaped: raw HTML is off, and links and images keep safe addresses only.
 import temml from "temml";
+import { findBlocks } from "@/app/markdown/blocks.ts";
 import { extractMath, type MathRange } from "@/app/markdown/math.ts";
+import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
+import type { BlockContext } from "./blocks/types.ts";
 
 /** Where a [[link]] goes: a note, or the page that creates it. Null renders plain text. */
 export interface LinkTarget {
@@ -140,11 +143,59 @@ export function renameLinks(body: string, from: string, to: string): string {
     return out.join("\n");
 }
 
+/** How deep blocks nest before the inner ones are left as text. */
+const MAX_DEPTH = 8;
+
 /**
  * A note's body as HTML. `resolve` maps each [[link]]'s title to where it goes; it is
  * called synchronously, so look the titles up first (`linkedTitles`).
+ *
+ * Blocks (callouts, `:::` containers, named fences: app/markdown/blocks.ts) are taken out
+ * first, each replaced by a token on a paragraph of its own; the rest renders as plain
+ * Markdown, then each token's paragraph becomes its construct's HTML (server/blocks/).
+ * Constructs render their contents with this same function, so blocks nest.
  */
 export function renderMarkdown(body: string, resolve: (title: string) => LinkTarget | null): string {
+    const run = crypto.randomUUID().slice(0, 8);
+    let ids = 0;
+
+    const renderAt = (source: string, depth: number): string => {
+        const blocks = depth >= MAX_DEPTH ? [] : findBlocks(source, FENCE_NAMES);
+        if (blocks.length === 0) {
+            return renderPlain(source, resolve);
+        }
+        const ctx: BlockContext = {
+            render: (markdown) => renderAt(markdown, depth + 1),
+            // No blocks in a title: rendered as plain Markdown, its paragraph unwrapped.
+            inline: (markdown) =>
+                renderAt(markdown.replace(/\n/g, " "), MAX_DEPTH)
+                    .trim()
+                    .replace(/^<p>([\s\S]*)<\/p>$/, "$1"),
+            blocks: (markdown) => findBlocks(markdown, FENCE_NAMES),
+            id: (prefix) => `${prefix}-${run}-${++ids}`,
+        };
+        // Letters and digits only, so Markdown leaves the token alone.
+        const nonce = crypto.randomUUID().replaceAll("-", "");
+        const parts: string[] = [];
+        let text = "";
+        let at = 0;
+        blocks.forEach((block, n) => {
+            text += `${source.slice(at, block.from)}\n\nBLOCKx${nonce}x${n}x\n\n`;
+            at = block.to;
+            parts.push(rendererFor(block).render(block, ctx));
+        });
+        text += source.slice(at);
+        return renderPlain(text, resolve).replace(
+            new RegExp(`<p>BLOCKx${nonce}x(\\d+)x</p>\\n?|BLOCKx${nonce}x(\\d+)x`, "g"),
+            (_whole, inParagraph: string | undefined, bare: string | undefined) =>
+                parts[Number(inParagraph ?? bare)] ?? "",
+        );
+    };
+    return renderAt(body, 0);
+}
+
+/** Markdown with [[links]] and math, without blocks. */
+function renderPlain(body: string, resolve: (title: string) => LinkTarget | null): string {
     // A token no note can contain: letters and digits only, so Markdown leaves it alone.
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const token = (n: number) => `MATHx${nonce}x${n}x`;

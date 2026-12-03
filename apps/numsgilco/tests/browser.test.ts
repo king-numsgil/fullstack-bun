@@ -231,6 +231,48 @@ test("images: a portrait in the rail, and one in the text", async () => {
     expect(await view.evaluate(`document.querySelectorAll("#note-body img").length`)).toBe(2);
 });
 
+test("constructs: drawn in the editor, suggested after :::, rendered on the page, tabs that switch", async () => {
+    await view.navigate(new URL(`/spaces/${spaceId}/new`, server.url).href);
+    await waitFor(`!!${q("#note-body-input .cm-content")}`);
+    await type("#note-title-input", "Constructs");
+    await writeText(
+        [
+            "> [!warning] Careful",
+            "> Hot.",
+            "",
+            "::::tabs",
+            ":::tab First",
+            "One",
+            ":::",
+            ":::tab Second",
+            "Two",
+            ":::",
+            "::::",
+            "",
+            ":::",
+        ].join("\n"),
+    );
+    // The callout's first line in its tone, the containers' lines marked.
+    await waitFor(`!!${q(".cm-callout-head.cm-callout-gold")} && !!${q(".cm-block-mark")}`);
+    // `:::` offers the constructs.
+    await waitFor(`${q(".cm-tooltip-autocomplete")}?.textContent.includes("infobox")`);
+    await view.type("info");
+    await waitFor(`document.querySelectorAll(".cm-tooltip-autocomplete li").length === 1`);
+    await view.click(".cm-tooltip-autocomplete li");
+    await waitFor(`${bodyValue}.endsWith(":::infobox")`);
+    await view.type(" Facts\nBorn: today\n:::");
+    await waitFor(`!!${q("#note-preview .md-infobox")} && !!${q("#note-preview .callout")}`);
+    await click("#note-save");
+
+    await waitFor(`${q("#note-title")}?.textContent === "Constructs" && !!${q("#note-body .md-tabs")}`);
+    expect(await view.evaluate(`${q("#note-body .callout-title")}.textContent`)).toBe("Careful");
+    expect(await view.evaluate(`${q("#note-body .md-infobox-title")}.textContent`)).toBe("Facts");
+    const shown = `[...document.querySelectorAll("#note-body .md-tab-panel")].filter((p) => getComputedStyle(p).display !== "none").map((p) => p.textContent.trim()).join()`;
+    expect(await view.evaluate(shown)).toBe("One");
+    await clickText("#note-body .md-tab-label", "Second");
+    await waitFor(`${shown} === "Two"`);
+});
+
 test("a reader sees only what is shared with them, without edit controls", async () => {
     const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
         id: string;

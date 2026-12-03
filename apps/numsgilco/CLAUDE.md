@@ -23,12 +23,20 @@ document and physics research): keep names and features general.
   keep each one's URL. `files.sweep` deletes uploads unused for a day, run daily by `server.ts` (not in tests). A new
   place that can hold an image (a column, another table) must be added to its "in use" query.
 - `app/markdown/`: Markdown code shared by the server and the browser (no Bun or DOM APIs). `math.ts` finds the
-  math; the renderer and the editor's live preview both use it, so they agree on what is math.
+  math; the renderer and the editor's live preview both use it, so they agree on what is math. `blocks.ts` is the
+  generic block syntax every extension uses (`:::name` containers, Obsidian callouts, named fences);
+  `callouts.ts` the callout types and tones; `constructs.ts` the names the editor suggests.
+- **Markdown constructs** (`server/blocks/`): one file per construct, registered by name in `index.ts`.
+  `renderMarkdown` swaps each block for a placeholder, renders the rest, then puts in each construct's HTML; a
+  construct renders its content through `ctx.render`, so blocks nest and links and math work inside. Adding one:
+  its file and a line in `index.ts`, its name in `app/markdown/constructs.ts` (a test keeps the two equal), its
+  look in `_parts/note-blocks.ts`, a test in `tests/blocks.test.ts`. Unknown `:::name` renders as a plain box.
+  Rendered layouts switch on the note's own width (a container query), so they fit the Split pane too.
 - The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
   page), `editor-rail.tsx` and `tag-input.tsx` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
   `live-preview.ts` draws math, images and `[[links]]` in place of their source when the cursor is elsewhere,
-  `complete.ts` completes `[[`, `uploads.ts` pastes and drops images, `theme.ts` uses the design system's CSS
-  variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
+  `complete.ts` completes `[[`, `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
+  in their tone), `uploads.ts` pastes and drops images, `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.

@@ -47,6 +47,17 @@ export const editorTheme = EditorView.theme({
     },
     ".cm-wikilink-missing": { color: color("gold"), backgroundColor: color("gold-soft") },
     ".cm-link-text": { color: color("accent"), textDecoration: "underline" },
+    // Blocks (blocks.ts): the `:::` lines muted, a callout's first line in its tone.
+    ".cm-block-mark": { fontFamily: "var(--fonts-mono)", fontSize: "0.85em", color: color("muted") },
+    // All in the tone: Markdown reads `[!type]` as a link, which would color it apart.
+    ".cm-callout-head": { fontWeight: "700" },
+    ".cm-callout-head *": { color: "inherit" },
+    ".cm-callout-sky": { color: color("sky") },
+    ".cm-callout-accent": { color: color("accent") },
+    ".cm-callout-gold": { color: color("gold") },
+    ".cm-callout-danger": { color: color("danger") },
+    ".cm-callout-rose": { color: color("rose") },
+    ".cm-callout-muted": { color: color("muted") },
 });
 
 /** Markdown's look in the source: headings sized like the note, marks and code muted. */
@@ -60,7 +71,6 @@ const markdownHighlight = HighlightStyle.define([
     { tag: tags.strikethrough, textDecoration: "line-through" },
     { tag: [tags.link, tags.url], color: color("accent") },
     { tag: tags.monospace, fontFamily: "var(--fonts-mono)", fontSize: "0.9em", color: color("sky") },
-    { tag: tags.quote, color: color("muted"), fontStyle: "italic" },
     // Marks (#, *, -, >, backticks): `list` would color whole list items, so it has no rule.
     { tag: [tags.processingInstruction, tags.meta, tags.contentSeparator], color: color("muted") },
 ]);

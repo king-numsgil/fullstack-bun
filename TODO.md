@@ -128,7 +128,7 @@ In this order; the user agreed to the plan:
    source (formatting marks hidden, math by Temml in the browser, images, `[[links]]` as chips); the Split and
    Preview panes stay the server's rendering. `[[` completes titles; pasting or dropping an image uploads it. The
    viewer preloads the editor when the note is editable. No Vim mode (not wanted).
-2. **Markdown extensions, by registration**: one generic syntax so a new construct is a new file, not a parser
+2. **Markdown extensions, by registration** (done 2026-12-03; see `apps/numsgilco/CLAUDE.md`): one generic syntax so a new construct is a new file, not a parser
    change. `:::name args` … `:::` containers (more colons nest: `::::columns` holding `:::column`), Obsidian callouts
    (`> [!type] Title`), and named fences (` ```query `) for content that is not Markdown. Each construct: what
    it accepts (shared), how it renders (server, with a context for data), how it looks in the editor (optional).

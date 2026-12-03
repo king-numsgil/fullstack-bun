@@ -1,0 +1,143 @@
+// How the Markdown constructs look in a rendered note (server/blocks/ writes their HTML).
+// Applied with `noteBody` by NoteBody; a new construct adds its rules here.
+//
+// Layouts switch on the note's own width, not the screen's (a container query): the same
+// note is wide on its page and narrow in the editor's Split pane.
+import { css } from "@/styled-system/css";
+
+/** Wide enough for columns side by side and boxes floated beside the text. */
+const WIDE = "@container (min-width: 36rem)";
+
+export const noteBlocks = css({
+    // Floated boxes (infobox, aside) stay inside the note.
+    display: "flow-root",
+    containerType: "inline-size",
+    "& :is(.callout-body, .md-column, .md-tab-panel, .md-infobox, .md-aside, .md-block) > :first-child": {
+        marginBlockStart: "0",
+    },
+    "& :is(.callout-body, .md-column, .md-tab-panel, .md-infobox, .md-aside, .md-block) > :last-child": {
+        marginBlockEnd: "0",
+    },
+
+    // > [!type] Title: a bar in the type's tone, a tinted ground where the tone has one.
+    // flow-root: beside a floated box, not underneath it.
+    "& .callout": {
+        display: "flow-root",
+        marginBlock: "4",
+        paddingBlock: "3",
+        paddingInline: "4",
+        background: "raised",
+        borderInlineStartWidth: "thick",
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: "sky",
+    },
+    "& .callout-title": { margin: "0", fontWeight: "bold", color: "sky" },
+    "& summary.callout-title": { cursor: "pointer" },
+    "& .callout-body": { marginBlockStart: "2" },
+    "& .callout[data-tone=accent]": { borderInlineStartColor: "accent", background: "accent.soft" },
+    "& .callout[data-tone=accent] > .callout-title": { color: "accent" },
+    "& .callout[data-tone=gold]": { borderInlineStartColor: "gold", background: "gold.soft" },
+    "& .callout[data-tone=gold] > .callout-title": { color: "gold" },
+    "& .callout[data-tone=danger]": { borderInlineStartColor: "danger", background: "danger.soft" },
+    "& .callout[data-tone=danger] > .callout-title": { color: "danger" },
+    "& .callout[data-tone=rose]": { borderInlineStartColor: "rose" },
+    "& .callout[data-tone=rose] > .callout-title": { color: "rose" },
+    "& .callout[data-tone=muted]": { borderInlineStartColor: "line" },
+    "& .callout[data-tone=muted] > .callout-title": { color: "muted" },
+
+    // ::::columns: side by side when the note is wide, stacked otherwise.
+    "& .md-columns": {
+        display: "grid",
+        gap: "6",
+        marginBlock: "4",
+        [WIDE]: { gridAutoFlow: "column", gridAutoColumns: "[minmax(0, 1fr)]" },
+    },
+
+    // ::::tabs: labels in a row, the checked one's panel below them (radios, no script).
+    "& .md-tabs": { display: "flex", flexWrap: "wrap", marginBlock: "4" },
+    "& .md-tab-input": { srOnly: true },
+    "& .md-tab-label": {
+        paddingInline: "3",
+        paddingBlock: "1.5",
+        cursor: "pointer",
+        color: "muted",
+        textStyle: "label",
+        borderBlockEndWidth: "thick",
+        borderBlockEndStyle: "solid",
+        borderBlockEndColor: "transparent",
+        _hover: { color: "fg" },
+    },
+    "& .md-tab-input:checked + .md-tab-label": { color: "fg", borderBlockEndColor: "accent" },
+    "& .md-tab-input:focus-visible + .md-tab-label": {
+        outlineStyle: "solid",
+        outlineWidth: "[2px]",
+        outlineColor: "accent",
+    },
+    "& .md-tab-panel": {
+        display: "none",
+        order: "1",
+        width: "full",
+        paddingBlockStart: "3",
+        borderBlockStartWidth: "thin",
+        borderBlockStartStyle: "solid",
+        borderBlockStartColor: "line",
+    },
+    "& .md-tab-input:checked + .md-tab-label + .md-tab-panel": { display: "block" },
+
+    // :::infobox Title: a wiki-style box of facts, beside the text when the note is wide.
+    "& .md-infobox": {
+        marginBlock: "4",
+        padding: "4",
+        fontSize: "md",
+        background: "raised",
+        borderWidth: "thin",
+        borderStyle: "solid",
+        borderColor: "line",
+        [WIDE]: {
+            float: "right",
+            clear: "right",
+            width: "rail",
+            maxWidth: "[50%]",
+            marginInlineStart: "6",
+            marginBlockStart: "0",
+        },
+    },
+    "& .md-infobox-title": {
+        textStyle: "title",
+        fontSize: "xl",
+        textAlign: "center",
+        margin: "0",
+        marginBlockEnd: "3",
+    },
+    "& .md-infobox img": { display: "block", width: "full" },
+
+    // :::aside Title: a quieter margin note.
+    "& .md-aside": {
+        marginBlock: "4",
+        paddingInlineStart: "4",
+        fontSize: "md",
+        color: "muted",
+        borderInlineStartWidth: "thin",
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: "line",
+        [WIDE]: {
+            float: "right",
+            clear: "right",
+            width: "[min(40%, 16rem)]",
+            marginInlineStart: "6",
+            marginBlockStart: "0",
+        },
+    },
+    "& .md-aside-title": { textStyle: "label", margin: "0", marginBlockEnd: "1" },
+
+    // Any other :::name: a plain box, its title as a label.
+    "& .md-block": {
+        display: "flow-root",
+        marginBlock: "4",
+        padding: "4",
+        borderWidth: "thin",
+        borderStyle: "solid",
+        borderColor: "line",
+    },
+    "& .md-block-title": { textStyle: "label", color: "muted", margin: "0", marginBlockEnd: "2" },
+});
