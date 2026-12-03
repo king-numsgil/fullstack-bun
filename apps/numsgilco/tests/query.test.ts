@@ -104,6 +104,20 @@ test("where: numbers as numbers, dates as dates, text ignoring case; missing fie
     expect(titles("where hit_points >= 80")).toEqual(["Aldric"]);
 });
 
+test("where: like matches the whole value with % and _, ignoring case; on tags, any tag", () => {
+    expect(titles('where title like "a%"')).toEqual(["Aldric"]);
+    expect(titles('where title like "%N"')).toEqual(["Bryn", "Tavern"]);
+    expect(titles('where title like "%r%"')).toEqual(["Aldric", "Bryn", "Party", "Tavern"]);
+    expect(titles('where title like "Br_n"')).toEqual(["Bryn"]);
+    expect(titles('where title like "Br_"')).toEqual([]);
+    expect(titles('where title like "Bryn"')).toEqual(["Bryn"]);
+    // Characters regular expressions treat apart are plain text.
+    expect(titles('where title like "Br.n"')).toEqual([]);
+    expect(titles('where tags like "n%"')).toEqual(["Cassia"]);
+    expect(titles('where tags like "place/%"')).toEqual(["Tavern"]);
+    expect(titles('where not title like "%i%"')).toEqual(["Bryn", "Party", "Tavern"]);
+});
+
 test("where: contains for text and tags; Dataview's file.* names", () => {
     expect(titles('where Class contains "iz"')).toEqual(["Bryn"]);
     expect(titles("where tags contains #npc")).toEqual(["Cassia"]);

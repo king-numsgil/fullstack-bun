@@ -81,6 +81,17 @@ const ordered = (a: string, b: string, test: (order: number) => boolean) =>
 /** A tag as written in a query or a note: no #, lowercase. */
 const tagKey = (tag: string) => tag.replace(/^#/, "").toLowerCase();
 
+/**
+ * SQL's LIKE, ignoring case: `%` any run of characters (none too), `_` exactly one, the
+ * rest as written. The whole value must match: "Aerth%" begins with Aerth, "%Aerth" ends.
+ */
+function isLike(value: string, pattern: string): boolean {
+    const body = [...pattern.trim()]
+        .map((char) => (char === "%" ? "[\\s\\S]*" : char === "_" ? "[\\s\\S]" : RegExp.escape(char)))
+        .join("");
+    return new RegExp(`^${body}$`, "iu").test(value.trim());
+}
+
 function truthy(value: Value | boolean): boolean {
     if (typeof value === "boolean") return value;
     if (Array.isArray(value)) return value.length > 0;
@@ -112,8 +123,9 @@ function evaluate(expression: Expression, note: QueryNote, byId: ReadonlyMap<Uli
 
 function matches(left: Value, op: Operator, right: Value): boolean {
     if (left === undefined || right === undefined) return false;
-    // A list (tags): = and contains ask whether it holds the value.
+    // A list (tags): = and contains ask whether it holds the value, like whether one item matches.
     if (Array.isArray(left)) {
+        if (op === "like") return !Array.isArray(right) && left.some((item) => isLike(tagKey(item), right));
         const wanted = Array.isArray(right) ? right : [right];
         if (op === "=" || op === "contains")
             return wanted.every((w) => left.some((item) => tagKey(item) === tagKey(w)));
@@ -125,6 +137,8 @@ function matches(left: Value, op: Operator, right: Value): boolean {
             return compareText(left, right) === 0;
         case "contains":
             return left.toLowerCase().includes(right.toLowerCase());
+        case "like":
+            return isLike(left, right);
         case "<":
             return ordered(left, right, (order) => order < 0);
         case "<=":

@@ -5,7 +5,8 @@
 //   table Class, Level as "Lvl"     the output: list (the default), table or cards, and fields to show
 //   from #character and -[[Graveyard]]  where from: #tags (sub-tags included) and [[notes]] (what is inside
 //                                   them), with and, or, - (not) and parentheses. Default: the whole space.
-//   where Level >= 3 and Status != "dead"   which notes: = != < <= > >= contains, and or not, parentheses.
+//   where Level >= 3 and Status != "dead"   which notes: = != < <= > >= contains like, and or not, parentheses.
+//                                   Text ignores case. `like` is SQL's: % any run of characters, _ one.
 //   sort Level desc, title          the order. limit 20: how many.
 //
 // Keywords ignore case; clauses come in any order, and several `where` all apply. Fields are
@@ -27,7 +28,7 @@ export type Source =
     | { kind: "not"; source: Source }
     | { kind: "and" | "or"; left: Source; right: Source };
 
-export type Operator = "=" | "!=" | "<" | "<=" | ">" | ">=" | "contains";
+export type Operator = "=" | "!=" | "<" | "<=" | ">" | ">=" | "contains" | "like";
 
 export type Expression =
     | { kind: "field"; name: string }
@@ -90,6 +91,7 @@ const KEYWORDS = new Set([
     "descending",
     "as",
     "contains",
+    "like",
 ]);
 const CLAUSES = new Set(["from", "where", "sort", "limit"]);
 
@@ -276,6 +278,7 @@ export function parseQuery(source: string): Query {
         let op: Operator | null = null;
         if (token.kind === "op" && token.text !== "!") op = token.text as Operator;
         else if (isWord("contains")) op = "contains";
+        else if (isWord("like")) op = "like";
         if (op === null) return left;
         next();
         return { kind: "compare", op, left, right: operand() };

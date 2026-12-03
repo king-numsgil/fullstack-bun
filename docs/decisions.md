@@ -341,6 +341,8 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   by what they look like (numbers, dates, else text ignoring case), so no typed properties are needed. They run on
   the server, per reader, through `notesVisibleTo`. Cards show the portrait, scaled to a strip (the user asked for
   it). A sandboxed scripting layer (QuickJS-ng or similar, like DataviewJS) is the user's idea for later.
+  Partial matches use SQL's `like` (`%`, `_`), the user's choice over Dataview's `startswith()` / `endswith()`:
+  one operator for both ends. No `ilike`: text already ignores case everywhere.
 - **The router keeps scroll positions itself** (2026-12-03): the browser's restoration scrolls on popstate, before
   a lazy route and its loader have rendered, so going back landed at the top. The router takes it over (manual
   restoration, a key per history entry, positions in sessionStorage) and retries until the page has grown enough,
