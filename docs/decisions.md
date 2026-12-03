@@ -313,7 +313,9 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   embeds the file; elsewhere it is a link with the size. The text of a file up to 256 KB is kept in `files.text`
   at upload, so rendering never reads the bucket (uploads never change, so the copy never goes stale), and a note's
   history shows exactly what each version embedded. Code fences and embeds are colored by Lezer's grammars (the
-  parsers CodeMirror uses), in the design system's colors, rather than a separate highlighter.
+  parsers CodeMirror uses) rather than a separate highlighter. Their colors are Catppuccin (the user's favorite
+  coding theme): Mocha in the dark theme, Latte in the light one, each on its own background, so code blocks stand
+  apart from the page on purpose. All in `_parts/code-theme.ts`.
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
   images the MCP server will generate with TAMS, are served by an app route that checks the session and the rules
   in `server/policies.ts` before streaming them. Since the public bucket shows everything in it, they need a second

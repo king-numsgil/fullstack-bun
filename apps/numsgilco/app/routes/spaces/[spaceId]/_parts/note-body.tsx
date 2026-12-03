@@ -1,5 +1,6 @@
 import { css } from "@/styled-system/css";
 import { navigate } from "@/app/router.ts";
+import { codeTheme } from "./code-theme.ts";
 import { noteBlocks } from "./note-blocks.ts";
 
 /**
@@ -28,14 +29,8 @@ export const noteBody = css({
         borderInlineStartColor: "line",
     },
     "& code": { textStyle: "mono", fontSize: "md" },
-    "& pre": {
-        padding: "3",
-        overflowX: "auto",
-        background: "raised",
-        borderWidth: "thin",
-        borderStyle: "solid",
-        borderColor: "line",
-    },
+    // Its colors: code-theme.ts.
+    "& pre": { padding: "3", overflowX: "auto", borderWidth: "thin", borderStyle: "solid" },
     "& table": { borderCollapse: "collapse", display: "block", overflowX: "auto" },
     "& th, & td": {
         paddingBlock: "1",
@@ -77,5 +72,12 @@ function followInPlace(event: MouseEvent) {
 }
 
 export function NoteBody(props: { html: string; id?: string }) {
-    return <div id={props.id} class={`${noteBody} ${noteBlocks}`} innerHTML={props.html} onClick={followInPlace} />;
+    return (
+        <div
+            id={props.id}
+            class={`${noteBody} ${noteBlocks} ${codeTheme}`}
+            innerHTML={props.html}
+            onClick={followInPlace}
+        />
+    );
 }

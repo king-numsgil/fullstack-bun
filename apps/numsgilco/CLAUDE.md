@@ -28,8 +28,8 @@ document and physics research): keep names and features general.
   hold a file (a column, another table) must be added to its "in use" query.
 - `server/attachments.ts`, `server/highlight.ts`: how notes show non-image uploads and code. `![name](address)`
   alone on its line shows a text attachment as code (a zip or other file as a card), anywhere else it is a download
-  link with its size. Code is colored on the server by Lezer's grammars (`tok-*` classes, colors in
-  `_parts/note-blocks.ts`); a language is a line in `highlight.ts`'s `PARSERS`.
+  link with its size. Code is colored on the server by Lezer's grammars (`tok-*` classes; the colors, Catppuccin Mocha and
+  Latte, the user's choice, are in `_parts/code-theme.ts`); a language is a line in `highlight.ts`'s `PARSERS`.
 - `server/render.ts`: `loadRenderData`, what a body needs from the database before `renderMarkdown` (synchronous)
   runs: its queries' results and the attachments it names. Every caller of `renderMarkdown` uses it.
 - `app/markdown/`: Markdown code shared by the server and the browser (no Bun or DOM APIs). `math.ts` finds the

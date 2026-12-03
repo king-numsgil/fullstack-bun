@@ -195,8 +195,6 @@ export const noteBlocks = css({
         marginInline: "0",
         borderWidth: "thin",
         borderStyle: "solid",
-        borderColor: "line",
-        background: "raised",
     },
     "& .md-file > figcaption": { paddingBlock: "2", paddingInline: "3", fontSize: "sm" },
     "& .md-file > pre": {
@@ -205,20 +203,7 @@ export const noteBlocks = css({
         overflowY: "auto",
         borderWidth: "[0]",
         borderBlockStartWidth: "thin",
-        background: "surface",
     },
     "& .attachment-size": { color: "muted", fontSize: "sm" },
-
-    // Code colored by its language (server/highlight.ts: Lezer's tok-* classes).
-    "& .tok-keyword, & .tok-operatorKeyword": { color: "rose" },
-    "& .tok-string, & .tok-string2": { color: "gold" },
-    "& .tok-number, & .tok-bool, & .tok-atom, & .tok-literal": { color: "sky" },
-    "& .tok-comment": { color: "muted", fontStyle: "italic" },
-    "& .tok-typeName, & .tok-className, & .tok-namespace, & .tok-macroName": { color: "sky" },
-    "& .tok-definition": { color: "accent" },
-    "& .tok-meta, & .tok-labelName": { color: "muted" },
-    "& .tok-invalid": { color: "danger" },
-    "& .tok-heading, & .tok-strong": { fontWeight: "bold" },
-    "& .tok-emphasis": { fontStyle: "italic" },
-    "& .tok-link, & .tok-url": { color: "accent" },
+    // Code's colors: code-theme.ts.
 });
