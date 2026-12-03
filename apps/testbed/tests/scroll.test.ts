@@ -89,3 +89,20 @@ test("scrolling during a restore wins over it", async () => {
     await Bun.sleep(500);
     expect(await view.evaluate(scrolledTo(saved))).toBe(false);
 });
+
+test("an entry from outside the router starts at the top once, and leaves later scrolls alone", async () => {
+    await waitFor(listShown);
+    // A history entry the router never made (no key), reached by popstate, like a link from
+    // another script. The top needs no waiting: the page scrolled 50 ms later must stay put
+    // (a restore loop used to pull it back up while the page settled).
+    await view.evaluate(`(
+        scrollTo(0, 600),
+        addEventListener("popstate", () => setTimeout(() => scrollTo(0, 800), 50), { once: true }),
+        history.pushState(null, "", "/todos"),
+        dispatchEvent(new PopStateEvent("popstate")),
+        true
+    )`);
+    await waitFor(scrolledTo(800));
+    await Bun.sleep(500);
+    expect(await view.evaluate("scrollY")).toBe(800);
+});

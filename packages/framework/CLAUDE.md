@@ -80,7 +80,8 @@ cache.ts                Cache-Control for prebuilt HTML routes
   state; a scroll listener (and `leave()`, called before the history changes, since the last scroll event may not
   have been dispatched yet) records the window's position per key. A push starts at the top; popstate scrolls back on
   every animation frame until the page reached the position and stopped growing for 300 ms, the reader scrolls
-  (wheel, touch, key, pointer), or 4 s pass. Positions go to sessionStorage on `pagehide`, so a reload keeps them.
+  (wheel, touch, key, pointer), or 4 s pass. Back to the top (an entry never scrolled, or one from outside the
+  router) scrolls once and stops: looping there fought whatever scrolled next, which made a router test flaky. Positions go to sessionStorage on `pagehide`, so a reload keeps them.
   Entries pushed from outside the router (no key) get one when reached.
 
 ## Bun and TypeScript gotchas we hit

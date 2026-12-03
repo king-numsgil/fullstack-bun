@@ -98,6 +98,13 @@ export function createScrollKeeper(): ScrollKeeper {
 
     function restore([x, y]: Position): void {
         stopRestoring?.();
+        // The top is always there, and stays put as the page grows: once is enough. Waiting
+        // would fight whatever scrolls next (a link to an anchor, the page's own code, a test).
+        if (x === 0 && y === 0) {
+            window.scrollTo(0, 0);
+            record();
+            return;
+        }
         const started = performance.now();
         let height = -1;
         let stableSince = started;
