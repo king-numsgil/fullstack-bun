@@ -1,12 +1,13 @@
 import { Title } from "@solidjs/meta";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import type { RouteProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
 import { alert, button, panel, tag } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
-import { Link } from "@/app/router.ts";
+import { Link, preload } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { NoteBody } from "../../_parts/note-body.tsx";
+import { railStyles } from "../../_parts/rail-styles.ts";
 import type { load } from "./route.ts";
 
 const styles = {
@@ -14,27 +15,7 @@ const styles = {
     head: css({ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "3" }),
     title: css({ margin: "0", fontSize: "4xl", overflowWrap: "anywhere" }),
     actions: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
-    // The text keeps its reading width on the left; the rail sits at the right edge, and
-    // what is left of a wide screen goes between them. Below lg the rail follows the text.
-    columns: css({
-        display: "grid",
-        gap: "8",
-        gridTemplateColumns: "minmax(0, 1fr)",
-        alignItems: "start",
-        lg: { gridTemplateColumns: "minmax(0, 1fr) var(--sizes-rail)", columnGap: "12" },
-    }),
-    rail: css({
-        gap: "0",
-        padding: "0",
-        lg: { position: "sticky", top: "[calc(var(--spacing-bar) + var(--spacing-6))]" },
-        "& > section": { display: "grid", gap: "2", padding: "4" },
-        "& > :is(section, img) + section": { borderTopWidth: "thin", borderTopStyle: "solid", borderTopColor: "line" },
-        "& h3": { margin: "0", color: "muted" },
-        "& ul": { display: "grid", gap: "1" },
-        "& a": { textDecoration: "none" },
-    }),
-    // The rail's whole width, edge to edge; a tall image stops at a square-ish height.
-    portrait: css({ display: "block", width: "full", maxHeight: "rail", objectFit: "cover" }),
+    ...railStyles,
     properties: css({
         display: "grid",
         gridTemplateColumns: "max-content minmax(0, 1fr)",
@@ -65,6 +46,16 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
         note().canEdit ||
         note().children.length > 0 ||
         note().backlinks.length > 0;
+
+    // Those who can edit get the editor (CodeMirror and all) downloaded while the page is idle.
+    createEffect(
+        () => (note().canEdit ? `${base()}/edit/${note().id}` : null),
+        (href) => {
+            if (href === null) return;
+            const idle = window.requestIdleCallback ?? ((run: () => void) => setTimeout(run, 200));
+            idle(() => preload(href));
+        },
+    );
 
     const [pinError, setPinError] = createSignal<string | null>(null);
     async function pin(pinned: boolean) {

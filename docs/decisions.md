@@ -306,3 +306,13 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   images the MCP server will generate with TAMS, are served by an app route that checks the session and the rules
   in `server/policies.ts` before streaming them. Since the public bucket shows everything in it, they need a second
   bucket with no public domain.
+- **The editor is CodeMirror 6** (2026-12-03), chosen for features and feel, not size (bundle size does not matter
+  to the user). It is what Obsidian's editor is built on; its decorations and widgets give live preview over the
+  Markdown source, and its parser takes extensions, so each new syntax gets highlighting, completion and inline
+  rendering in one place. A ProseMirror-style rich-text editor (TipTap, Milkdown) was set aside: the notes are
+  Markdown rendered on the server, and a rich-text model would round-trip the text and need every custom syntax
+  built twice. No Vim mode.
+- **The editor's layout** (2026-12-03): like the note's page, the text on the left and the rail (portrait,
+  properties, tags, where it lives, who reads it) on the right; Write / Split / Preview over the text, remembered
+  per browser. Live preview in Write is drawn in the browser (math by Temml, as on the server); the Preview pane is
+  the server's rendering, so it stays the reference. Ctrl+S saves.

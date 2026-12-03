@@ -3,6 +3,7 @@
 // addresses. The result goes into the page as HTML, so everything a note's author typed
 // comes out escaped: raw HTML is off, and links and images keep safe addresses only.
 import temml from "temml";
+import { extractMath, type MathRange } from "@/app/markdown/math.ts";
 
 /** Where a [[link]] goes: a note, or the page that creates it. Null renders plain text. */
 export interface LinkTarget {
@@ -25,132 +26,12 @@ const MARKDOWN_OPTIONS = {
 // ---------------------------------------------------------------------------------------
 // Math. Bun.markdown's `latexMath` option does nothing in Bun 1.4.5, and Markdown would
 // eat the backslashes TeX needs (`\,` becomes `,`), so math is taken out before the
-// Markdown pass, replaced by a token, rendered by Temml, and put back after.
-
-interface MathPiece {
-    tex: string;
-    display: boolean;
-}
+// Markdown pass (`extractMath`, shared with the editor), replaced by a token, rendered by
+// Temml, and put back after.
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
-/** `$$...$$` (display) and `$...$` (inline) outside code, each replaced by `token(n)`. */
-export function extractMath(source: string, token: (n: number) => string): { text: string; math: MathPiece[] } {
-    const math: MathPiece[] = [];
-    const out: string[] = [];
-    let chunk: string[] = [];
-    let fence: string | null = null;
-
-    const flush = () => {
-        if (chunk.length > 0) {
-            out.push(replaceMath(chunk.join("\n"), math, token));
-            chunk = [];
-        }
-    };
-
-    for (const line of source.split("\n")) {
-        if (fence !== null) {
-            out.push(line);
-            const close = line.match(FENCE);
-            if (close && close[1]![0] === fence[0] && close[1]!.length >= fence.length && line.trim() === close[1]) {
-                fence = null;
-            }
-            continue;
-        }
-        const open = line.match(FENCE);
-        if (open) {
-            flush();
-            fence = open[1]!;
-            out.push(line);
-            continue;
-        }
-        chunk.push(line);
-    }
-    flush();
-    return { text: out.join("\n"), math };
-}
-
-/** The math in a run of text outside fenced code; inline code spans are left alone. */
-function replaceMath(text: string, math: MathPiece[], token: (n: number) => string): string {
-    let result = "";
-    let i = 0;
-    while (i < text.length) {
-        const char = text[i]!;
-        if (char === "\\" && i + 1 < text.length) {
-            // An escaped character, `\$` included: Markdown handles it.
-            result += text.slice(i, i + 2);
-            i += 2;
-            continue;
-        }
-        if (char === "`") {
-            // A code span runs to the next run of exactly as many backticks.
-            let run = 1;
-            while (text[i + run] === "`") run++;
-            const ticks = "`".repeat(run);
-            let end = text.indexOf(ticks, i + run);
-            while (end !== -1 && text[end + run] === "`") {
-                let next = end;
-                while (text[next] === "`") next++;
-                end = text.indexOf(ticks, next);
-            }
-            const stop = end === -1 ? i + run : end + run;
-            result += text.slice(i, stop);
-            i = stop;
-            continue;
-        }
-        if (char === "$" && text[i + 1] === "$") {
-            const end = text.indexOf("$$", i + 2);
-            if (end !== -1 && text.slice(i + 2, end).trim() !== "") {
-                result += token(math.length);
-                math.push({ tex: text.slice(i + 2, end).trim(), display: true });
-                i = end + 2;
-                continue;
-            }
-        }
-        if (char === "$") {
-            const end = closingDollar(text, i + 1);
-            if (end !== -1) {
-                result += token(math.length);
-                math.push({ tex: text.slice(i + 1, end), display: false });
-                i = end + 1;
-                continue;
-            }
-        }
-        result += char;
-        i++;
-    }
-    return result;
-}
-
-/**
- * Where inline math that opens at `start` closes, or -1. Pandoc's rule, so prices stay
- * prices: no space just inside either dollar, no digit right after the closing one, and
- * no blank line in between.
- */
-function closingDollar(text: string, start: number): number {
-    if (start >= text.length || /\s/.test(text[start]!)) {
-        return -1;
-    }
-    for (let i = start; i < text.length; i++) {
-        const char = text[i]!;
-        if (char === "\\") {
-            i++;
-            continue;
-        }
-        if (char === "\n" && text[i + 1] === "\n") {
-            return -1;
-        }
-        if (char === "$") {
-            if (/\s/.test(text[i - 1]!) || /[0-9]/.test(text[i + 1] ?? "")) {
-                return -1;
-            }
-            return i;
-        }
-    }
-    return -1;
-}
-
-function renderMath(piece: MathPiece): string {
+function renderMath(piece: MathRange): string {
     // Temml escapes everything it echoes, and refuses \href, \class and the like (`trust`
     // is off); a mistake renders as the TeX and the error, in red.
     return temml.renderToString(piece.tex, { displayMode: piece.display });

@@ -52,6 +52,14 @@ const type = (selector: string, value: string) =>
     view.evaluate(
         `(() => { const el = ${q(selector)}; el.value = ${JSON.stringify(value)}; el.dispatchEvent(new InputEvent("input", { bubbles: true })); return true; })()`,
     );
+/** Replaces the note's text (a CodeMirror editor) the way a person would: select all, then type. */
+async function writeText(text: string) {
+    await view.click("#note-body-input .cm-content");
+    await view.press("a", { modifiers: ["Control"] });
+    await view.type(text);
+}
+/** The note's text in the editor, as the form will save it. */
+const bodyValue = `${q("#note-body-value")}.value`;
 /** Clicks the first element matching `selector` whose text is `text`. */
 const clickText = (selector: string, text: string) =>
     view.evaluate(
@@ -72,10 +80,14 @@ test("start a space, write a note with math and a link to a note to come", async
     await waitFor(`!!${q("#note-editor")}`);
     await type("#note-title-input", "Schrödinger");
     await type("#note-tags", "quantum, #waves, Quantum");
-    await type("#note-body-input", "Evolves by $i\\hbar\\,\\partial_t\\psi = \\hat H\\psi$, see [[Hamiltonian]].");
+    await writeText("Evolves by $i\\hbar\\,\\partial_t\\psi = \\hat H\\psi$, see [[Hamiltonian]].");
     // The preview is the server's rendering, links and math included.
     await waitFor(
         `!!${q("#note-preview math")} && ${q("#note-preview a.wikilink.missing")}?.textContent === "Hamiltonian"`,
+    );
+    // Live preview in the editor itself: the math rendered, the link a chip marked missing.
+    await waitFor(
+        `!!${q("#note-body-input .cm-math math")} && ${q("#note-body-input .cm-wikilink-missing")}?.textContent === "Hamiltonian"`,
     );
     await click("#note-save");
 
@@ -101,7 +113,7 @@ test("following a link to a missing note creates it, and the first note's link c
     await waitFor(
         `location.pathname === "/spaces/${spaceId}/new" && ${q("#note-title-input")}?.value === "Hamiltonian"`,
     );
-    await type("#note-body-input", "The energy: $$\\hat H = -\\frac{\\hbar^2}{2m}\\nabla^2 + V$$");
+    await writeText("The energy: $$\\hat H = -\\frac{\\hbar^2}{2m}\\nabla^2 + V$$");
     await click("#note-save");
     await waitFor(`${q("#note-title")}?.textContent === "Hamiltonian"`);
     // Backlinks: the note that mentions it.
@@ -117,10 +129,23 @@ test("following a link to a missing note creates it, and the first note's link c
 test("raw HTML in a note stays text in the page", async () => {
     await clickText("#note a", "Edit");
     await waitFor(`!!${q("#note-editor")}`);
-    await type("#note-body-input", `<img src=x onerror="window.__pwned = true"> and [[Hamiltonian]]`);
+    await writeText(`<img src=x onerror="window.__pwned = true"> and [[Hamiltonian]]`);
     await click("#note-save");
     await waitFor(`${q("#note-body")}?.textContent.includes("<img src=x")`);
     expect(await view.evaluate("window.__pwned === undefined && !document.querySelector('#note-body img')")).toBe(true);
+});
+
+test("the editor completes [[links]] from the space's titles, and Ctrl+S saves", async () => {
+    await clickText("#note a", "Edit");
+    await waitFor(`!!${q("#note-editor")} && !!${q("#note-body-input .cm-content")}`);
+    await writeText("Energy: [[Hamil");
+    await waitFor(`${q(".cm-tooltip-autocomplete")}?.textContent.includes("Hamiltonian")`);
+    // Clicked, not Enter: CodeMirror ignores Enter for a moment after the list opens (its
+    // interactionDelay), which a test hits and a person does not.
+    await view.click(".cm-tooltip-autocomplete li");
+    await waitFor(`${bodyValue} === "Energy: [[Hamiltonian]]"`);
+    await view.press("s", { modifiers: ["Control"] });
+    await waitFor(`${q("#note-body a.wikilink:not(.missing)")}?.textContent === "Hamiltonian"`);
 });
 
 test("the owner renames the space from the pencil next to its name", async () => {
@@ -182,16 +207,28 @@ test("images: a portrait in the rail, and one in the text", async () => {
     await type("#note-title-input", "Lab");
     await choosePng("#note-portrait-input", "bench.png");
     await waitFor(`${q("#note-portrait-preview")}?.getAttribute("src")?.startsWith("/files/spaces/")`);
-    await type("#note-body-input", "The bench:");
+    await writeText("The bench:");
     await choosePng("#note-image-input", "laser setup.png");
     // The Markdown goes in on a line of its own, and the preview shows the image.
     await waitFor(
-        `/^The bench:\\n\\n!\\[laser setup\\]\\(\\/files\\/spaces\\/.+\\.png\\)$/.test(${q("#note-body-input")}.value) && !!${q("#note-preview img")}`,
+        `/^The bench:\\n\\n!\\[laser setup\\]\\(\\/files\\/spaces\\/.+\\.png\\)$/.test(${bodyValue}) && !!${q("#note-preview img")}`,
     );
+    // Pasting an image uploads it too, at the cursor (the end of the text).
+    await view.evaluate(`(() => {
+        const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+        const data = new DataTransfer();
+        data.items.add(new File([bytes], "mirror.png", { type: "image/png" }));
+        ${q("#note-body-input .cm-content")}.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+        return true;
+    })()`);
+    await waitFor(`/\\n\\n!\\[mirror\\]\\(\\/files\\/spaces\\/.+\\.png\\)$/.test(${bodyValue})`);
     await click("#note-save");
     await waitFor(`${q("#note-title")}?.textContent === "Lab" && !!${q("#note-portrait")} && !!${q("#note-body img")}`);
-    // Both images load.
-    await waitFor(`${q("#note-portrait")}.naturalWidth === 1 && ${q("#note-body img")}.naturalWidth === 1`);
+    // The images load.
+    await waitFor(
+        `${q("#note-portrait")}.naturalWidth === 1 && [...document.querySelectorAll("#note-body img")].every((img) => img.naturalWidth === 1)`,
+    );
+    expect(await view.evaluate(`document.querySelectorAll("#note-body img").length`)).toBe(2);
 });
 
 test("a reader sees only what is shared with them, without edit controls", async () => {

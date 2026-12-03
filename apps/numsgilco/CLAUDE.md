@@ -22,6 +22,13 @@ document and physics research): keep names and features general.
   body is the raw file), so it checks the origin, the session and the role itself. Uploads are public; `files` rows
   keep each one's URL. `files.sweep` deletes uploads unused for a day, run daily by `server.ts` (not in tests). A new
   place that can hold an image (a column, another table) must be added to its "in use" query.
+- `app/markdown/`: Markdown code shared by the server and the browser (no Bun or DOM APIs). `math.ts` finds the
+  math; the renderer and the editor's live preview both use it, so they agree on what is math.
+- The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
+  page), `editor-rail.tsx` and `tag-input.tsx` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
+  `live-preview.ts` draws math, images and `[[links]]` in place of their source when the cursor is elsewhere,
+  `complete.ts` completes `[[`, `uploads.ts` pastes and drops images, `theme.ts` uses the design system's CSS
+  variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.
@@ -60,3 +67,10 @@ writes under `_test/<run id>/` and deletes what it wrote. Every other test that 
   and take ids for calls from `props.params`.
 - The first `Bun.WebView` of a run can take several seconds to start: give the `beforeAll` that opens it a longer
   timeout.
+- **Tests type into the editor** with `view.click` on `.cm-content` and `view.type` (`writeText` in
+  `tests/browser.test.ts`): CodeMirror ignores a `value` set from a script. Its text is in `#note-body-value`.
+  Choose a completion with a click: Enter right after the list opens is ignored (`interactionDelay`).
+- **Solid 2 batches signal writes**: setting a signal twice in one handler reads the old value the second time.
+  Build the new value first, then set it once (`tag-input.tsx`).
+- CodeMirror's `EditorView.theme` names the design system's CSS variables by hand (`var(--colors-fg)`); Panda
+  does not check them. Grep `styled-system/styles.css` after renaming a token.

@@ -118,16 +118,34 @@ Points raised so far (2026-11-30), not yet decided:
     notes are public at cdn.numsgil.co; private files (generated images) will go through an app route, from a second,
     private bucket (`docs/decisions.md`).
 
+### Notes app: the editor and Markdown extensions (planned 2026-12-03)
+
+In this order; the user agreed to the plan:
+
+1. **The editor** (done 2026-12-03; see `docs/decisions.md`): CodeMirror 6 (chosen for features and Obsidian's feel, not size; Obsidian's editor is CodeMirror
+   6 too) instead of the textarea. Write / Split / Preview modes; the viewer's rail (portrait, properties, tags,
+   where it lives, who reads it) instead of the busy top section. Live preview in Write mode is decorations on the
+   source (formatting marks hidden, math by Temml in the browser, images, `[[links]]` as chips); the Split and
+   Preview panes stay the server's rendering. `[[` completes titles; pasting or dropping an image uploads it. The
+   viewer preloads the editor when the note is editable. No Vim mode (not wanted).
+2. **Markdown extensions, by registration**: one generic syntax so a new construct is a new file, not a parser
+   change. `:::name args` … `:::` containers (more colons nest: `::::columns` holding `:::column`), Obsidian callouts
+   (`> [!type] Title`), and named fences (` ```query `) for content that is not Markdown. Each construct: what
+   it accepts (shared), how it renders (server, with a context for data), how it looks in the editor (optional).
+   First ones: callouts, columns, infobox, aside, tabs.
+3. **Queries**, a Dataview-like named fence, simple and extensible: `from` (tags, `[[parent]]`), `where` on
+   properties, `sort`, `limit`, and output kinds (`table`, `list`, `cards`) registered like the constructs. Results
+   go through `notesVisibleTo`; rendering runs the queries first, then renders (as links are looked up first today).
+   Properties are strings: comparing numbers and dates needs inference or typed properties.
+
 ### Notes app follow-ups
 
-- **Uploads from the editor are file pickers only**: no pasting or dropping an image into the text, no progress bar,
-  and the file buttons (labels over a hidden input) show no focus ring when tabbed to.
 - **Private files served by the app**, for the MCP server's TAMS images first: a route that checks the session and
   `server/policies.ts`, then streams the file. They need a second R2 bucket with no public domain (everything in
   `numsgilco-r2` is public), so a second set of S3 variables or a second `S3Client`.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.
 - **GM-only parts inside a shared note**: today a note is shared whole.
-- **A richer editor** than the textarea, and **property templates** per kind of note (a character, a formula sheet).
+- **Property templates** per kind of note (a character, a formula sheet).
 - **Search is `ilike`** on title and body, fine for one person's notes; Postgres full-text search when it is not.
 - **A whole space refetches on any change in it** (one `space:<id>` tag): cheap at a person's scale. With 2000
   notes, each edit sends every open page the whole tree again (365 KB of JSON, `bun run seed` to reproduce); a
