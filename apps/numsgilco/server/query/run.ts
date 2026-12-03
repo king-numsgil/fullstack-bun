@@ -40,8 +40,8 @@ export async function runQueries(
 
     const rows = await db<(Omit<QueryNote, "created" | "updated" | "href"> & { updatedAt: Date })[]>`
         select notes.id, notes.title, notes.tags, notes.properties, notes.parent_id as "parentId",
-            notes.updated_at as "updatedAt", f.url as "portraitUrl"
-        from notes left join files f on f.id = notes.portrait_id
+            notes.updated_at as "updatedAt", f.url as "portraitUrl", u.username as owner
+        from notes left join files f on f.id = notes.portrait_id left join users u on u.id = notes.created_by
         where notes.space_id = ${spaceId} and ${notesVisibleTo(db, viewer)}`;
     const notes: QueryNote[] = rows.map(({ updatedAt, ...row }) => ({
         ...row,

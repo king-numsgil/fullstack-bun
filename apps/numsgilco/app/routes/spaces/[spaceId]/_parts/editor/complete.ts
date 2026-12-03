@@ -11,8 +11,14 @@ import { OUTPUT_KINDS } from "@/app/markdown/query.ts";
 const QUERY_WORDS: { label: string; detail: string }[] = [
     ...OUTPUT_KINDS.map((kind) => ({ label: kind, detail: "output, first" })),
     ...["from", "where", "sort", "limit"].map((clause) => ({ label: clause, detail: "clause" })),
-    ...["and", "or", "not", "contains", "like", "asc", "desc", "as"].map((word) => ({ label: word, detail: "keyword" })),
-    ...["title", "tags", "created", "updated", "parent"].map((field) => ({ label: field, detail: "field" })),
+    ...["and", "or", "not", "contains", "like", "asc", "desc", "as"].map((word) => ({
+        label: word,
+        detail: "keyword",
+    })),
+    ...["title", "tags", "createdAt", "updatedAt", "parent", "owner"].map((field) => ({
+        label: `file.${field}`,
+        detail: "field",
+    })),
 ];
 
 /** Whether `pos` is inside a ```query block. */

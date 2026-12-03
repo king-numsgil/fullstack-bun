@@ -100,7 +100,7 @@ export const SNIPPETS: readonly Snippet[] = [
     {
         label: "Query",
         group: "Other",
-        insert: () => template("```query\ntable ", ["Status"], "\nfrom #tag\nsort title\n```"),
+        insert: () => template("```query\ntable ", ["Status"], "\nfrom #tag\nsort file.title\n```"),
     },
     {
         label: "Display math",

@@ -345,9 +345,10 @@ export const notes = {
                 await checkParent(tx, spaceId, fields.parentId, null);
                 await checkPortrait(tx, spaceId, fields.portraitId);
                 const [note] = await tx<NoteRef[]>`
-                    insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility, portrait_id)
+                    insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility, portrait_id,
+                        created_by)
                     values (${ulid()}, ${spaceId}, ${fields.parentId}, ${fields.title}, ${fields.body}, ${fields.tags},
-                        ${fields.properties}, ${fields.visibility}, ${fields.portraitId})
+                        ${fields.properties}, ${fields.visibility}, ${fields.portraitId}, ${viewer.id})
                     returning id, title`;
                 if (!note) {
                     throw new RpcError("INTERNAL", "The insert returned no row");
@@ -421,10 +422,12 @@ export const notes = {
                 throw await refusal(tx, viewer, id);
             }
             await tx`
-                insert into note_trash (note_id, space_id, title, shared_with, deleted_by)
+                insert into note_trash (note_id, space_id, title, shared_with, deleted_by, created_by)
                 values (${id}, ${note.spaceId}, ${note.title},
-                    coalesce((select array_agg(user_id) from note_shares where note_id = ${id}), '{}'), ${viewer.id})
-                on conflict (note_id) do update set deleted_at = now(), deleted_by = excluded.deleted_by`;
+                    coalesce((select array_agg(user_id) from note_shares where note_id = ${id}), '{}'), ${viewer.id},
+                    (select created_by from notes where id = ${id}))
+                on conflict (note_id) do update set deleted_at = now(), deleted_by = excluded.deleted_by,
+                    created_by = excluded.created_by`;
             await tx`delete from notes where id = ${id}`;
             return { spaceId: note.spaceId };
         });

@@ -12,7 +12,7 @@ subset of Obsidian Dataview's query language (DQL), so simple Dataview queries w
 table Class, Level, "Hit points" as HP
 from #character and [[Party]]
 where Level >= 3 and Status != "dead"
-sort Level desc, title
+sort Level desc, file.title
 limit 20
 ```
 ````
@@ -51,29 +51,33 @@ cards Class, Level       cards: the portrait (when the note has one), the title,
 - Fields are separated by commas. A field a note does not have is left out (`list`, `cards`) or empty (`table`).
 - `as` names a column or a card's line: `Level as Lvl`, `"Hit points" as "HP"`.
 - A field name with spaces or a keyword's name is written in double quotes: `"Hit points"`, `"limit"`.
-- `created` and `updated` show as days (`2026-12-03`); tags as a comma-separated list.
+- `file.createdAt` and `file.updatedAt` show as days (`2026-12-03`); tags as a comma-separated list.
 
 ## Fields
 
-A field is one of the note's properties, by name, or a built-in.
+A field is one of the note's properties, by name, or what the app knows of the note, under `file.`.
 
-**Property names ignore case, spaces, `-` and `_`**: `hit-points`, `Hit_Points`, `hitpoints` and `"Hit points"` are
-the same field. That matters in `where`, where a quoted text is a value, not a field: write `hit-points > 50`, not
-`"Hit points" > 50`.
+**A name without `file.` is always a property.** An NPC's `Title: Duke` is `Title`; the note's own title is
+`file.title`. Likewise `tags`, `parent` or `owner` are properties named so, not the note's.
 
-Built-ins (Dataview's `file.*` names work too):
+**Names ignore case, spaces, `-` and `_`**: `hit-points`, `Hit_Points`, `hitpoints` and `"Hit points"` are the same
+property, and `file.createdAt` is `file.created_at`. That matters in `where`, where a quoted text is a value, not a
+field: write `hit-points > 50`, not `"Hit points" > 50`.
 
-| Field     | Dataview     | Is                                         |
-| --------- | ------------ | ------------------------------------------ |
-| `title`   | `file.name`  | the note's title                           |
-| `tags`    | `file.tags`  | its tags (a list), without `#`             |
-| `created` | `file.ctime` | when it was created (date and time)        |
-| `updated` | `file.mtime` | when it was last saved (date and time)     |
-|           | `file.cday`  | the day it was created                     |
-|           | `file.mday`  | the day it was last saved                  |
-| `parent`  |              | the title of the note it is inside, if any |
+What the app knows (Dataview's names work too):
 
-A built-in wins over a property of the same name.
+| Field            | Dataview     | Is                                               |
+| ---------------- | ------------ | ------------------------------------------------ |
+| `file.title`     | `file.name`  | the note's title                                 |
+| `file.tags`      |              | its tags (a list), without `#`                   |
+| `file.createdAt` | `file.ctime` | when it was created (date and time)              |
+| `file.updatedAt` | `file.mtime` | when it was last saved (date and time)           |
+|                  | `file.cday`  | the day it was created                           |
+|                  | `file.mday`  | the day it was last saved                        |
+| `file.parent`    |              | the title of the note it is inside, if any       |
+| `file.owner`     |              | the username of who created it (if still a user) |
+
+Any other `file.` name has no value.
 
 ## from
 
@@ -103,9 +107,10 @@ Which notes are kept: those for which the condition holds.
 where Level >= 3
 where Status = "dead"
 where Class != "wizard"
-where title like "Aerth%"
+where file.title like "Aerth%"
 where Class contains "iz"
-where tags contains #npc
+where file.tags contains #npc
+where file.owner = "numsgil"
 where Status                         has the property, not empty
 where not Status                     has no Status (or an empty one)
 where (Class = "wizard" or Class = "sorcerer") and Level > 5
@@ -116,7 +121,7 @@ where (Class = "wizard" or Class = "sorcerer") and Level > 5
 - Text in double quotes: `"dead"`, `"He said \"no\""` (a backslash keeps the next character). No single quotes.
 - Numbers: `3`, `-2`, `9.81`.
 - Tags and links stand for their name: `#npc` is `"npc"`, `[[Aerth]]` is `"Aerth"`.
-- A bare word is a field: `Level`, `hit-points`, `file.name`. Two fields can be compared: `where Level > MaxLevel`.
+- A bare word is a field: `Level`, `hit-points`, `file.title`. Two fields can be compared: `where Level > MaxLevel`.
 
 ### Comparisons
 
@@ -148,8 +153,9 @@ special). There is no escape for a literal `%` or `_`.
 
 **On tags** (a list):
 
-- `tags = #npc` and `tags contains #npc`: the note has that exact tag (sub-tags do not count here, unlike `from`).
-- `tags like "place/%"`: one of its tags matches.
+- `file.tags = #npc` and `file.tags contains #npc`: the note has that exact tag (sub-tags do not count here, unlike
+  `from`).
+- `file.tags like "place/%"`: one of its tags matches.
 - `<` and `>` are always false.
 
 ### Combining
@@ -171,8 +177,8 @@ A field alone is true when the note has it, not empty (a list: not empty).
 ## sort
 
 ```
-sort Level desc, title
-sort updated descending
+sort Level desc, file.title
+sort file.updatedAt descending
 sort "Hit points"
 ```
 

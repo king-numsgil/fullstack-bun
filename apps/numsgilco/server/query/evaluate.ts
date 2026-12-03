@@ -17,6 +17,8 @@ export interface QueryNote {
     updated: string;
     portraitUrl: string | null;
     href: string;
+    /** The username of who created it, if they still have an account. */
+    owner: string | null;
 }
 
 type Value = string | string[] | undefined;
@@ -24,26 +26,37 @@ type Value = string | string[] | undefined;
 /** Property names match ignoring case, spaces, - and _: `hit-points` is "Hit points". */
 const normalize = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, "");
 
+/**
+ * What the app knows of a note, under `file.` (as in Dataview, whose names work too), by
+ * the normalized name after the dot. Every name without `file.` is a property: a note's
+ * `Title` property is `Title`, its title `file.title`.
+ */
 const BUILTINS: Record<string, (note: QueryNote, parents: ReadonlyMap<Ulid, QueryNote>) => Value> = {
     title: (note) => note.title,
-    filename: (note) => note.title,
+    name: (note) => note.title,
     tags: (note) => note.tags,
-    filetags: (note) => note.tags,
-    created: (note) => note.created,
-    filectime: (note) => note.created,
-    filecday: (note) => note.created.slice(0, 10),
-    updated: (note) => note.updated,
-    filemtime: (note) => note.updated,
-    filemday: (note) => note.updated.slice(0, 10),
+    createdat: (note) => note.created,
+    ctime: (note) => note.created,
+    cday: (note) => note.created.slice(0, 10),
+    updatedat: (note) => note.updated,
+    mtime: (note) => note.updated,
+    mday: (note) => note.updated.slice(0, 10),
     parent: (note, byId) => (note.parentId === null ? undefined : byId.get(note.parentId)?.title),
+    owner: (note) => note.owner ?? undefined,
 };
 
-/** A built-in name without Dataview's `file.` dot: `file.name` → `filename`. */
-const builtinKey = (name: string) => normalize(name).replace(/\./g, "");
+/** Built-ins shown as days in tables and cards (they hold a time too). */
+const DAYS = new Set(["createdat", "ctime", "updatedat", "mtime"]);
+
+/** The built-in's key, for a `file.` name; null for a property's name. */
+function builtinKey(name: string): string | null {
+    const match = /^\s*file\.(.*)$/i.exec(name);
+    return match ? normalize(match[1]!) : null;
+}
 
 export function fieldValue(note: QueryNote, name: string, byId: ReadonlyMap<Ulid, QueryNote>): Value {
-    const builtin = BUILTINS[builtinKey(name)];
-    if (builtin) return builtin(note, byId);
+    const builtin = builtinKey(name);
+    if (builtin !== null) return BUILTINS[builtin]?.(note, byId);
     const key = normalize(name);
     return note.properties.find((property) => normalize(property.key) === key)?.value;
 }
@@ -54,9 +67,7 @@ export function displayValue(note: QueryNote, name: string, byId: ReadonlyMap<Ul
     if (value === undefined) return "";
     if (Array.isArray(value)) return value.join(", ");
     const key = builtinKey(name);
-    return key === "created" || key === "updated" || key === "filectime" || key === "filemtime"
-        ? value.slice(0, 10)
-        : value;
+    return key !== null && DAYS.has(key) ? value.slice(0, 10) : value;
 }
 
 const NUMBER = /^-?\d+(\.\d+)?$/;
@@ -192,7 +203,7 @@ export function select(query: Query, notes: readonly QueryNote[], selfId: Ulid |
             (query.from === null || inSource(query.from, note, byId)) &&
             (query.where === null || truthy(evaluate(query.where, note, byId))),
     );
-    const keys = query.sort.length > 0 ? query.sort : [{ field: "title", descending: false }];
+    const keys = query.sort.length > 0 ? query.sort : [{ field: "file.title", descending: false }];
     picked.sort((a, b) => {
         for (const key of keys) {
             const x = displayValue(a, key.field, byId);

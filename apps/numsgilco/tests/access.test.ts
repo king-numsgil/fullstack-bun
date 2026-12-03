@@ -305,7 +305,7 @@ test("renaming a note rewrites the links to it, in notes and the description", a
 test("queries list only the notes the reader may see, in notes and in the space's description", async () => {
     const query = [
         "```query",
-        'list where title = "Secret plot" or title = "Public lore" or title = "Handout"',
+        'list file.owner where file.title = "Secret plot" or file.title = "Public lore" or file.title = "Handout"',
         "```",
     ].join("\n");
     await create("Index", { visibility: "members", body: query });
@@ -317,6 +317,10 @@ test("queries list only the notes the reader may see, in notes and in the space'
     expect(await listed(editor)).toEqual(["Secret plot", "Public lore", "Handout"]);
     expect(await listed(reader)).toEqual(["Public lore", "Handout"]);
     expect(await listed(other)).toEqual(["Public lore"]);
+    // file.owner: who created each note.
+    expect((await as<Note>(reader, "notes.get", { noteId: ids.Index })).html).toContain(
+        `<span class="md-query-values">${owner.username}</span>`,
+    );
 
     await as(owner, "spaces.describe", { spaceId, description: query });
     const described = async (user: TestUser) => (await as<{ html: string }>(user, "spaces.get", { spaceId })).html;

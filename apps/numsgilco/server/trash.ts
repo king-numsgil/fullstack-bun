@@ -23,8 +23,9 @@ export interface TrashedNote {
 
 /** The trash row of a note, if the viewer may restore it (owner or editor of its space); NOT_FOUND otherwise. */
 async function trashed(db: SQL, viewer: SessionUser, noteId: Ulid) {
-    const [row] = await db<{ spaceId: Ulid; title: string; sharedWith: number[] }[]>`
-        select space_id as "spaceId", title, shared_with as "sharedWith" from note_trash where note_id = ${noteId}`;
+    const [row] = await db<{ spaceId: Ulid; title: string; sharedWith: number[]; createdBy: number | null }[]>`
+        select space_id as "spaceId", title, shared_with as "sharedWith", created_by as "createdBy"
+        from note_trash where note_id = ${noteId}`;
     if (!row) throw new RpcError("NOT_FOUND", `No note ${noteId} in the trash`);
     await requireRole(db, row.spaceId, viewer, ["owner", "editor"]);
     return row;
@@ -69,9 +70,11 @@ export const trash = {
                     from note_versions v where v.note_id = ${noteId} order by v.version desc limit 1`;
                 if (!last) throw new RpcError("NOT_FOUND", `Nothing left of note ${noteId} to restore`);
                 await tx`
-                    insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility, portrait_id, version)
+                    insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility, portrait_id,
+                        version, created_by)
                     values (${noteId}, ${row.spaceId}, ${last.parentId}, ${last.title}, ${last.body}, ${last.tags},
-                        ${last.properties}, ${last.visibility}, ${last.portraitId}, ${last.version + 1})`;
+                        ${last.properties}, ${last.visibility}, ${last.portraitId}, ${last.version + 1},
+                        ${row.createdBy})`;
                 await saveLinksAndShares(tx, noteId, row.spaceId, {
                     body: last.body,
                     visibility: last.visibility,

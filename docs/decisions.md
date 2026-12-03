@@ -336,7 +336,11 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   keyboard shortcuts for now: the user is wary of how they would feel, and will think about it.
 - **Queries are a Dataview subset** (2026-12-03), the user's choice, so simple Obsidian queries work as written:
   `list` (the default), `table` or `cards` with fields, then `from`, `where`, `sort`, `limit` in any order;
-  Dataview's `file.name`, `file.tags`, `file.ctime`, `file.mtime` work. One difference: `from [[Note]]` means the
+  Dataview's `file.name`, `file.tags`, `file.ctime`, `file.mtime` work. What the app knows of a note is only under
+  `file.` (`file.title`, `file.tags`, `file.createdAt`, `file.updatedAt`, `file.parent`, `file.owner`); a bare name
+  is always a property (2026-12-03, the user's call: an NPC's `Title: Duke` was hidden by the built-in `title`).
+  As in Dataview. `file.owner` is who created the note (`notes.created_by`, kept through the trash, since
+  compacting the history drops the first version); "owner" over "author" to match the app's words. One difference: `from [[Note]]` means the
   notes inside that note (the tree), where Dataview means the notes linking to it. Properties stay text, compared
   by what they look like (numbers, dates, else text ignoring case), so no typed properties are needed. They run on
   the server, per reader, through `notesVisibleTo`. Cards show the portrait, scaled to a strip (the user asked for

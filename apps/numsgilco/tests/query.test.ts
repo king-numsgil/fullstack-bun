@@ -17,6 +17,7 @@ function note(id: string, title: string, more: Partial<QueryNote> = {}): QueryNo
         updated: "2026-12-01T10:00:00.000Z",
         portraitUrl: null,
         href: `/n/${id}`,
+        owner: "numsgil",
         ...more,
     };
 }
@@ -35,8 +36,9 @@ const NOTES: QueryNote[] = [
     }),
     note("C", "Cassia", {
         tags: ["character", "npc"],
-        properties: props({ Class: "rogue", Level: "3" }),
+        properties: props({ Class: "rogue", Level: "3", Title: "Duchess", Tags: "spy" }),
         portraitUrl: "/img/c.png",
+        owner: "bryn-player",
     }),
     note("T", "Tavern", { tags: ["place/inn"], parentId: "C", properties: props({ Level: "high" }) }),
 ];
@@ -45,7 +47,7 @@ const titles = (source: string, self: string | null = null) =>
 
 test("parsing: the output and its fields, the clauses in any order", () => {
     const query = parseQuery(
-        'TABLE Class, "Hit points" as HP\nSORT Level DESC, title\nWHERE Level >= 3\nFROM #character\nLIMIT 5',
+        'TABLE Class, "Hit points" as HP\nSORT Level DESC, file.title\nWHERE Level >= 3\nFROM #character\nLIMIT 5',
     );
     expect(query.output).toBe("table");
     expect(query.columns).toEqual([
@@ -54,7 +56,7 @@ test("parsing: the output and its fields, the clauses in any order", () => {
     ]);
     expect(query.sort).toEqual([
         { field: "Level", descending: true },
-        { field: "title", descending: false },
+        { field: "file.title", descending: false },
     ]);
     expect(query.limit).toBe(5);
     expect(query.from).toEqual({ kind: "tag", tag: "character" });
@@ -105,26 +107,37 @@ test("where: numbers as numbers, dates as dates, text ignoring case; missing fie
 });
 
 test("where: like matches the whole value with % and _, ignoring case; on tags, any tag", () => {
-    expect(titles('where title like "a%"')).toEqual(["Aldric"]);
-    expect(titles('where title like "%N"')).toEqual(["Bryn", "Tavern"]);
-    expect(titles('where title like "%r%"')).toEqual(["Aldric", "Bryn", "Party", "Tavern"]);
-    expect(titles('where title like "Br_n"')).toEqual(["Bryn"]);
-    expect(titles('where title like "Br_"')).toEqual([]);
-    expect(titles('where title like "Bryn"')).toEqual(["Bryn"]);
+    expect(titles('where file.title like "a%"')).toEqual(["Aldric"]);
+    expect(titles('where file.title like "%N"')).toEqual(["Bryn", "Tavern"]);
+    expect(titles('where file.title like "%r%"')).toEqual(["Aldric", "Bryn", "Party", "Tavern"]);
+    expect(titles('where file.title like "Br_n"')).toEqual(["Bryn"]);
+    expect(titles('where file.title like "Br_"')).toEqual([]);
+    expect(titles('where file.title like "Bryn"')).toEqual(["Bryn"]);
     // Characters regular expressions treat apart are plain text.
-    expect(titles('where title like "Br.n"')).toEqual([]);
-    expect(titles('where tags like "n%"')).toEqual(["Cassia"]);
-    expect(titles('where tags like "place/%"')).toEqual(["Tavern"]);
-    expect(titles('where not title like "%i%"')).toEqual(["Bryn", "Party", "Tavern"]);
+    expect(titles('where file.title like "Br.n"')).toEqual([]);
+    expect(titles('where file.tags like "n%"')).toEqual(["Cassia"]);
+    expect(titles('where file.tags like "place/%"')).toEqual(["Tavern"]);
+    expect(titles('where not file.title like "%i%"')).toEqual(["Bryn", "Party", "Tavern"]);
 });
 
-test("where: contains for text and tags; Dataview's file.* names", () => {
+test("where: contains for text and tags; the file.* fields, Dataview's names too", () => {
     expect(titles('where Class contains "iz"')).toEqual(["Bryn"]);
-    expect(titles("where tags contains #npc")).toEqual(["Cassia"]);
+    expect(titles("where file.tags contains #npc")).toEqual(["Cassia"]);
     expect(titles('where file.tags contains "PC"')).toEqual(["Aldric"]);
     expect(titles('where file.name = "tavern"')).toEqual(["Tavern"]);
-    expect(titles('where parent = "Party"')).toEqual(["Aldric", "Bryn"]);
-    expect(titles('where created >= "2026-12-01"')).toHaveLength(5);
+    expect(titles('where file.parent = "Party"')).toEqual(["Aldric", "Bryn"]);
+    expect(titles('where file.createdAt >= "2026-12-01"')).toHaveLength(5);
+    expect(titles('where file.created_at >= "2026-12-01" and file.ctime = file.createdAt')).toHaveLength(5);
+    expect(titles('where file.cday = "2026-12-01"')).toHaveLength(5);
+    expect(titles('where file.owner = "bryn-player"')).toEqual(["Cassia"]);
+    expect(titles("where file.nothing")).toEqual([]);
+});
+
+test("a name without file. is always a property, even one called like a built-in", () => {
+    expect(titles('where Title = "Duchess"')).toEqual(["Cassia"]);
+    expect(titles('where title = "Cassia"')).toEqual([]);
+    expect(titles('where tags = "spy"')).toEqual(["Cassia"]);
+    expect(titles("where parent")).toEqual([]);
 });
 
 test("sort, limit, and never the note itself", () => {
@@ -132,7 +145,7 @@ test("sort, limit, and never the note itself", () => {
     // Without the field: last, whichever the direction.
     // Ties (here, all those without it) by title.
     expect(titles("sort Status desc")).toEqual(["Bryn", "Aldric", "Cassia", "Party", "Tavern"]);
-    expect(titles("sort title desc limit 2")).toEqual(["Tavern", "Party"]);
+    expect(titles("sort file.title desc limit 2")).toEqual(["Tavern", "Party"]);
     expect(titles("from #character", "A")).toEqual(["Bryn", "Cassia"]);
 });
 
@@ -154,11 +167,14 @@ test("rendering: list, table and cards; an empty result; a mistake", () => {
     const table = render('table Class, "Hit points" as HP from [[Party]]');
     expect(table).toContain("<th>Note</th><th>Class</th><th>HP</th>");
     expect(table).toContain('<td><a href="/n/A">Aldric</a></td><td>Fighter</td><td>84</td>');
-    const cards = render('cards Class where title = "Cassia"');
+    const cards = render('cards Class where file.title = "Cassia"');
     expect(cards).toContain('<img class="md-query-card-portrait" src="/img/c.png"');
     expect(cards).toContain("<dt>Class</dt><dd>rogue</dd>");
     expect(cards).toContain('<span class="md-query-card-tags">character · npc</span>');
-    expect(render('list where title = "Nobody"')).toContain("No notes match this query.");
+    expect(render('list where file.title = "Nobody"')).toContain("No notes match this query.");
+    expect(render('table Title, file.owner as Owner where Title = "Duchess"')).toContain(
+        '<td><a href="/n/C">Cassia</a></td><td>Duchess</td><td>bryn-player</td>',
+    );
 
     const broken = renderMarkdown("```query\nlist from nowhere\n```", () => null, {
         queries: new Map([["list from nowhere", { ok: false, error: "Line 1, column 11: oops <b>" }]]),

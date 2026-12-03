@@ -10,9 +10,10 @@
 //   sort Level desc, title          the order. limit 20: how many.
 //
 // Keywords ignore case; clauses come in any order, and several `where` all apply. Fields are
-// the note's properties by name (ignoring case, spaces, - and _: `hit-points` is "Hit points")
-// and title, tags, created, updated, parent (Dataview's file.name, file.tags, file.ctime,
-// file.mtime too).
+// the note's properties by name (ignoring case, spaces, - and _: `hit-points` is "Hit points"),
+// and what the app knows of it under `file.`: file.title, file.tags, file.createdAt,
+// file.updatedAt, file.parent, file.owner (Dataview's file.name, file.ctime, file.mtime,
+// file.cday, file.mday too).
 
 export type OutputKind = "list" | "table" | "cards";
 export const OUTPUT_KINDS: readonly OutputKind[] = ["list", "table", "cards"];

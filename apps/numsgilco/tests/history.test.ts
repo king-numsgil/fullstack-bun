@@ -189,6 +189,10 @@ test("deleting moves a note to the trash; restoring brings it back whole, under 
     ).toContain(id);
     expect((await as<History>(owner, "notes.history.list", { noteId: id })).versions[0]?.reason).toBe("untrash");
     expect(await as<unknown[]>(owner, "trash.list", { spaceId })).toEqual([]);
+    // Its owner (who created it) comes back too, not whoever deleted or restored it.
+    const [row] = await database.db<{ owner: string | null }[]>`
+        select u.username as owner from notes n left join users u on u.id = n.created_by where n.id = ${id}`;
+    expect(row?.owner).toBe(owner.username);
 });
 
 test("a trashed note whose title was taken again cannot come back until renamed; forgetting deletes it for good", async () => {
