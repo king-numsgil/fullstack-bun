@@ -13,10 +13,29 @@
 // the note's properties by name (ignoring case, spaces, - and _: `hit-points` is "Hit points"),
 // and what the app knows of it under `file.`: file.title, file.tags, file.createdAt,
 // file.updatedAt, file.parent, file.owner (Dataview's file.name, file.ctime, file.mtime,
-// file.cday, file.mday too).
+// file.cday, file.mday too); any other file. name is a mistake.
 
 export type OutputKind = "list" | "table" | "cards";
 export const OUTPUT_KINDS: readonly OutputKind[] = ["list", "table", "cards"];
+
+/**
+ * The `file.` fields (what the app knows of a note), as written in the reference; Dataview's
+ * names after them. Names compare by `fieldKey`. server/query/evaluate.ts gives each a value
+ * (tests/query.test.ts keeps the two lists equal). Any other `file.` name is a mistake.
+ */
+export const FILE_FIELDS: readonly string[] = ["title", "tags", "createdAt", "updatedAt", "parent", "owner"];
+export const DATAVIEW_FILE_FIELDS: readonly string[] = ["name", "ctime", "mtime", "cday", "mday"];
+
+/** A field name compared: ignoring case, spaces, - and _ (`hit-points` is "Hit points"). */
+export const fieldKey = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, "");
+
+/** The `file.` field's key, for a name starting with `file.`; null for a property's name. */
+export function fileFieldKey(name: string): string | null {
+    const match = /^\s*file\.(.*)$/i.exec(name);
+    return match ? fieldKey(match[1]!) : null;
+}
+
+const KNOWN_FILE_FIELDS = new Set([...FILE_FIELDS, ...DATAVIEW_FILE_FIELDS].map(fieldKey));
 
 export interface Column {
     field: string;
@@ -186,11 +205,20 @@ export function parseQuery(source: string): Query {
 
     const query: Query = { output: "list", columns: [], from: null, where: null, sort: [], limit: null };
 
+    /** A field's name, refused when it is a `file.` name the app does not know. */
+    const known = (token: Token): string => {
+        const key = fileFieldKey(token.text);
+        if (key !== null && !KNOWN_FILE_FIELDS.has(key)) {
+            fail(`No field "${token.text}": file. has ${FILE_FIELDS.map((name) => `file.${name}`).join(", ")}`, token);
+        }
+        return token.text;
+    };
+
     const fieldName = (): string => {
         const token = peek();
         if (token.kind === "string" || (token.kind === "word" && !KEYWORDS.has(token.text.toLowerCase()))) {
             next();
-            return token.text;
+            return known(token);
         }
         return fail(`Expected a field name, found ${describe(token)}`);
     };
@@ -306,7 +334,7 @@ export function parseQuery(source: string): Query {
         }
         if (token.kind === "word" && !KEYWORDS.has(token.text.toLowerCase())) {
             next();
-            return { kind: "field", name: token.text };
+            return { kind: "field", name: known(token) };
         }
         return fail(`Expected a field or a value, found ${describe(token)}`);
     };

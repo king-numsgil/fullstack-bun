@@ -2,7 +2,14 @@
 // order, and what each field shows. Properties are text: a comparison treats both sides
 // as numbers when both look like numbers, as dates when both look like dates, else as
 // text ignoring case.
-import type { Expression, Operator, Query, Source } from "@/app/markdown/query.ts";
+import {
+    fieldKey,
+    fileFieldKey,
+    type Expression,
+    type Operator,
+    type Query,
+    type Source,
+} from "@/app/markdown/query.ts";
 import type { Ulid } from "../ulid.ts";
 
 /** A note as queries see it. */
@@ -23,15 +30,13 @@ export interface QueryNote {
 
 type Value = string | string[] | undefined;
 
-/** Property names match ignoring case, spaces, - and _: `hit-points` is "Hit points". */
-const normalize = (name: string) => name.toLowerCase().replace(/[\s_-]+/g, "");
-
 /**
  * What the app knows of a note, under `file.` (as in Dataview, whose names work too), by
- * the normalized name after the dot. Every name without `file.` is a property: a note's
- * `Title` property is `Title`, its title `file.title`.
+ * `fieldKey` of the name after the dot: FILE_FIELDS and DATAVIEW_FILE_FIELDS
+ * (app/markdown/query.ts), which the parser checks. Every name without `file.` is a
+ * property: a note's `Title` property is `Title`, its title `file.title`.
  */
-const BUILTINS: Record<string, (note: QueryNote, parents: ReadonlyMap<Ulid, QueryNote>) => Value> = {
+export const BUILTINS: Record<string, (note: QueryNote, parents: ReadonlyMap<Ulid, QueryNote>) => Value> = {
     title: (note) => note.title,
     name: (note) => note.title,
     tags: (note) => note.tags,
@@ -48,17 +53,11 @@ const BUILTINS: Record<string, (note: QueryNote, parents: ReadonlyMap<Ulid, Quer
 /** Built-ins shown as days in tables and cards (they hold a time too). */
 const DAYS = new Set(["createdat", "ctime", "updatedat", "mtime"]);
 
-/** The built-in's key, for a `file.` name; null for a property's name. */
-function builtinKey(name: string): string | null {
-    const match = /^\s*file\.(.*)$/i.exec(name);
-    return match ? normalize(match[1]!) : null;
-}
-
 export function fieldValue(note: QueryNote, name: string, byId: ReadonlyMap<Ulid, QueryNote>): Value {
-    const builtin = builtinKey(name);
+    const builtin = fileFieldKey(name);
     if (builtin !== null) return BUILTINS[builtin]?.(note, byId);
-    const key = normalize(name);
-    return note.properties.find((property) => normalize(property.key) === key)?.value;
+    const key = fieldKey(name);
+    return note.properties.find((property) => fieldKey(property.key) === key)?.value;
 }
 
 /** What a field shows in a table or a card: lists joined, dates as days. */
@@ -66,7 +65,7 @@ export function displayValue(note: QueryNote, name: string, byId: ReadonlyMap<Ul
     const value = fieldValue(note, name, byId);
     if (value === undefined) return "";
     if (Array.isArray(value)) return value.join(", ");
-    const key = builtinKey(name);
+    const key = fileFieldKey(name);
     return key !== null && DAYS.has(key) ? value.slice(0, 10) : value;
 }
 

@@ -1,8 +1,8 @@
 // The query language (app/markdown/query.ts) and how it selects notes (server/query/evaluate.ts).
 import { expect, test } from "bun:test";
-import { parseQuery, QueryError } from "../app/markdown/query.ts";
+import { DATAVIEW_FILE_FIELDS, FILE_FIELDS, fieldKey, parseQuery, QueryError } from "../app/markdown/query.ts";
 import { renderMarkdown } from "../server/markdown.ts";
-import { select, type QueryNote } from "../server/query/evaluate.ts";
+import { BUILTINS, select, type QueryNote } from "../server/query/evaluate.ts";
 import type { QueryResults } from "../server/query/run.ts";
 
 /** A small space: a party of characters, a place, and the note that holds the party. */
@@ -130,7 +130,21 @@ test("where: contains for text and tags; the file.* fields, Dataview's names too
     expect(titles('where file.created_at >= "2026-12-01" and file.ctime = file.createdAt')).toHaveLength(5);
     expect(titles('where file.cday = "2026-12-01"')).toHaveLength(5);
     expect(titles('where file.owner = "bryn-player"')).toEqual(["Cassia"]);
-    expect(titles("where file.nothing")).toEqual([]);
+});
+
+test("an unknown file. name is a mistake, wherever it is", () => {
+    const message =
+        'No field "file.titel": file. has file.title, file.tags, file.createdAt, file.updatedAt, file.parent, file.owner';
+    expect(() => parseQuery('list where file.titel = "x"')).toThrow(`Line 1, column 12: ${message}`);
+    expect(() => parseQuery("table Class, file.titel")).toThrow(`Line 1, column 14: ${message}`);
+    expect(() => parseQuery("list\nsort file.titel")).toThrow(`Line 2, column 6: ${message}`);
+    expect(() => parseQuery('table "file.nothing"')).toThrow('No field "file.nothing"');
+    // Known ones in any spelling, and Dataview's; properties are never checked.
+    expect(() => parseQuery("table FILE.Created_At, file.ctime, file.cday, Whatever where Unknown")).not.toThrow();
+});
+
+test("every file. field the parser knows has a value, and no other", () => {
+    expect(Object.keys(BUILTINS).sort()).toEqual([...FILE_FIELDS, ...DATAVIEW_FILE_FIELDS].map(fieldKey).sort());
 });
 
 test("a name without file. is always a property, even one called like a built-in", () => {

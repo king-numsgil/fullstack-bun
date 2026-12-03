@@ -6,7 +6,7 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { CALLOUT_TYPES } from "@/app/markdown/callouts.ts";
 import { CONTAINERS } from "@/app/markdown/constructs.ts";
-import { OUTPUT_KINDS } from "@/app/markdown/query.ts";
+import { FILE_FIELDS, OUTPUT_KINDS } from "@/app/markdown/query.ts";
 
 const QUERY_WORDS: { label: string; detail: string }[] = [
     ...OUTPUT_KINDS.map((kind) => ({ label: kind, detail: "output, first" })),
@@ -15,7 +15,7 @@ const QUERY_WORDS: { label: string; detail: string }[] = [
         label: word,
         detail: "keyword",
     })),
-    ...["title", "tags", "createdAt", "updatedAt", "parent", "owner"].map((field) => ({
+    ...FILE_FIELDS.map((field) => ({
         label: `file.${field}`,
         detail: "field",
     })),

@@ -77,7 +77,8 @@ What the app knows (Dataview's names work too):
 | `file.parent`    |              | the title of the note it is inside, if any       |
 | `file.owner`     |              | the username of who created it (if still a user) |
 
-Any other `file.` name has no value.
+Any other `file.` name is a mistake, shown in place of the results (`file.titel`: `No field "file.titel": file. has
+file.title, ...`). Property names are never checked: a property no note has just matches nothing.
 
 ## from
 
