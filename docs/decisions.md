@@ -302,6 +302,18 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   cut-and-paste and undo safe. It runs in the server (dev and production) through an in-process `Bun.cron("@daily")`.
   It works from the `files` rows, never by listing the bucket, since dev and production share it. Cloudflare's cache
   is not purged: the goal is the bill, and cached copies expire on their own.
+- **Any file can be attached, public like images** (2026-12-03): scripts (math sims), zips and the rest, up to
+  50 MB (images stay at 10). "Private" for the user means "mine", not personal data: an unlisted address is enough,
+  so attachments go in the same public bucket, not the private one planned for the MCP. What a file is still comes
+  from its bytes: text, a zip or bytes, stored as `.txt`, `.zip`, `.bin` (so `.ts` is never served as a video
+  stream) and always with `Content-Disposition: attachment` under its own name (a link's `download` attribute does
+  nothing across sites), so an HTML or SVG file downloads rather than opening. Zips are uploaded and downloaded
+  only, not browsed. Nothing runs: a sandbox for scripts is a later idea.
+- **Notes show text attachments as code, colored on the server** (2026-12-03): `![name](address)` alone on its line
+  embeds the file; elsewhere it is a link with the size. The text of a file up to 256 KB is kept in `files.text`
+  at upload, so rendering never reads the bucket (uploads never change, so the copy never goes stale), and a note's
+  history shows exactly what each version embedded. Code fences and embeds are colored by Lezer's grammars (the
+  parsers CodeMirror uses), in the design system's colors, rather than a separate highlighter.
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
   images the MCP server will generate with TAMS, are served by an app route that checks the session and the rules
   in `server/policies.ts` before streaming them. Since the public bucket shows everything in it, they need a second

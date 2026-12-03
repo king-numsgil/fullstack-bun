@@ -1,4 +1,5 @@
-// Images uploaded into notes: who may upload, what is accepted, and the note's portrait.
+// Files uploaded into notes: who may upload, what each file is taken for, the note's
+// portrait, attachments shown in a note, and the sweep.
 // Files go to a folder under .data/ (not the bucket): it serves them at /files/<key>.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
@@ -79,16 +80,110 @@ test("only the owner and editors upload; visitors, readers and outsiders are ref
     expect(await outcome(await upload(owner, spaceId, PNG, { Origin: "https://evil.example" }))).toBe("FORBIDDEN");
 });
 
-test("only images, recognized by their bytes, and not too big", async () => {
-    // An HTML page claiming to be a PNG is still HTML.
+interface Stored {
+    id: string;
+    url: string;
+    name: string;
+    kind: string;
+    size: number;
+}
+
+test("what a file is comes from its bytes; only images show, the rest download as text, zip or bytes", async () => {
+    // An HTML page claiming to be a PNG is still HTML: stored as text, downloaded, never shown as a page.
     const html = new TextEncoder().encode("<script>alert(1)</script>");
-    expect(await outcome(await upload(owner, spaceId, html, { "Content-Type": "image/png" }))).toBe("INVALID_INPUT");
+    const page = (await (
+        await upload(owner, spaceId, html, { "Content-Type": "image/png", "X-File-Name": "evil.html" })
+    ).json()) as Stored;
+    expect(page.kind).toBe("text");
+    expect(page.url).toEndWith(".txt");
+    const served = await fetch(new URL(page.url, server.url));
+    expect(served.headers.get("content-type")).toStartWith("text/plain");
+    expect(served.headers.get("content-disposition")).toBe(
+        `attachment; filename="evil.html"; filename*=UTF-8''evil.html`,
+    );
+    expect(await served.text()).toBe("<script>alert(1)</script>");
+
     const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
-    expect(await outcome(await upload(owner, spaceId, svg))).toBe("INVALID_INPUT");
+    expect(((await (await upload(owner, spaceId, svg)).json()) as Stored).kind).toBe("text");
+    // A zip (an empty one: its directory's end only).
+    const zip = new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Uint8Array(18)]);
+    const archive = (await (await upload(owner, spaceId, zip, { "X-File-Name": "sims.zip" })).json()) as Stored;
+    expect([archive.kind, archive.url.slice(-4)]).toEqual(["zip", ".zip"]);
+    const binary = new Uint8Array([0, 1, 2, 255]);
+    expect(((await (await upload(owner, spaceId, binary)).json()) as Stored).kind).toBe("file");
+
     expect(await outcome(await upload(owner, spaceId, new Uint8Array(0)))).toBe("INVALID_INPUT");
-    const huge = new Uint8Array(11 * 1024 * 1024);
-    huge.set(PNG);
-    expect(await outcome(await upload(owner, spaceId, huge))).toBe("INVALID_INPUT");
+    // Images up to 10 MB, other files up to 50.
+    const big = new Uint8Array(11 * 1024 * 1024);
+    big.set(PNG);
+    expect(await outcome(await upload(owner, spaceId, big))).toBe("INVALID_INPUT");
+    expect(
+        ((await (await upload(owner, spaceId, new Uint8Array(11 * 1024 * 1024).fill(1))).json()) as Stored).kind,
+    ).toBe("text");
+    // Over the limit, the server answers before reading the body, so the connection drops
+    // (the editor checks the size first): the limit itself, without HTTP.
+    const [row] = await database.db<{ id: number }[]>`select id from users where username = ${owner.username}`;
+    const ownerUser = { id: row!.id, username: owner.username, role: "user" as const };
+    await expect(
+        files.upload(
+            database.db,
+            folderStorage(folder),
+            ownerUser,
+            spaceId,
+            new Uint8Array(51 * 1024 * 1024).fill(1),
+            null,
+        ),
+    ).rejects.toThrow("Files can be at most 50 MB");
+    // `?images` (a portrait) refuses the rest.
+    const portrait = await fetch(new URL(`/uploads/${spaceId}?images`, server.url), {
+        method: "POST",
+        headers: { Cookie: owner.cookie },
+        body: html,
+    });
+    expect(await outcome(portrait)).toBe("INVALID_INPUT");
+});
+
+test("a text attachment alone on its line shows as colored code; others are download links", async () => {
+    const source = "// Orbits.\nconst g = 9.81;\nexport function fall(t: number) {\n    return (g * t * t) / 2;\n}\n";
+    const script = (await (
+        await upload(owner, spaceId, new TextEncoder().encode(source), { "X-File-Name": "orbit-sim.ts" })
+    ).json()) as Stored;
+    const zip = new Uint8Array([0x50, 0x4b, 0x05, 0x06, ...new Uint8Array(18)]);
+    const archive = (await (await upload(owner, spaceId, zip, { "X-File-Name": "sims.zip" })).json()) as Stored;
+    const body = [
+        `![orbit-sim.ts](${script.url})`,
+        "",
+        `![](${archive.url})`,
+        "",
+        `Get [the sims](${archive.url}) or ![the script](${script.url}) inline.`,
+        "",
+        "```python",
+        "def f(x): return 'x' < 2",
+        "```",
+    ].join("\n");
+    const note = await as<{ id: string }>(owner, "notes.create", { spaceId, fields: fields("Sims", { body }) });
+    const { html } = await as<{ html: string }>(reader, "notes.get", { noteId: note.id });
+
+    // The script, as code: its name links to the file, with its size; TypeScript colored.
+    expect(html).toContain(
+        `<figure class="md-file"><figcaption><a class="attachment" href="${script.url}" download="orbit-sim.ts">orbit-sim.ts</a> <span class="attachment-size">(${script.size} B)</span></figcaption><pre><code class="language-ts">`,
+    );
+    expect(html).toContain('<span class="tok-keyword">const</span>');
+    expect(html).toContain('<span class="tok-comment">// Orbits.</span>');
+    expect(html).toContain('<span class="tok-typeName">number</span>');
+    // The zip alone: a card with its name.
+    expect(html).toContain(
+        `<figure class="md-file"><figcaption><a class="attachment" href="${archive.url}" download="sims.zip">sims.zip</a>`,
+    );
+    // Inside a line: links with their size.
+    expect(html).toContain(`<a href="${archive.url}" class="attachment" download="sims.zip">the sims</a> <span`);
+    expect(html).toContain(`<a class="attachment" href="${script.url}" download="orbit-sim.ts">the script</a>`);
+    // Fenced code is colored too, escaped.
+    expect(html).toContain('<pre><code class="language-python"><span class="tok-keyword">def</span>');
+    expect(html).toContain("&lt;");
+    // The sweep keeps them while a note names them.
+    const removed = await files.sweep(database.db, folderStorage(folder), Date.now() + UNUSED_FOR_MS + 60_000);
+    expect(removed.some((key) => script.url.endsWith(key) || archive.url.endsWith(key))).toBe(false);
 });
 
 test("an image is stored, served at its URL, and becomes a note's portrait", async () => {
@@ -115,9 +210,10 @@ test("an image is stored, served at its URL, and becomes a note's portrait", asy
     await as(owner, "notes.update", { noteId: note.id, fields: fields("King Numsgil") });
     expect((await as<{ portrait: unknown }>(owner, "notes.get", { noteId: note.id })).portrait).toBeNull();
 
-    // An image of another space, or no image at all, is refused.
+    // An image of another space, a file that is not an image, or no file at all, is refused.
     const elsewhere = (await (await upload(owner, otherSpaceId, PNG)).json()) as { id: string };
-    for (const portraitId of [elsewhere.id, "01ARZ3NDEKTSV4RRFFQ69G5FAV"]) {
+    const text = (await (await upload(owner, spaceId, new TextEncoder().encode("hello"))).json()) as { id: string };
+    for (const portraitId of [elsewhere.id, text.id, "01ARZ3NDEKTSV4RRFFQ69G5FAV"]) {
         const refused = await call(server.url, owner, "notes.update", {
             noteId: note.id,
             fields: fields("King Numsgil", { portraitId }),

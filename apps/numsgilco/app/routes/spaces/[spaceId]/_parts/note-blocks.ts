@@ -1,4 +1,5 @@
-// How the Markdown constructs look in a rendered note (server/blocks/ writes their HTML).
+// How the Markdown constructs, attachments and colored code look in a rendered note
+// (server/blocks/, server/attachments.ts and server/highlight.ts write their HTML).
 // Applied with `noteBody` by NoteBody; a new construct adds its rules here.
 //
 // Layouts switch on the note's own width, not the screen's (a container query): the same
@@ -186,4 +187,38 @@ export const noteBlocks = css({
         borderColor: "line",
     },
     "& .md-block-title": { textStyle: "label", color: "muted", margin: "0", marginBlockEnd: "2" },
+
+    // An attachment alone on its line (server/attachments.ts): a text file's code under its
+    // name, or the name alone, as a card.
+    "& .md-file": {
+        marginBlock: "4",
+        marginInline: "0",
+        borderWidth: "thin",
+        borderStyle: "solid",
+        borderColor: "line",
+        background: "raised",
+    },
+    "& .md-file > figcaption": { paddingBlock: "2", paddingInline: "3", fontSize: "sm" },
+    "& .md-file > pre": {
+        margin: "0",
+        maxHeight: "[32rem]",
+        overflowY: "auto",
+        borderWidth: "[0]",
+        borderBlockStartWidth: "thin",
+        background: "surface",
+    },
+    "& .attachment-size": { color: "muted", fontSize: "sm" },
+
+    // Code colored by its language (server/highlight.ts: Lezer's tok-* classes).
+    "& .tok-keyword, & .tok-operatorKeyword": { color: "rose" },
+    "& .tok-string, & .tok-string2": { color: "gold" },
+    "& .tok-number, & .tok-bool, & .tok-atom, & .tok-literal": { color: "sky" },
+    "& .tok-comment": { color: "muted", fontStyle: "italic" },
+    "& .tok-typeName, & .tok-className, & .tok-namespace, & .tok-macroName": { color: "sky" },
+    "& .tok-definition": { color: "accent" },
+    "& .tok-meta, & .tok-labelName": { color: "muted" },
+    "& .tok-invalid": { color: "danger" },
+    "& .tok-heading, & .tok-strong": { fontWeight: "bold" },
+    "& .tok-emphasis": { fontStyle: "italic" },
+    "& .tok-link, & .tok-url": { color: "accent" },
 });

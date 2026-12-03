@@ -1,7 +1,13 @@
-// Images uploaded into a space's notes. They go up through the app (POST /uploads/<space>,
-// the raw bytes as the body), which checks who is asking and what the bytes are, then
-// stores them public: pages link to their public address (cdn.numsgil.co) and the app
-// never serves them.
+// Files uploaded into a space's notes: images, and attachments (any other file). They go up
+// through the app (POST /uploads/<space>, the raw bytes as the body), which checks who is
+// asking and what the bytes are, then stores them public: pages link to their public
+// address (cdn.numsgil.co) and the app never serves them. Their links are not listed
+// anywhere, which is all the privacy they need (the user's call).
+//
+// What a file is comes from its bytes, never from its name or the browser: an image is
+// stored as one (shown in pages); anything else as text (`.txt`, text/plain), a zip, or
+// bytes (`.bin`), always downloaded under its own name, never shown by the browser, so an
+// HTML or SVG attachment cannot run as a page.
 import type { SQL } from "bun";
 import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
@@ -12,14 +18,24 @@ import { ulid, ulidSchema, type Ulid } from "./ulid.ts";
 
 export const fileId = ulidSchema;
 
+/** What a file is, from its bytes. */
+export type FileKind = "image" | "text" | "zip" | "file";
+
 /** An uploaded file, as the editor gets it back. */
 export interface UploadedFile {
     id: Ulid;
     url: string;
     name: string;
+    kind: FileKind;
+    size: number;
 }
 
-export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024;
+/** A text attachment up to this size keeps its text in the database, so notes can show it. */
+export const MAX_SHOWN_TEXT_BYTES = 256 * 1024;
+
+const megabytes = (bytes: number) => `${bytes / 1024 / 1024} MB`;
 
 /** The image types accepted, recognized by their first bytes (not by what the browser claims). */
 const IMAGE_TYPES: { ext: string; matches: (b: Uint8Array) => boolean }[] = [
@@ -47,14 +63,39 @@ export function imageExtension(bytes: Uint8Array): string | null {
     return IMAGE_TYPES.find((type) => type.matches(bytes))?.ext ?? null;
 }
 
+/** The text these bytes are, if they are UTF-8 with no NUL (which only binary files hold). */
+function textOf(bytes: Uint8Array): string | null {
+    try {
+        const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        return text.includes("\0") ? null : text;
+    } catch {
+        return null;
+    }
+}
+
+/** What the bytes are, and the extension they are stored under (which gives their type). */
+function sniff(bytes: Uint8Array): { kind: FileKind; ext: string; text: string | null } {
+    const image = imageExtension(bytes);
+    if (image) return { kind: "image", ext: image, text: null };
+    // A zip starts with a file's header, or, when empty, with the end of its directory.
+    if (startsWith(bytes, 0, [0x50, 0x4b, 0x03, 0x04]) || startsWith(bytes, 0, [0x50, 0x4b, 0x05, 0x06])) {
+        return { kind: "zip", ext: "zip", text: null };
+    }
+    const text = textOf(bytes);
+    return text === null ? { kind: "file", ext: "bin", text: null } : { kind: "text", ext: "txt", text };
+}
+
 /** A name to keep: the file's name without its folder, trimmed, at most 200 characters. */
-function cleanName(raw: string | null): string {
+function cleanName(raw: string | null, kind: FileKind): string {
     const name = (raw ?? "").split(/[\\/]/).pop()?.trim() ?? "";
-    return name === "" ? "image" : name.slice(0, 200);
+    return name === "" ? (kind === "image" ? "image" : "file") : name.slice(0, 200);
 }
 
 export const files = {
-    /** Stores an image in a space (owner and editors) and records it. */
+    /**
+     * Stores a file in a space (owner and editors) and records it. `imagesOnly`: refuse
+     * anything else (a portrait).
+     */
     async upload(
         db: SQL,
         storage: Storage,
@@ -62,28 +103,34 @@ export const files = {
         spaceId: Ulid,
         bytes: Uint8Array,
         rawName: string | null,
+        { imagesOnly = false }: { imagesOnly?: boolean } = {},
     ): Promise<UploadedFile> {
         await requireRole(db, spaceId, viewer, ["owner", "editor"]);
         if (bytes.length === 0) {
             throw new RpcError("INVALID_INPUT", "The file is empty");
         }
-        if (bytes.length > MAX_UPLOAD_BYTES) {
-            throw new RpcError("INVALID_INPUT", `Images can be at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
+        const { kind, ext, text } = sniff(bytes);
+        if (imagesOnly && kind !== "image") {
+            throw new RpcError("INVALID_INPUT", "Only PNG, JPEG, GIF, WebP and AVIF images can be used here");
         }
-        const ext = imageExtension(bytes);
-        if (!ext) {
-            throw new RpcError("INVALID_INPUT", "Only PNG, JPEG, GIF, WebP and AVIF images can be uploaded");
+        if (kind === "image" && bytes.length > MAX_IMAGE_BYTES) {
+            throw new RpcError("INVALID_INPUT", `Images can be at most ${megabytes(MAX_IMAGE_BYTES)}`);
+        }
+        if (bytes.length > MAX_ATTACHMENT_BYTES) {
+            throw new RpcError("INVALID_INPUT", `Files can be at most ${megabytes(MAX_ATTACHMENT_BYTES)}`);
         }
         const id = ulid();
         const key = `spaces/${spaceId}/${id}.${ext}`;
-        const name = cleanName(rawName);
+        const name = cleanName(rawName, kind);
         // First: without a public address, nothing is stored.
         const url = storage.publicUrl(key);
-        await storage.put(key, bytes, { public: true });
+        await storage.put(key, bytes, { public: true, download: kind === "image" ? undefined : name });
+        const shown = text !== null && bytes.length <= MAX_SHOWN_TEXT_BYTES ? text : null;
         await db`
-            insert into files (id, space_id, key, url, name, type, size, uploaded_by)
-            values (${id}, ${spaceId}, ${key}, ${url}, ${name}, ${Bun.file(key).type}, ${bytes.length}, ${viewer.id})`;
-        return { id, url, name };
+            insert into files (id, space_id, key, url, name, type, size, uploaded_by, text)
+            values (${id}, ${spaceId}, ${key}, ${url}, ${name}, ${Bun.file(key).type}, ${bytes.length},
+                ${viewer.id}, ${shown})`;
+        return { id, url, name, kind, size: bytes.length };
     },
 
     /**
@@ -128,14 +175,19 @@ export const files = {
 export const UNUSED_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** Reads a POST /uploads/<space id> request into `files.upload`'s arguments. */
-export async function readUpload(request: Request): Promise<{ spaceId: Ulid; bytes: Uint8Array; name: string | null }> {
-    const spaceId = new URL(request.url).pathname.split("/")[2] ?? "";
+export async function readUpload(
+    request: Request,
+): Promise<{ spaceId: Ulid; bytes: Uint8Array; name: string | null; imagesOnly: boolean }> {
+    const url = new URL(request.url);
+    const spaceId = url.pathname.split("/")[2] ?? "";
     if (!v.is(ulidSchema, spaceId)) {
         throw new RpcError("INVALID_INPUT", "Not a space id");
     }
+    const imagesOnly = url.searchParams.has("images");
+    const limit = imagesOnly ? MAX_IMAGE_BYTES : MAX_ATTACHMENT_BYTES;
     const length = Number(request.headers.get("content-length") ?? "0");
-    if (length > MAX_UPLOAD_BYTES) {
-        throw new RpcError("INVALID_INPUT", `Images can be at most ${MAX_UPLOAD_BYTES / 1024 / 1024} MB`);
+    if (length > limit) {
+        throw new RpcError("INVALID_INPUT", `${imagesOnly ? "Images" : "Files"} can be at most ${megabytes(limit)}`);
     }
     const header = request.headers.get("x-file-name");
     let name: string | null = null;
@@ -144,5 +196,5 @@ export async function readUpload(request: Request): Promise<{ spaceId: Ulid; byt
     } catch {
         name = header;
     }
-    return { spaceId, bytes: new Uint8Array(await request.arrayBuffer()), name };
+    return { spaceId, bytes: new Uint8Array(await request.arrayBuffer()), name, imagesOnly };
 }

@@ -6,7 +6,7 @@ import { RpcError } from "@numsgil/framework/errors";
 import { messageFor } from "@/app/errors.ts";
 import { navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
-import { uploadImage, type Uploaded } from "@/app/upload.ts";
+import { uploadFile, type Portrait } from "@/app/upload.ts";
 import { EditorRail, FileButton, type Property, type Visibility } from "./editor-rail.tsx";
 import { ConflictDialog, type Conflict } from "./conflict-dialog.tsx";
 import { InsertMenu } from "./insert-menu.tsx";
@@ -26,7 +26,7 @@ export interface EditorFields {
     properties: Property[];
     visibility: Visibility;
     sharedWith: number[];
-    portrait: Uploaded | null;
+    portrait: Portrait | null;
     /** The note's version when the editor opened (none for a new note): a save from it catches saves since. */
     version?: number;
 }
@@ -133,7 +133,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
         setUploadingPortrait(true);
         setError(null);
         try {
-            setPortrait(await uploadImage(props.spaceId, file));
+            setPortrait(await uploadFile(props.spaceId, file, { imagesOnly: true }));
         } catch (failure) {
             setError(messageFor(failure));
         } finally {
@@ -145,7 +145,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
         const files = [...(input.files ?? [])];
         input.value = "";
         setError(null);
-        editor?.insertImages(files);
+        editor?.insertFiles(files);
     }
 
     // The preview follows the text, a moment after typing stops.
@@ -298,7 +298,14 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     ))}
                 </div>
                 <InsertMenu onPick={(snippet) => editor?.insertSnippet(snippet)} />
-                <FileButton id="note-image-input" label="Image…" tone="ghost" disabled={false} onFile={insertChosen} />
+                <FileButton
+                    id="note-attach-input"
+                    label="Attach…"
+                    tone="ghost"
+                    multiple
+                    disabled={false}
+                    onFile={insertChosen}
+                />
                 <span class={styles.spacer} />
                 <button type="button" class={button({ tone: "ghost", size: "sm" })} onClick={cancel}>
                     Cancel
@@ -342,7 +349,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                                     setBody(text);
                                     if (mode() !== "write") refreshPreview(300);
                                 }}
-                                upload={(file) => uploadImage(props.spaceId, file)}
+                                upload={(file) => uploadFile(props.spaceId, file)}
                                 onUploading={setUploadingText}
                                 onError={(failure) => setError(messageFor(failure))}
                                 api={(api) => (editor = api)}

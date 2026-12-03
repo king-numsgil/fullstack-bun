@@ -208,7 +208,7 @@ test("images: a portrait in the rail, and one in the text", async () => {
     await choosePng("#note-portrait-input", "bench.png");
     await waitFor(`${q("#note-portrait-preview")}?.getAttribute("src")?.startsWith("/files/spaces/")`);
     await writeText("The bench:");
-    await choosePng("#note-image-input", "laser setup.png");
+    await choosePng("#note-attach-input", "laser setup.png");
     // The Markdown goes in on a line of its own, and the preview shows the image.
     await waitFor(
         `/^The bench:\\n\\n!\\[laser setup\\]\\(\\/files\\/spaces\\/.+\\.png\\)$/.test(${bodyValue}) && !!${q("#note-preview img")}`,

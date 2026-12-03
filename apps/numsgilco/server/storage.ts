@@ -18,6 +18,18 @@ export interface PutOptions {
      * so private files need a bucket of their own.
      */
     public?: boolean;
+    /**
+     * Opened, it downloads under this name instead of showing in the browser
+     * (Content-Disposition: attachment). For attachments: their address is on another site
+     * than the app's pages, where a link's `download` attribute does nothing.
+     */
+    download?: string | undefined;
+}
+
+/** A Content-Disposition that downloads as `name`: plain ASCII for old clients, UTF-8 for the rest. */
+export function attachmentDisposition(name: string): string {
+    const ascii = name.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+    return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
 }
 
 export interface Storage {
@@ -57,6 +69,8 @@ export function s3Storage(client: Bun.S3Client = Bun.s3, publicBase = process.en
             await client.write(checkKey(key), data, {
                 type: typeOf(key),
                 acl: options?.public ? "public-read" : "private",
+                contentDisposition:
+                    options?.download === undefined ? undefined : attachmentDisposition(options.download),
             });
         },
         async get(key) {
@@ -89,10 +103,14 @@ export function s3Storage(client: Bun.S3Client = Bun.s3, publicBase = process.en
  */
 export function folderStorage(root: string): Storage {
     const path = (key: string) => join(root, checkKey(key));
+    // Download names, in memory: a folder is for tests, which serve what they stored.
+    const downloads = new Map<string, string>();
     return {
-        async put(key, data) {
+        async put(key, data, options) {
             await mkdir(dirname(path(key)), { recursive: true });
             await Bun.write(path(key), data);
+            if (options?.download === undefined) downloads.delete(key);
+            else downloads.set(key, options.download);
         },
         async get(key) {
             const file = Bun.file(path(key));
@@ -112,7 +130,11 @@ export function folderStorage(root: string): Storage {
             const key = decodeURIComponent(new URL(request.url).pathname.replace(/^\/files\//, ""));
             try {
                 const file = Bun.file(path(key));
-                return (await file.exists()) ? new Response(file) : new Response("Not found", { status: 404 });
+                if (!(await file.exists())) return new Response("Not found", { status: 404 });
+                const download = downloads.get(key);
+                return new Response(file, {
+                    headers: download === undefined ? {} : { "Content-Disposition": attachmentDisposition(download) },
+                });
             } catch {
                 return new Response("Not found", { status: 404 });
             }

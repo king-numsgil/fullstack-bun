@@ -47,7 +47,10 @@ export function startServer(options: ServerOptions) {
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
     const sameOrigin = createOriginCheck();
 
-    /** POST /uploads/<space id>: an image, the raw bytes as the body, its name in X-File-Name. */
+    /**
+     * POST /uploads/<space id>: a file, the raw bytes as the body, its name in X-File-Name.
+     * `?images`: images only (a portrait).
+     */
     async function upload(request: Request): Promise<Response> {
         try {
             if (!sameOrigin(request)) {
@@ -60,8 +63,10 @@ export function startServer(options: ServerOptions) {
             if (!storage) {
                 throw new RpcError("INTERNAL", "Uploads are not set up on this server (no S3_BUCKET)");
             }
-            const { spaceId, bytes, name } = await readUpload(request);
-            return Response.json(await files.upload(options.db, storage, ctx.user, spaceId, bytes, name));
+            const { spaceId, bytes, name, imagesOnly } = await readUpload(request);
+            return Response.json(
+                await files.upload(options.db, storage, ctx.user, spaceId, bytes, name, { imagesOnly }),
+            );
         } catch (error) {
             const payload = toPayload(error, !isProduction);
             if (!(error instanceof RpcError)) {

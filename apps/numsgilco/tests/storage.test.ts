@@ -89,4 +89,18 @@ describe.skipIf(!configured)("the bucket (from .env)", () => {
             await s3Storage().remove(key);
         }
     });
+
+    test.skipIf(!process.env.S3_PUBLIC_URL)("an attachment downloads under its own name", async () => {
+        const key = `${prefix}/attachment.txt`;
+        await s3Storage().put(key, "const g = 9.81;", { public: true, download: "orbit sim é.ts" });
+        try {
+            const response = await fetch(s3Storage().publicUrl(key));
+            expect(response.headers.get("content-type")).toStartWith("text/plain");
+            expect(response.headers.get("content-disposition")).toBe(
+                `attachment; filename="orbit sim _.ts"; filename*=UTF-8''orbit%20sim%20%C3%A9.ts`,
+            );
+        } finally {
+            await s3Storage().remove(key);
+        }
+    });
 });

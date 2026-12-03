@@ -155,6 +155,9 @@ In this order; the user agreed to the plan:
   `numsgilco-r2` is public), so a second set of S3 variables or a second `S3Client`.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.
 - **GM-only parts inside a shared note**: today a note is shared whole.
+- **Attachments and code** (done 2026-12-03; see `docs/decisions.md`). Left for later: the editor does not color
+  code inside fences (the rendered note does); languages without a Lezer grammar stay plain (`server/highlight.ts`);
+  a text file over 256 KB shows as a card, not code.
 - **Property templates** per kind of note (a character, a formula sheet).
 - **Search is `ilike`** on title and body, fine for one person's notes; Postgres full-text search when it is not.
 - **A whole space refetches on any change in it** (one `space:<id>` tag): cheap at a person's scale. With 2000

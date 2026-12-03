@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import { css } from "@/styled-system/css";
 import { button, field, panel } from "@/styled-system/recipes";
-import type { Uploaded } from "@/app/upload.ts";
+import type { Portrait } from "@/app/upload.ts";
 import { railStyles } from "./rail-styles.ts";
 import { TagInput } from "./tag-input.tsx";
 
@@ -47,6 +47,9 @@ export function FileButton(props: {
     label: string;
     disabled: boolean;
     tone?: "ghost";
+    /** The file picker's filter (`accept`); any file when absent. */
+    accept?: string;
+    multiple?: boolean;
     onFile: (input: HTMLInputElement) => void;
 }) {
     const look = () => (props.tone === "ghost" ? button({ tone: "ghost", size: "sm" }) : button({ size: "sm" }));
@@ -56,7 +59,8 @@ export function FileButton(props: {
             <input
                 id={props.id}
                 type="file"
-                accept={IMAGE_TYPES}
+                accept={props.accept}
+                multiple={props.multiple}
                 class={styles.file}
                 disabled={props.disabled}
                 onChange={(event) => props.onFile(event.currentTarget)}
@@ -67,8 +71,8 @@ export function FileButton(props: {
 
 /** The editor's rail: what the note's page shows beside the text, editable, in the same place. */
 export function EditorRail(props: {
-    portrait: Uploaded | null;
-    setPortrait: (image: Uploaded | null) => void;
+    portrait: Portrait | null;
+    setPortrait: (image: Portrait | null) => void;
     uploadPortrait: (input: HTMLInputElement) => void;
     uploading: boolean;
     properties: Property[];
@@ -104,6 +108,7 @@ export function EditorRail(props: {
                         id="note-portrait-input"
                         label={props.portrait ? "Replace…" : "Upload an image…"}
                         disabled={props.uploading}
+                        accept={IMAGE_TYPES}
                         onFile={props.uploadPortrait}
                     />
                     <Show when={props.portrait}>

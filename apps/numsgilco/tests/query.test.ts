@@ -132,7 +132,7 @@ test("rendering: list, table and cards; an empty result; a mistake", () => {
                 { ok: true, query, notes: select(query, NOTES, self), byId: new Map(NOTES.map((n) => [n.id, n])) },
             ],
         ]);
-        return renderMarkdown(body, () => null, results);
+        return renderMarkdown(body, () => null, { queries: results });
     };
     expect(render("list Class from [[Party]]")).toBe(
         '<ul class="md-query md-query-list"><li><a href="/n/A">Aldric</a> <span class="md-query-values">Fighter</span></li><li><a href="/n/B">Bryn</a> <span class="md-query-values">Wizard</span></li></ul>\n',
@@ -146,11 +146,9 @@ test("rendering: list, table and cards; an empty result; a mistake", () => {
     expect(cards).toContain('<span class="md-query-card-tags">character · npc</span>');
     expect(render('list where title = "Nobody"')).toContain("No notes match this query.");
 
-    const broken = renderMarkdown(
-        "```query\nlist from nowhere\n```",
-        () => null,
-        new Map([["list from nowhere", { ok: false, error: "Line 1, column 11: oops <b>" }]]),
-    );
+    const broken = renderMarkdown("```query\nlist from nowhere\n```", () => null, {
+        queries: new Map([["list from nowhere", { ok: false, error: "Line 1, column 11: oops <b>" }]]),
+    });
     expect(broken).toContain("This query has a mistake");
     expect(broken).toContain("oops &lt;b&gt;");
 });

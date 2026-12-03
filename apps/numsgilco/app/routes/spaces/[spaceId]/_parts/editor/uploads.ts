@@ -1,9 +1,10 @@
-// Images into the text: pasted, dropped, or chosen with the toolbar's button. Each goes on
+// Files into the text: pasted, dropped, or chosen with the toolbar's button. Each goes on
 // a line of its own. While it uploads, the text holds a placeholder (`![name](uploading:id)`,
-// shown as "Uploading name…"), replaced by the image's Markdown when it is stored or removed
-// if the upload fails, wherever editing has moved it meanwhile.
+// shown as "Uploading name…"), replaced by the file's Markdown (`fileMarkdown`: an image,
+// a text file shown as code, or a download link) when it is stored or removed if the
+// upload fails, wherever editing has moved it meanwhile.
 import { EditorView } from "@codemirror/view";
-import { imageMarkdown, type Uploaded } from "@/app/upload.ts";
+import { fileMarkdown, type Uploaded } from "@/app/upload.ts";
 import { insertBlock } from "./insert.ts";
 
 /** Uploads a file into the space; throws with a message for the person. */
@@ -17,7 +18,7 @@ function replaceText(view: EditorView, text: string, insert: string): void {
     }
 }
 
-/** Uploads the images among `files` one after another, each placeholder first at `at`. */
+/** Uploads `files` one after another, each placeholder first at `at`. */
 export async function uploadInto(
     view: EditorView,
     files: readonly File[],
@@ -26,7 +27,7 @@ export async function uploadInto(
     at = view.state.selection.main.head,
 ): Promise<void> {
     const placeholders = files.map((file) => {
-        const name = file.name.replace(/[[\]\\]/g, "") || "image";
+        const name = file.name.replace(/[[\]\\]/g, "") || "file";
         return { file, text: `![${name}](uploading:${crypto.randomUUID()})` };
     });
     if (placeholders.length === 0) {
@@ -35,7 +36,7 @@ export async function uploadInto(
     insertBlock(view, placeholders.map((p) => p.text).join("\n\n"), { from: at });
     for (const { file, text } of placeholders) {
         try {
-            replaceText(view, text, imageMarkdown(await upload(file)));
+            replaceText(view, text, fileMarkdown(await upload(file)));
         } catch (failure) {
             replaceText(view, text, "");
             onError(failure);
@@ -43,28 +44,25 @@ export async function uploadInto(
     }
 }
 
-const images = (list: FileList | null | undefined): File[] =>
-    [...(list ?? [])].filter((file) => file.type.startsWith("image/"));
-
 /**
- * Pasted or dropped image files go to `onImages`, with where they land (the cursor, or
- * where they were dropped); other pastes and drops are left to the editor.
+ * Pasted or dropped files go to `onFiles`, with where they land (the cursor, or where they
+ * were dropped); pastes and drops of text are left to the editor.
  */
-export function pasteAndDrop(onImages: (view: EditorView, files: File[], at: number) => void) {
+export function pasteAndDrop(onFiles: (view: EditorView, files: File[], at: number) => void) {
     return EditorView.domEventHandlers({
         paste(event, view) {
-            const files = images(event.clipboardData?.files);
+            const files = [...(event.clipboardData?.files ?? [])];
             if (files.length === 0) return false;
             event.preventDefault();
-            onImages(view, files, view.state.selection.main.head);
+            onFiles(view, files, view.state.selection.main.head);
             return true;
         },
         drop(event, view) {
-            const files = images(event.dataTransfer?.files);
+            const files = [...(event.dataTransfer?.files ?? [])];
             if (files.length === 0) return false;
             event.preventDefault();
             const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
-            onImages(view, files, at);
+            onFiles(view, files, at);
             return true;
         },
     });

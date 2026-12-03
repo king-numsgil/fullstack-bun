@@ -5,7 +5,7 @@ import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
-import { runQueries } from "./query/run.ts";
+import { loadRenderData } from "./render.ts";
 import {
     canEdit,
     notesEditableBy,
@@ -219,7 +219,8 @@ async function checkPortrait(tx: SQL, spaceId: Ulid, fileId: Ulid | null): Promi
     if (fileId === null) {
         return;
     }
-    const [file] = await tx<{ id: Ulid }[]>`select id from files where id = ${fileId} and space_id = ${spaceId}`;
+    const [file] = await tx<{ id: Ulid }[]>`
+        select id from files where id = ${fileId} and space_id = ${spaceId} and type like 'image/%'`;
     if (!file) {
         throw new RpcError("INVALID_INPUT", `No image ${fileId} in this space`);
     }
@@ -291,7 +292,7 @@ export const notes = {
         const editor = role !== null && canEdit(role);
         const visible = notesVisibleTo(db, viewer);
 
-        const [ancestors, children, backlinks, resolve, sharedWith, queries] = await Promise.all([
+        const [ancestors, children, backlinks, resolve, sharedWith, data] = await Promise.all([
             db<NoteRef[]>`
                 with recursive chain as (
                     select parent_id as id, 1 as depth from notes where id = ${id}
@@ -315,13 +316,13 @@ export const notes = {
                     select u.id as "userId", u.username from note_shares s join users u on u.id = s.user_id
                     where s.note_id = ${id} order by lower(u.username)`
                 : Promise.resolve(null),
-            runQueries(db, viewer, note.spaceId, id, note.body),
+            loadRenderData(db, viewer, note.spaceId, id, note.body),
         ]);
 
         return {
             ...note,
             createdAt: ulidTime(note.id),
-            html: renderMarkdown(note.body, resolve, queries),
+            html: renderMarkdown(note.body, resolve, data),
             ancestors,
             children,
             backlinks,
@@ -450,11 +451,11 @@ export const notes = {
      */
     async preview(db: SQL, viewer: SessionUser, spaceId: Ulid, body: string, noteId: Ulid | null): Promise<string> {
         await requireRole(db, spaceId, viewer, ["owner", "editor"]);
-        const [resolve, queries] = await Promise.all([
+        const [resolve, data] = await Promise.all([
             linkResolver(db, viewer, spaceId, body, true),
-            runQueries(db, viewer, spaceId, noteId, body),
+            loadRenderData(db, viewer, spaceId, noteId, body),
         ]);
-        return renderMarkdown(body, resolve, queries);
+        return renderMarkdown(body, resolve, data);
     },
 
     /** Notes whose title or body contains `text` (ignoring case), titles first. */

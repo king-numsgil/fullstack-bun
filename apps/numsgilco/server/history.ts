@@ -6,7 +6,7 @@ import { RpcError } from "@numsgil/framework/errors";
 import { linkResolver, notes, refusal, type Property } from "./notes.ts";
 import { notesEditableBy, type Visibility } from "./policies.ts";
 import { renderMarkdown } from "./markdown.ts";
-import { runQueries } from "./query/run.ts";
+import { loadRenderData } from "./render.ts";
 import type { Ulid } from "./ulid.ts";
 import type { VersionReason } from "./versions.ts";
 
@@ -62,11 +62,11 @@ export const history = {
             from note_versions v left join users u on u.id = v.saved_by
             where v.note_id = ${noteId} and v.version = ${version}`;
         if (!found) throw new RpcError("NOT_FOUND", `No version ${version} of this note`);
-        const [resolve, queries] = await Promise.all([
+        const [resolve, data] = await Promise.all([
             linkResolver(db, viewer, note.spaceId, found.body, true),
-            runQueries(db, viewer, note.spaceId, noteId, found.body),
+            loadRenderData(db, viewer, note.spaceId, noteId, found.body),
         ]);
-        return { ...found, html: renderMarkdown(found.body, resolve, queries) };
+        return { ...found, html: renderMarkdown(found.body, resolve, data) };
     },
 
     /**

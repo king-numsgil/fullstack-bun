@@ -5,7 +5,7 @@ import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { renderMarkdown } from "./markdown.ts";
-import { runQueries } from "./query/run.ts";
+import { loadRenderData } from "./render.ts";
 import { linkResolver } from "./notes.ts";
 import { canEdit, requireRole, type SpaceRole } from "./policies.ts";
 import { ulid, ulidSchema, type Ulid } from "./ulid.ts";
@@ -54,15 +54,15 @@ export const spaces = {
         if (!space) {
             throw new RpcError("NOT_FOUND", `No space ${id}`);
         }
-        const [resolve, queries] = await Promise.all([
+        const [resolve, data] = await Promise.all([
             linkResolver(db, viewer, id, space.description, canEdit(role)),
-            runQueries(db, viewer, id, null, space.description),
+            loadRenderData(db, viewer, id, null, space.description),
         ]);
         return {
             id: space.id,
             name: space.name,
             role,
-            html: renderMarkdown(space.description, resolve, queries),
+            html: renderMarkdown(space.description, resolve, data),
             description: role === "owner" ? space.description : null,
         };
     },

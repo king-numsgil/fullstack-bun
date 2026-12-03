@@ -5,9 +5,22 @@
 import temml from "temml";
 import { findBlocks } from "@/app/markdown/blocks.ts";
 import { extractMath, type MathRange } from "@/app/markdown/math.ts";
+import { attachmentBlock, attachmentInline, sizeNote, type Attachment, type Attachments } from "./attachments.ts";
 import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
 import type { BlockContext } from "./blocks/types.ts";
+import { highlight } from "./highlight.ts";
 import type { QueryResults } from "./query/run.ts";
+
+/**
+ * What a body needs from the database to render, fetched before (rendering is synchronous):
+ * `loadRenderData` in server/render.ts. Missing parts render as if the body had none.
+ */
+export interface RenderData {
+    /** The outcomes of its ```query blocks, by source. */
+    queries?: QueryResults;
+    /** The attachments it names, by address. */
+    attachments?: Attachments;
+}
 
 /** Where a [[link]] goes: a note, or the page that creates it. Null renders plain text. */
 export interface LinkTarget {
@@ -156,20 +169,22 @@ const MAX_DEPTH = 8;
  * Markdown, then each token's paragraph becomes its construct's HTML (server/blocks/).
  * Constructs render their contents with this same function, so blocks nest.
  *
- * `queries`: the outcomes of the body's ```query blocks, run first (server/query/run.ts).
+ * `data`: what the body's queries found and the attachments it names (`RenderData`).
  */
 export function renderMarkdown(
     body: string,
     resolve: (title: string) => LinkTarget | null,
-    queries: QueryResults = new Map(),
+    data: RenderData = {},
 ): string {
+    const queries = data.queries ?? new Map();
+    const attachments = data.attachments ?? new Map();
     const run = crypto.randomUUID().slice(0, 8);
     let ids = 0;
 
     const renderAt = (source: string, depth: number): string => {
         const blocks = depth >= MAX_DEPTH ? [] : findBlocks(source, FENCE_NAMES);
         if (blocks.length === 0) {
-            return renderPlain(source, resolve);
+            return renderPlain(source, resolve, attachments);
         }
         const ctx: BlockContext = {
             render: (markdown) => renderAt(markdown, depth + 1),
@@ -193,7 +208,7 @@ export function renderMarkdown(
             parts.push(rendererFor(block).render(block, ctx));
         });
         text += source.slice(at);
-        return renderPlain(text, resolve).replace(
+        return renderPlain(text, resolve, attachments).replace(
             new RegExp(`<p>BLOCKx${nonce}x(\\d+)x</p>\\n?|BLOCKx${nonce}x(\\d+)x`, "g"),
             (_whole, inParagraph: string | undefined, bare: string | undefined) =>
                 parts[Number(inParagraph ?? bare)] ?? "",
@@ -202,11 +217,17 @@ export function renderMarkdown(
     return renderAt(body, 0);
 }
 
-/** Markdown with [[links]] and math, without blocks. */
-function renderPlain(body: string, resolve: (title: string) => LinkTarget | null): string {
+/** A fenced code block as Bun.markdown writes it: its language, then its escaped text. */
+const CODE_BLOCK = /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g;
+
+/** Markdown with [[links]], math, attachments and colored code, without blocks. */
+function renderPlain(body: string, resolve: (title: string) => LinkTarget | null, attachments: Attachments): string {
     // A token no note can contain: letters and digits only, so Markdown leaves it alone.
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const token = (n: number) => `MATHx${nonce}x${n}x`;
+    // Attachments written as images: each becomes a token, then a block when it is alone in
+    // its paragraph, else a link.
+    const embedded: { file: Attachment; label: string }[] = [];
     const { text, math } = extractMath(body, token);
     const pattern = new RegExp(`MATHx${nonce}x(\\d+)x`, "g");
     // Math in an attribute (an image's alt, a link's address) goes back to its TeX: MathML
@@ -245,22 +266,54 @@ function renderPlain(body: string, resolve: (title: string) => LinkTarget | null
         })
         .on("a[href]", {
             element(element) {
-                if (!isSafeUrl(element.getAttribute("href") ?? "", ["http:", "https:", "mailto:"])) {
+                const href = element.getAttribute("href") ?? "";
+                if (!isSafeUrl(href, ["http:", "https:", "mailto:"])) {
                     element.removeAttribute("href");
+                    return;
+                }
+                const file = attachments.get(decodeEntities(href));
+                if (file) {
+                    element.setAttribute("class", "attachment");
+                    element.setAttribute("download", file.name);
+                    element.after(sizeNote(file), { html: true });
                 }
             },
         })
         .on("img[src]", {
             element(element) {
-                if (!isSafeUrl(element.getAttribute("src") ?? "", ["http:", "https:"])) {
+                const src = element.getAttribute("src") ?? "";
+                if (!isSafeUrl(src, ["http:", "https:"])) {
                     element.removeAttribute("src");
+                    return;
+                }
+                const file = attachments.get(decodeEntities(src));
+                if (file) {
+                    const label = asTex(decodeEntities(element.getAttribute("alt") ?? ""));
+                    element.replace(`FILEx${nonce}x${embedded.push({ file, label }) - 1}x`);
                 }
             },
         })
-        .transform(Bun.markdown.html(text, MARKDOWN_OPTIONS));
+        .transform(Bun.markdown.html(text, MARKDOWN_OPTIONS))
+        .replace(CODE_BLOCK, (_whole, language: string | undefined, code: string) => {
+            const lang = decodeEntities(language ?? "");
+            const kind = lang ? ` class="language-${escapeAttribute(lang)}"` : "";
+            return `<pre><code${kind}>${highlight(decodeEntities(code), lang)}</code></pre>`;
+        })
+        .replace(
+            new RegExp(`<p>FILEx${nonce}x(\\d+)x</p>\\n?|FILEx${nonce}x(\\d+)x`, "g"),
+            (whole, alone: string | undefined, inline: string | undefined) => {
+                const found = embedded[Number(alone ?? inline)];
+                if (!found) return whole;
+                return alone !== undefined
+                    ? attachmentBlock(found.file, found.label)
+                    : attachmentInline(found.file, found.label);
+            },
+        );
 
     return html.replace(pattern, (whole, n: string) => {
         const piece = math[Number(n)];
         return piece ? renderMath(piece) : whole;
     });
 }
+
+const escapeAttribute = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);

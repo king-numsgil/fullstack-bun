@@ -18,10 +18,20 @@ document and physics research): keep names and features general.
   `folderStorage(dir)` (tests, under `.data/test-files/`, served at `/files/*`). `storageFromEnv()` picks: the bucket
   in dev and production, a folder whenever `NODE_ENV` is "test". On R2 the whole bucket is public through that
   domain: `put`'s `public` option changes nothing there.
-- `server/files.ts`: image uploads. `POST /uploads/<space id>` is a plain route in `server.ts`, not a procedure (the
-  body is the raw file), so it checks the origin, the session and the role itself. Uploads are public; `files` rows
-  keep each one's URL. `files.sweep` deletes uploads unused for a day, run daily by `server.ts` (not in tests). A new
-  place that can hold an image (a column, another table) must be added to its "in use" query.
+- `server/files.ts`: uploads. `POST /uploads/<space id>` is a plain route in `server.ts`, not a procedure (the
+  body is the raw file), so it checks the origin, the session and the role itself (`?images`: images only, for
+  portraits). What a file is comes from its bytes: an image (10 MB), else text, a zip or bytes (50 MB), stored as
+  `.txt`, `.zip`, `.bin` and always downloaded under its own name (Content-Disposition), so an HTML or SVG file
+  never opens as a page. A text file up to 256 KB also keeps its text in `files.text`, for notes to show it.
+  Uploads are public, their unlisted address being enough (the user's call); `files` rows keep each one's URL.
+  `files.sweep` deletes uploads unused for a day, run daily by `server.ts` (not in tests). A new place that can
+  hold a file (a column, another table) must be added to its "in use" query.
+- `server/attachments.ts`, `server/highlight.ts`: how notes show non-image uploads and code. `![name](address)`
+  alone on its line shows a text attachment as code (a zip or other file as a card), anywhere else it is a download
+  link with its size. Code is colored on the server by Lezer's grammars (`tok-*` classes, colors in
+  `_parts/note-blocks.ts`); a language is a line in `highlight.ts`'s `PARSERS`.
+- `server/render.ts`: `loadRenderData`, what a body needs from the database before `renderMarkdown` (synchronous)
+  runs: its queries' results and the attachments it names. Every caller of `renderMarkdown` uses it.
 - `app/markdown/`: Markdown code shared by the server and the browser (no Bun or DOM APIs). `math.ts` finds the
   math; the renderer and the editor's live preview both use it, so they agree on what is math. `blocks.ts` is the
   generic block syntax every extension uses (`:::name` containers, Obsidian callouts, named fences);
@@ -33,18 +43,18 @@ document and physics research): keep names and features general.
   `:::name` renders as a plain box. Adding one: "Adding to the notes" below.
 - **Queries** (` ```query `, a Dataview subset): `app/markdown/query.ts` parses them (shared, for the editor
   too), `server/query/evaluate.ts` selects and sorts, `server/query/outputs.ts` renders list, table and cards (a new
-  output kind is an entry there), `server/query/run.ts` runs a body's queries before it renders. Every caller of
-  `renderMarkdown` that may show a query runs `runQueries` first and passes the results (`notes.get`, `notes.preview`,
-  `spaces.get`). Queries see the space's notes through `notesVisibleTo`, never the note they are in; results stay
+  output kind is an entry there), `server/query/run.ts` runs a body's queries before it renders (through
+  `loadRenderData`). Queries see the space's notes through `notesVisibleTo`, never the note they are in; results stay
   live because those procedures follow the space's tag. Properties are text: `<` and `>` compare two numbers, two
   dates or two texts, never a mix.
 - The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
-  page, with a sticky bar: the view, Insert, Image, Cancel and Save), `insert-menu.tsx` (a `popover`),
+  page, with a sticky bar: the view, Insert, Attach, Cancel and Save), `insert-menu.tsx` (a `popover`),
   `editor-rail.tsx`, `tag-input.tsx` and `places.ts` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
   `insert.ts` puts blocks on lines of their own,
   `live-preview.ts` draws math, images and `[[links]]` in place of their source when the cursor is elsewhere,
   `complete.ts` completes `[[`, `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
-  in their tone), `uploads.ts` pastes and drops images, `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
+  in their tone), `uploads.ts` pastes and drops files (`fileMarkdown` in `app/upload.ts` writes each kind's
+  Markdown), `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
 - **History, conflicts and the trash**: `server/versions.ts` writes `note_versions` (a full copy after each create,
   save, rename rewrite, restore and untrash; `notes.version` is the latest). Anything that changes a note's content
   bumps `version` in the same statement and calls `recordVersion` in the same transaction. `notes.update` takes a
@@ -85,13 +95,15 @@ box, a layout), ` ```name ` when it is data of its own (a map's pins, a calendar
 5. A test in `tests/blocks.test.ts` (render a body, check the HTML), and an example in the dev space's kitchen-sink
    note.
 
-Images it names by upload URL are already kept by the upload sweep, which looks for each file's id in note bodies.
+Files it names by upload URL are already kept by the upload sweep, which looks for each file's id in note bodies.
+Code it shows goes through `highlight(code, language)` (`server/highlight.ts`).
 
 **A construct that needs data from the database** (notes with a `location` property for a map, events for a
 calendar). Renderers are synchronous and get no database: the data is fetched before rendering and handed in
 through `BlockContext`, as queries are. Follow `server/query/run.ts`: a function that finds the construct's
-sources in a body and fetches what they need through `notesVisibleTo`, called by every caller of `renderMarkdown`
-(`notes.get`, `notes.preview`, `spaces.get`), with a new `BlockContext` field to read the result. For the page to
+sources in a body and fetches what they need through `notesVisibleTo`. Add its result to `RenderData`
+(`server/markdown.ts`), load it in `loadRenderData` (`server/render.ts`, which every caller of `renderMarkdown`
+uses), and give `BlockContext` a field to read it. For the page to
 stay live, the data must be covered by the tags those procedures already follow (the space's tag covers its notes).
 Add the new way to reach notes to `tests/access.test.ts`.
 
@@ -110,7 +122,7 @@ and the editor's completion follow) and a renderer in `OUTPUTS` (`server/query/o
 `server/query/evaluate.ts` decide what a property's text is and how two values compare. A fantasy calendar's dates
 belong there, read through the space's calendar. Where a space keeps such settings is not decided yet: ask.
 
-**Anything else that touches notes**: a new place that can hold an image goes in the sweep's "in use" query
+**Anything else that touches notes**: a new place that can hold a file goes in the sweep's "in use" query
 (`server/files.ts`). Anything that changes a note's content bumps `version` and calls `recordVersion` (History,
 above). Anything that returns notes goes through `notesVisibleTo`.
 

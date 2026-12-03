@@ -29,6 +29,8 @@ const noteTitles = StateField.define<Set<string> | null>({
 const WIKILINK = /\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g;
 /** `![alt](url)`, the address optionally in angle brackets. */
 const IMAGE = /^!\[([^\]]*)\]\(\s*<?([^)\s>]*)>?/;
+/** An upload that is not an image (server/files.ts stores those as .txt, .zip or .bin): its source stays. */
+const ATTACHMENT = /\/spaces\/[0-9A-Z]{26}\/[0-9A-Z]{26}\.(txt|zip|bin)$/;
 const CODE = new Set(["InlineCode", "FencedCode", "CodeBlock"]);
 /** Marks hidden while the cursor is outside the span they belong to. */
 const SPAN_MARKS = new Set(["EmphasisMark", "StrikethroughMark", "CodeMark"]);
@@ -87,7 +89,7 @@ function build(state: EditorState): DecorationSet {
                             node.to,
                             Decoration.replace({ widget: new UploadingWidget(match?.[1] ?? "") }),
                         );
-                    } else if (/^(https?:\/\/|\/)/.test(url)) {
+                    } else if (/^(https?:\/\/|\/)/.test(url) && !ATTACHMENT.test(url)) {
                         replace(
                             node.from,
                             node.to,
