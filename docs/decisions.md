@@ -278,3 +278,13 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   (`numsgilco-spaces`, `tor1`) through `Bun.s3`, its keys in the app's git-ignored `.env`. Tests use a folder under
   `.data/` behind the same interface, so they run offline, except one test file that checks the real Space the way a
   first manual check did (write, read back, signed link opens, bare address refused, delete).
+- **Files uploaded into notes are public, served by the Space's CDN** (2026-12-02): portraits, maps and the like
+  go up public-read and pages link to `https://numsgilco-spaces.tor1.cdn.digitaloceanspaces.com/<key>`, so the app
+  never serves them. Why not private: measured, the CDN refuses every signed link (`SignatureDoesNotMatch`, the
+  signature covers the host it rewrites), and serves and caches public files (`MISS`, then `HIT`). Accepted: the
+  note's text stays private in the database and app, but anyone with an image's URL can open it, a reader removed
+  from a space keeps the URLs they saw, and a deleted image stays cached until it expires or is purged. Keys are
+  unguessable (ids, not titles).
+- **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
+  images the MCP server will generate with TAMS, stay private in the Space and are served by an app route that
+  checks the session and the rules in `server/policies.ts` before streaming them.

@@ -114,14 +114,19 @@ Points raised so far (2026-11-30), not yet decided:
 
     The build empties `dist/`, so production has no app folder to write into. Decided for the notes app (2026-12-02):
     an object store, a DigitalOcean Space through `Bun.s3`, so no folder is needed in production; tests use a folder
-    under `.data/` behind the same interface (`server/storage.ts`). Still open: what dev uses (the Space from `.env`,
-    a separate dev Space, or the folder), and how the folder serves signed links like the Space's.
+    under `.data/` behind the same interface (`server/storage.ts`). Uploads into notes are public through the Space's
+    CDN; private files (generated images) go through an app route (`docs/decisions.md`). Still open: what dev uses
+    (the Space from `.env`, a separate dev Space, or the folder), and what URL a public file in the folder gets.
 
 ### Notes app follow-ups
 
 - **Uploads**: images in notes, stored in a DigitalOcean Space (see above). Two shapes were chosen (2026-12-02): a
   portrait at the top of a note's rail, and images embedded in its Markdown. The Space is set up (`numsgilco-spaces`,
-  `tor1`, private, keys in `apps/numsgilco/.env`) and `server/storage.ts` reaches it; nothing uploads yet.
+  `tor1`, private, keys in `apps/numsgilco/.env`) and `server/storage.ts` reaches it; nothing uploads yet. Uploads
+  are public, linked through the CDN: `put` needs a public option (`acl: "public-read"`) and a way to get a file's
+  public URL, and `tests/storage.test.ts` a check that a public file opens through the CDN.
+- **Private files served by the app**, for the MCP server's TAMS images first: a route that checks the session and
+  `server/policies.ts`, then streams from the Space (also how the test folder would serve them).
 - **Renaming a note leaves links to it dangling**: `[[Old title]]` becomes a link to a missing note. Offer to rewrite
   the links (the `note_links` table knows where they are), or link by id behind the scenes.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.
