@@ -1,6 +1,7 @@
 // Images uploaded into a space's notes. They go up through the app (POST /uploads/<space>,
 // the raw bytes as the body), which checks who is asking and what the bytes are, then
-// stores them public: pages link to their CDN address and the app never serves them.
+// stores them public: pages link to their public address (cdn.numsgil.co) and the app
+// never serves them.
 import type { SQL } from "bun";
 import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
@@ -76,8 +77,9 @@ export const files = {
         const id = ulid();
         const key = `spaces/${spaceId}/${id}.${ext}`;
         const name = cleanName(rawName);
-        await storage.put(key, bytes, { public: true });
+        // First: without a public address, nothing is stored.
         const url = storage.publicUrl(key);
+        await storage.put(key, bytes, { public: true });
         await db`
             insert into files (id, space_id, key, url, name, type, size, uploaded_by)
             values (${id}, ${spaceId}, ${key}, ${url}, ${name}, ${Bun.file(key).type}, ${bytes.length}, ${viewer.id})`;

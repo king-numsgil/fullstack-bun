@@ -13,10 +13,11 @@ document and physics research): keep names and features general.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - `server/markdown.ts`: the renderer (math swapped out, `Bun.markdown.html`, `HTMLRewriter` for links and address
   checks, Temml). Readers get its HTML, never a note's Markdown.
-- `server/storage.ts`: stored files behind one interface, `s3Storage()` (the DigitalOcean Space, whose keys
-  `Bun.s3` reads from `.env`; public files open at its CDN) or `folderStorage(dir)` (tests, under
-  `.data/test-files/`, served at `/files/*`). `storageFromEnv()` picks: the Space in dev and production, a folder
-  whenever `NODE_ENV` is "test". The Space is private by default.
+- `server/storage.ts`: stored files behind one interface, `s3Storage()` (an S3 bucket, Cloudflare R2, whose keys
+  `Bun.s3` reads from `.env`; public files open under `S3_PUBLIC_URL`, https://cdn.numsgil.co) or
+  `folderStorage(dir)` (tests, under `.data/test-files/`, served at `/files/*`). `storageFromEnv()` picks: the bucket
+  in dev and production, a folder whenever `NODE_ENV` is "test". On R2 the whole bucket is public through that
+  domain: `put`'s `public` option changes nothing there.
 - `server/files.ts`: image uploads. `POST /uploads/<space id>` is a plain route in `server.ts`, not a procedure (the
   body is the raw file), so it checks the origin, the session and the role itself. Uploads are public; `files` rows
   keep each one's URL.
@@ -47,8 +48,8 @@ Same setup as the testbed (see `apps/testbed/CLAUDE.md`): `createTestDatabase()`
 for users, `Bun.WebView` with a polling `waitFor`. `tests/access.test.ts` is the list of who sees what; extend it
 with every new way to reach a note.
 
-`tests/storage.test.ts` runs the same checks on the folder and on the real Space. `bun test` loads the app's `.env`,
-so the Space's part runs (over the network, about a second) whenever the keys are there, and is skipped otherwise. It
+`tests/storage.test.ts` runs the same checks on the folder and on the real bucket. `bun test` loads the app's `.env`,
+so the bucket's part runs (over the network, about a second) whenever the keys are there, and is skipped otherwise. It
 writes under `_test/<run id>/` and deletes what it wrote. Every other test that stores files uses a folder.
 
 ## Gotchas

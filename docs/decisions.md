@@ -258,7 +258,7 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
 - **Math is swapped out before Markdown**, because Bun 1.4.5's `latexMath` option does nothing and Markdown escaping
   eats TeX backslashes. `$…$` and `$$…$$` outside code become placeholders, Temml renders them after (Pandoc's rule:
   no space inside the dollars, no digit after the closing one, so `$5 and $6` stays text).
-- **Uploads are postponed.** They will go to a DigitalOcean Space (S3-compatible, through `Bun.s3`).
+- **Uploads were postponed** at first, then built (2026-12-02, below).
 - **Spaces and notes are identified by ULIDs**, not integers: URLs read `/spaces/01JD…/notes/01JD…`, and the id
   carries the creation time, so there is no `created_at`. The server makes them (`server/ulid.ts`, no dependency);
   Postgres checks their shape through a `ulid` domain with collation "C". Users keep the framework's integer ids.
@@ -278,23 +278,25 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   the space (its notes, the renamed one included, and the description) to the new one, sections and labels kept,
   code left as written, in the same transaction. Not an edit of those notes: their dates stay. A change of case
   only rewrites nothing (links ignore case). Chosen over linking by id: the Markdown stays what it says.
-- **Stored files: the Space in production, a folder in tests** (2026-12-02): a private DigitalOcean Space
-  (`numsgilco-spaces`, `tor1`) through `Bun.s3`, its keys in the app's git-ignored `.env`. Tests use a folder under
-  `.data/` behind the same interface, so they run offline, except one test file that checks the real Space the way a
-  first manual check did (write, read back, signed link opens, bare address refused, delete).
-- **Files uploaded into notes are public, served by the Space's CDN** (2026-12-02): portraits, maps and the like
-  go up public-read and pages link to `https://numsgilco-spaces.tor1.cdn.digitaloceanspaces.com/<key>`, so the app
-  never serves them. Why not private: measured, the CDN refuses every signed link (`SignatureDoesNotMatch`, the
-  signature covers the host it rewrites), and serves and caches public files (`MISS`, then `HIT`). Accepted: the
-  note's text stays private in the database and app, but anyone with an image's URL can open it, a reader removed
-  from a space keeps the URLs they saw, and a deleted image stays cached until it expires or is purged. Keys are
-  unguessable (ids, not titles).
+- **Stored files: an S3 bucket in dev and production, a folder in tests** (2026-12-02): Cloudflare R2 (bucket
+  `numsgilco-r2`, free up to 10 GB, no egress fees) through `Bun.s3`, its keys in the app's git-ignored `.env`. It
+  replaced a DigitalOcean Space the same day; the code only knows S3, so either works. Tests use a folder under
+  `.data/` behind the same interface, so they run offline, except one test file that checks the real bucket (write,
+  read back, signed link opens, bare address refused, public address opens, delete).
+- **Files uploaded into notes are public, at cdn.numsgil.co** (2026-12-02): portraits, maps and the like are linked
+  as `https://cdn.numsgil.co/<key>` (`S3_PUBLIC_URL`), the bucket's custom domain, so the app never serves them.
+  Accepted: the note's text stays private in the database and app, but anyone with an image's URL can open it, a
+  reader removed from a space keeps the URLs they saw, and a deleted image stays in Cloudflare's cache until it
+  expires or is purged. Keys are unguessable (ids, not titles). On R2 a bucket is public or not as a whole (per-file
+  `public-read` is accepted and ignored), so every file in `numsgilco-r2` is public. (Measured on the DigitalOcean
+  Space before: its CDN refused signed links, so private files could not use it either.)
 - **How uploads work** (2026-12-02): an image goes up through the app (`POST /uploads/<space id>`, the bytes as the
   body), which checks the caller is the owner or an editor and recognizes the image by its first bytes (PNG, JPEG,
   GIF, WebP, AVIF; SVG refused, since it can carry script), at most 10 MB. It is stored as
   `spaces/<space id>/<file id>.<ext>` and recorded in `files` with its URL. A note has one portrait (the top of its
   rail); images in its text are plain Markdown, `![name](url)`, inserted by the editor. Dev uploads into the same
-  Space as production (keys never collide: ids); tests use a folder.
+  bucket as production (keys never collide: ids); tests use a folder.
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
-  images the MCP server will generate with TAMS, stay private in the Space and are served by an app route that
-  checks the session and the rules in `server/policies.ts` before streaming them.
+  images the MCP server will generate with TAMS, are served by an app route that checks the session and the rules
+  in `server/policies.ts` before streaming them. Since the public bucket shows everything in it, they need a second
+  bucket with no public domain.

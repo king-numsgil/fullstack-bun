@@ -1,5 +1,5 @@
-// Where stored files go: the DigitalOcean Space (dev and production), through Bun's S3
-// client, or a folder (tests, under .data/). Both behave the same, which
+// Where stored files go: an S3 bucket (dev and production; Cloudflare R2, public at
+// cdn.numsgil.co), through Bun's S3 client, or a folder (tests, under .data/). Both behave the same, which
 // tests/storage.test.ts checks. Keys look like paths ("spaces/<id>/<file>.png"); the
 // content type comes from the key's extension.
 import { mkdir, rm } from "node:fs/promises";
@@ -13,8 +13,9 @@ export interface StoredFile {
 
 export interface PutOptions {
     /**
-     * Anyone with its URL can open it (`publicUrl`): files uploaded into notes, served by
-     * the Space's CDN. Default: private, reached through the app only.
+     * Anyone with its URL can open it (`publicUrl`): files uploaded into notes. Default:
+     * private. R2 ignores this: a bucket is public or not as a whole (its public domain),
+     * so private files need a bucket of their own.
      */
     public?: boolean;
 }
@@ -26,7 +27,7 @@ export interface Storage {
     stat(key: string): Promise<StoredFile | null>;
     /** Deleting a missing file is not an error. */
     remove(key: string): Promise<void>;
-    /** Where a public file opens. */
+    /** Where a public file opens. Throws when the store has no public address. */
     publicUrl(key: string): string;
     /** For a folder: the route serving its public files (`GET /files/*`), which the server mounts. */
     route?: (request: Request) => Promise<Response>;
@@ -46,11 +47,11 @@ export function checkKey(key: string): string {
 const typeOf = (key: string): string => Bun.file(key).type;
 
 /**
- * An S3 bucket: the DigitalOcean Space. With no client, `Bun.s3`, which reads S3_ACCESS_KEY_ID,
- * S3_SECRET_ACCESS_KEY, S3_ENDPOINT, S3_REGION and S3_BUCKET from the environment. Public
- * files open at `publicBase` (the Space's CDN).
+ * An S3 bucket. With no client, `Bun.s3`, which reads S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY,
+ * S3_ENDPOINT, S3_REGION and S3_BUCKET from the environment. Public files open under
+ * `publicBase`, by default S3_PUBLIC_URL (the bucket's public domain, https://cdn.numsgil.co).
  */
-export function s3Storage(client: Bun.S3Client = Bun.s3, publicBase = cdnBase()): Storage {
+export function s3Storage(client: Bun.S3Client = Bun.s3, publicBase = process.env.S3_PUBLIC_URL): Storage {
     return {
         async put(key, data, options) {
             await client.write(checkKey(key), data, {
@@ -74,18 +75,12 @@ export function s3Storage(client: Bun.S3Client = Bun.s3, publicBase = cdnBase())
             await client.delete(checkKey(key));
         },
         publicUrl(key) {
-            return `${publicBase}/${checkKey(key)}`;
+            if (!publicBase) {
+                throw new Error("S3_PUBLIC_URL is not set: the bucket's public address (see the app's .env)");
+            }
+            return `${publicBase.replace(/\/$/, "")}/${checkKey(key)}`;
         },
     };
-}
-
-/**
- * The Space's CDN: S3_PUBLIC_URL, else DigitalOcean's address for the bucket and region
- * (https://<bucket>.<region>.cdn.digitaloceanspaces.com).
- */
-function cdnBase(): string {
-    const { S3_PUBLIC_URL, S3_BUCKET, S3_REGION } = process.env;
-    return (S3_PUBLIC_URL ?? `https://${S3_BUCKET}.${S3_REGION}.cdn.digitaloceanspaces.com`).replace(/\/$/, "");
 }
 
 /**
@@ -126,9 +121,9 @@ export function folderStorage(root: string): Storage {
 }
 
 /**
- * The server's storage: the Space when S3_BUCKET is set (dev and production, from `.env`);
+ * The server's storage: the bucket when S3_BUCKET is set (dev and production, from `.env`);
  * in tests (NODE_ENV "test"), always a fresh folder under .data/test-files/, so no test
- * reaches the Space unless it asks for it. Null without either: uploads are refused.
+ * reaches the bucket unless it asks for it. Null without either: uploads are refused.
  */
 export function storageFromEnv(): Storage | null {
     if (process.env.NODE_ENV === "test") {

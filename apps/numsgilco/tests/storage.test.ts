@@ -1,4 +1,4 @@
-// Stored files: the folder tests use, and the real DigitalOcean Space (from .env; skipped
+// Stored files: the folder tests use, and the real bucket (Cloudflare R2, from .env; skipped
 // when it is not configured). Both must behave the same.
 import { afterAll, describe, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
@@ -55,7 +55,7 @@ const configured = ["S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY", "S3_ENDPOINT", "
     (name) => !!process.env[name],
 );
 
-describe.skipIf(!configured)("the DigitalOcean Space (from .env)", () => {
+describe.skipIf(!configured)("the bucket (from .env)", () => {
     const prefix = `_test/${run}`;
     behavesLikeStorage(() => s3Storage(), prefix);
 
@@ -69,18 +69,19 @@ describe.skipIf(!configured)("the DigitalOcean Space (from .env)", () => {
             expect(await response.text()).toBe("secret");
             const bare = new URL(signed);
             bare.search = "";
-            expect((await fetch(bare)).status).toBe(403);
+            // Refused either way: 403 on DigitalOcean, 400 on R2.
+            expect([400, 403]).toContain((await fetch(bare)).status);
         } finally {
             await s3Storage().remove(key);
         }
     });
 
-    test("a public file opens through the CDN, with no signature", async () => {
+    test.skipIf(!process.env.S3_PUBLIC_URL)("a public file opens at the public address, unsigned", async () => {
         const key = `${prefix}/public.txt`;
         await s3Storage().put(key, "public", { public: true });
         try {
             const url = s3Storage().publicUrl(key);
-            expect(url).toStartWith(`https://${process.env.S3_BUCKET}.`);
+            expect(url).toStartWith(`${process.env.S3_PUBLIC_URL?.replace(/\/$/, "")}/`);
             const response = await fetch(url);
             expect(response.status).toBe(200);
             expect(await response.text()).toBe("public");

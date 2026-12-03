@@ -21,7 +21,7 @@ export interface ServerOptions {
     /** Counts failed logins and signups. Default: 10 per username or IP per 15 minutes. */
     limiter?: AttemptLimiter;
     /**
-     * Where uploads go. Default: `storageFromEnv()`, the Space in dev and production, a
+     * Where uploads go. Default: `storageFromEnv()`, the bucket in dev and production, a
      * folder in tests; null refuses uploads.
      */
     storage?: Storage | null;
@@ -77,7 +77,7 @@ export function startServer(options: ServerOptions) {
             ...auth,
             "/api/health": () => Response.json({ ok: true }),
             "/uploads/:spaceId": { POST: upload },
-            // A folder's files (tests); the Space's open at its CDN, so nothing here.
+            // A folder's files (tests); the bucket's open at its public domain, so nothing here.
             "/files/*": storage?.route ?? (() => new Response("Not found", { status: 404 })),
             // SPA: every other path serves the app shell.
             "/*": withCacheHeaders(index),

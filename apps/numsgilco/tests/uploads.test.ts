@@ -1,5 +1,5 @@
 // Images uploaded into notes: who may upload, what is accepted, and the note's portrait.
-// Files go to a folder under .data/ (no Space): it serves them at /files/<key>.
+// Files go to a folder under .data/ (not the bucket): it serves them at /files/<key>.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";

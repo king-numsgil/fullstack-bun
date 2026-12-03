@@ -113,20 +113,21 @@ Points raised so far (2026-11-30), not yet decided:
     | Production (`bun run start`) | `dist/`           | `dist/` (measured: bundling moves it) | `dist/`          |
 
     The build empties `dist/`, so production has no app folder to write into. Decided for the notes app (2026-12-02):
-    an object store, a DigitalOcean Space through `Bun.s3`, so no folder is needed in production; tests use a folder
-    under `.data/` behind the same interface (`server/storage.ts`), and dev uses the Space. Uploads into notes are
-    public through the Space's CDN; private files (generated images) will go through an app route
-    (`docs/decisions.md`).
+    an object store, a Cloudflare R2 bucket through `Bun.s3`, so no folder is needed in production; tests use a
+    folder under `.data/` behind the same interface (`server/storage.ts`), and dev uses the bucket. Uploads into
+    notes are public at cdn.numsgil.co; private files (generated images) will go through an app route, from a second,
+    private bucket (`docs/decisions.md`).
 
 ### Notes app follow-ups
 
 - **Uploaded images are never deleted.** Removing a portrait, an image from the text, or the note itself leaves the
-  file in the Space (and its `files` row), as does an upload never saved into a note. A cleanup would find files no
-  note uses (portrait or URL in a body), delete them, and purge the CDN's copy.
+  file in the bucket (and its `files` row), as does an upload never saved into a note. A cleanup would find files no
+  note uses (portrait or URL in a body), delete them, and purge Cloudflare's cached copy.
 - **Uploads from the editor are file pickers only**: no pasting or dropping an image into the text, no progress bar,
   and the file buttons (labels over a hidden input) show no focus ring when tabbed to.
 - **Private files served by the app**, for the MCP server's TAMS images first: a route that checks the session and
-  `server/policies.ts`, then streams from the Space (also how the test folder would serve them).
+  `server/policies.ts`, then streams the file. They need a second R2 bucket with no public domain (everything in
+  `numsgilco-r2` is public), so a second set of S3 variables or a second `S3Client`.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.
 - **GM-only parts inside a shared note**: today a note is shared whole.
 - **A richer editor** than the textarea, and **property templates** per kind of note (a character, a formula sheet).
