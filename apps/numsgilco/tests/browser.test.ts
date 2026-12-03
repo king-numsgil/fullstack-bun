@@ -273,6 +273,24 @@ test("constructs: drawn in the editor, suggested after :::, rendered on the page
     await waitFor(`${shown} === "Two"`);
 });
 
+test("the Insert menu wraps the selected lines in a construct, in a bar that sticks", async () => {
+    await clickText("#note a", "Edit");
+    await waitFor(`!!${q("#note-body-input .cm-content")}`);
+    expect(await view.evaluate(`getComputedStyle(${q("[role=toolbar]")}).position`)).toBe("sticky");
+    await writeText("Hot stuff");
+    await view.press("a", { modifiers: ["Control"] });
+    await click("#note-insert");
+    await waitFor(`${q("#note-insert-menu")}.matches(":popover-open")`);
+    await clickText("#note-insert-menu button", "Warning");
+    await waitFor(`!${q("#note-insert-menu")}.matches(":popover-open")`);
+    await waitFor(`${bodyValue}.trimEnd() === "> [!warning] Warning\\n> Hot stuff"`);
+    // The title is selected: typing replaces it.
+    await view.type("Careful");
+    await waitFor(`${bodyValue}.trimEnd() === "> [!warning] Careful\\n> Hot stuff"`);
+    await click("#note-save");
+    await waitFor(`${q("#note-body .callout-title")}?.textContent === "Careful"`);
+});
+
 test("a reader sees only what is shared with them, without edit controls", async () => {
     const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
         id: string;

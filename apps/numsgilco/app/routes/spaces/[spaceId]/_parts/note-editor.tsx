@@ -7,8 +7,10 @@ import { navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { uploadImage, type Uploaded } from "@/app/upload.ts";
 import { EditorRail, FileButton, type Property, type Visibility } from "./editor-rail.tsx";
+import { InsertMenu } from "./insert-menu.tsx";
 import { MarkdownEditor, type MarkdownEditorApi } from "./editor/markdown-editor.tsx";
 import { NoteBody } from "./note-body.tsx";
+import { placesFor } from "./places.ts";
 import { railStyles } from "./rail-styles.ts";
 
 export type { Visibility } from "./editor-rail.tsx";
@@ -34,29 +36,20 @@ const MODES: { value: Mode; label: string }[] = [
 const MODE_KEY = "numsgil.editor.mode";
 
 const styles = {
-    form: css({ display: "grid", gap: "6" }),
-    head: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "3" }),
+    form: css({ display: "grid", gap: "4" }),
     // The title as the page will show it: big, in the serif, no box around it.
     title: css({
         textStyle: "title",
         fontSize: "4xl",
-        flex: "1",
-        minWidth: "[12rem]",
+        width: "full",
         background: "transparent",
         borderColor: "transparent",
         paddingInline: "0",
         _focus: { borderColor: "transparent", boxShadow: "marker", paddingInlineStart: "3" },
     }),
-    actions: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
+    spacer: css({ flexGrow: "1" }),
     hint: css({ color: "muted", fontSize: "sm", margin: "0" }),
     main: css({ display: "grid", gap: "3", minWidth: "0", containerType: "inline-size" }),
-    toolbar: css({
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "center",
-        justifyContent: "space-between",
-        gap: "2",
-    }),
     modes: css({
         display: "inline-flex",
         borderWidth: "thin",
@@ -80,31 +73,6 @@ const styles = {
     }),
     preview: css({ minHeight: "24", minWidth: "0" }),
 };
-
-/** The notes a note can go inside, in tree order, each with its depth: all but `skip` and those below it. */
-function placesFor(
-    notes: { id: string; parentId: string | null; title: string }[],
-    skip: string | undefined,
-): { id: string; title: string; depth: number }[] {
-    const ids = new Set(notes.map((note) => note.id));
-    const byParent = new Map<string | null, typeof notes>();
-    for (const note of notes) {
-        const parent = note.parentId !== null && ids.has(note.parentId) ? note.parentId : null;
-        const siblings = byParent.get(parent);
-        if (siblings) siblings.push(note);
-        else byParent.set(parent, [note]);
-    }
-    const places: { id: string; title: string; depth: number }[] = [];
-    const visit = (parent: string | null, depth: number) => {
-        for (const note of byParent.get(parent) ?? []) {
-            if (note.id === skip) continue;
-            places.push({ id: note.id, title: note.title, depth });
-            visit(note.id, depth + 1);
-        }
-    };
-    visit(null, 0);
-    return places;
-}
 
 function storedMode(): Mode {
     const stored = localStorage.getItem(MODE_KEY);
@@ -257,31 +225,45 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                 }
             }}
         >
-            <header class={styles.head}>
-                <input
-                    id="note-title-input"
-                    class={styles.title}
-                    aria-label="Title"
-                    placeholder="Title"
-                    required
-                    value={title()}
-                    onInput={(event) => setTitle(event.currentTarget.value)}
-                />
-                <div class={styles.actions}>
-                    <button type="button" class={button({ tone: "ghost", size: "sm" })} onClick={cancel}>
-                        Cancel
-                    </button>
-                    <button
-                        id="note-save"
-                        type="submit"
-                        class={button({ tone: "primary", size: "sm" })}
-                        disabled={busy() || uploading()}
-                        title="Ctrl+S"
-                    >
-                        {uploading() ? "Uploading…" : "Save"}
-                    </button>
+            <input
+                id="note-title-input"
+                class={styles.title}
+                aria-label="Title"
+                placeholder="Title"
+                required
+                value={title()}
+                onInput={(event) => setTitle(event.currentTarget.value)}
+            />
+            {/* Sticky under the app's bar: the view, inserting, and saving stay in reach. */}
+            <div class={railStyles.editorBar} role="toolbar" aria-label="Editor">
+                <div class={styles.modes} role="group" aria-label="View">
+                    {MODES.map((option) => (
+                        <button
+                            type="button"
+                            class={bareButton()}
+                            aria-pressed={mode() === option.value ? "true" : "false"}
+                            onClick={() => chooseMode(option.value)}
+                        >
+                            {option.label}
+                        </button>
+                    ))}
                 </div>
-            </header>
+                <InsertMenu onPick={(snippet) => editor?.insertSnippet(snippet)} />
+                <FileButton id="note-image-input" label="Image…" tone="ghost" disabled={false} onFile={insertChosen} />
+                <span class={styles.spacer} />
+                <button type="button" class={button({ tone: "ghost", size: "sm" })} onClick={cancel}>
+                    Cancel
+                </button>
+                <button
+                    id="note-save"
+                    type="submit"
+                    class={button({ tone: "primary", size: "sm" })}
+                    disabled={busy() || uploading()}
+                    title="Ctrl+S"
+                >
+                    {uploading() ? "Uploading…" : "Save"}
+                </button>
+            </div>
             <Show
                 when={
                     props.noteId !== undefined &&
@@ -300,27 +282,6 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
             </Show>
             <div class={railStyles.columns}>
                 <div class={styles.main}>
-                    <div class={styles.toolbar}>
-                        <div class={styles.modes} role="group" aria-label="View">
-                            {MODES.map((option) => (
-                                <button
-                                    type="button"
-                                    class={bareButton()}
-                                    aria-pressed={mode() === option.value ? "true" : "false"}
-                                    onClick={() => chooseMode(option.value)}
-                                >
-                                    {option.label}
-                                </button>
-                            ))}
-                        </div>
-                        <FileButton
-                            id="note-image-input"
-                            label="Insert an image…"
-                            tone="ghost"
-                            disabled={false}
-                            onFile={insertChosen}
-                        />
-                    </div>
                     <div class={styles.panes} data-mode={mode()}>
                         <div data-pane="source">
                             <MarkdownEditor

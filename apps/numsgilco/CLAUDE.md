@@ -25,15 +25,19 @@ document and physics research): keep names and features general.
 - `app/markdown/`: Markdown code shared by the server and the browser (no Bun or DOM APIs). `math.ts` finds the
   math; the renderer and the editor's live preview both use it, so they agree on what is math. `blocks.ts` is the
   generic block syntax every extension uses (`:::name` containers, Obsidian callouts, named fences);
-  `callouts.ts` the callout types and tones; `constructs.ts` the names the editor suggests.
+  `callouts.ts` the callout types and tones; `constructs.ts` the names the editor suggests; `snippets.ts` the
+  editor's Insert menu templates (each wraps a selection, and says what to select after inserting).
 - **Markdown constructs** (`server/blocks/`): one file per construct, registered by name in `index.ts`.
   `renderMarkdown` swaps each block for a placeholder, renders the rest, then puts in each construct's HTML; a
   construct renders its content through `ctx.render`, so blocks nest and links and math work inside. Adding one:
-  its file and a line in `index.ts`, its name in `app/markdown/constructs.ts` (a test keeps the two equal), its
-  look in `_parts/note-blocks.ts`, a test in `tests/blocks.test.ts`. Unknown `:::name` renders as a plain box.
+  its file and a line in `index.ts`, its name in `app/markdown/constructs.ts` (a test keeps the two equal), a
+  template in `app/markdown/snippets.ts` if it belongs in the Insert menu, its look in `_parts/note-blocks.ts`, a
+  test in `tests/blocks.test.ts`. Unknown `:::name` renders as a plain box.
   Rendered layouts switch on the note's own width (a container query), so they fit the Split pane too.
 - The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
-  page), `editor-rail.tsx` and `tag-input.tsx` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
+  page, with a sticky bar: the view, Insert, Image, Cancel and Save), `insert-menu.tsx` (a `popover`),
+  `editor-rail.tsx`, `tag-input.tsx` and `places.ts` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
+  `insert.ts` puts blocks on lines of their own,
   `live-preview.ts` draws math, images and `[[links]]` in place of their source when the cursor is elsewhere,
   `complete.ts` completes `[[`, `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
   in their tone), `uploads.ts` pastes and drops images, `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.

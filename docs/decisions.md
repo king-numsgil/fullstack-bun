@@ -316,6 +316,10 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   properties, tags, where it lives, who reads it) on the right; Write / Split / Preview over the text, remembered
   per browser. Live preview in Write is drawn in the browser (math by Temml, as on the server); the Preview pane is
   the server's rendering, so it stays the reference. Ctrl+S saves.
+- **The editor's bar sticks, with an Insert menu** (2026-12-03): the view, Insert, Image, Cancel and Save in one
+  bar under the app's, so saving never needs scrolling up. Insert is a menu of templates (callouts, columns, tabs,
+  infobox, aside, math, a table) that wrap the selected lines; a `popover`, so the browser handles closing it. No
+  keyboard shortcuts for now: the user is wary of how they would feel, and will think about it.
 - **Notes take the whole width** (2026-12-03): a note's text fills what the sidebar and the rail leave, instead of
   stopping at a reading width with an empty band before the rail. The user's choice, for desktop; constructs lay
   out on the note's own width, so they use the room.

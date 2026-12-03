@@ -4,25 +4,10 @@
 // if the upload fails, wherever editing has moved it meanwhile.
 import { EditorView } from "@codemirror/view";
 import { imageMarkdown, type Uploaded } from "@/app/upload.ts";
+import { insertBlock } from "./insert.ts";
 
 /** Uploads a file into the space; throws with a message for the person. */
 export type UploadFn = (file: File) => Promise<Uploaded>;
-
-/** Inserts `markdown` at `at` (default: the cursor) on a line of its own, and puts the cursor after it. */
-export function insertBlock(view: EditorView, markdown: string, at = view.state.selection.main.head): void {
-    const doc = view.state.doc;
-    const before = doc.sliceString(Math.max(0, at - 2), at);
-    const after = doc.sliceString(at, at + 2);
-    const lead = at === 0 || before === "\n\n" ? "" : before.endsWith("\n") ? "\n" : "\n\n";
-    const trail = at === doc.length || after === "\n\n" ? "" : after.startsWith("\n") ? "\n" : "\n\n";
-    const insert = `${lead}${markdown}${trail}`;
-    view.dispatch({
-        changes: { from: at, insert },
-        selection: { anchor: at + lead.length + markdown.length },
-        scrollIntoView: true,
-        userEvent: "input",
-    });
-}
 
 /** Replaces the first occurrence of `text` in the document, if it is still there. */
 function replaceText(view: EditorView, text: string, insert: string): void {
@@ -47,7 +32,7 @@ export async function uploadInto(
     if (placeholders.length === 0) {
         return;
     }
-    insertBlock(view, placeholders.map((p) => p.text).join("\n\n"), at);
+    insertBlock(view, placeholders.map((p) => p.text).join("\n\n"), { from: at });
     for (const { file, text } of placeholders) {
         try {
             replaceText(view, text, imageMarkdown(await upload(file)));

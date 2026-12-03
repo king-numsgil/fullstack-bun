@@ -93,7 +93,7 @@ export function EditorRail(props: {
     const indent = (depth: number) => "   ".repeat(Math.min(depth, 10));
 
     return (
-        <aside class={`${panel()} ${railStyles.rail}`} aria-label="About this note">
+        <aside class={`${panel()} ${railStyles.rail} ${railStyles.railTopInEditor}`} aria-label="About this note">
             <Show when={props.portrait}>
                 {(image) => <img id="note-portrait-preview" class={railStyles.portrait} src={image().url} alt="" />}
             </Show>

@@ -8,12 +8,14 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { EditorState } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from "@codemirror/view";
 import { createEffect, onCleanup } from "solid-js";
+import type { Snippet } from "@/app/markdown/snippets.ts";
 import { imageMarkdown, type Uploaded } from "@/app/upload.ts";
 import { blockLines } from "./blocks.ts";
 import { completeConstructs, completeLinks } from "./complete.ts";
 import { livePreview, setNoteTitles } from "./live-preview.ts";
 import { editorHighlighting, editorTheme } from "./theme.ts";
-import { insertBlock, pasteAndDrop, uploadInto, type UploadFn } from "./uploads.ts";
+import { insertBlock, insertSnippet } from "./insert.ts";
+import { pasteAndDrop, uploadInto, type UploadFn } from "./uploads.ts";
 
 /** What the form around the editor can do to it. */
 export interface MarkdownEditorApi {
@@ -21,6 +23,8 @@ export interface MarkdownEditorApi {
     insertImages(files: File[]): void;
     /** Puts an uploaded image's Markdown at the cursor. */
     insertImage(image: Uploaded): void;
+    /** An Insert menu template, at the cursor or around the selected lines. */
+    insertSnippet(snippet: Snippet): void;
     focus(): void;
 }
 
@@ -92,6 +96,7 @@ export function MarkdownEditor(props: {
         props.api?.({
             insertImages: (files) => view && upload(view, files),
             insertImage: (image) => view && insertBlock(view, imageMarkdown(image)),
+            insertSnippet: (snippet) => view && insertSnippet(view, snippet),
             focus: () => view?.focus(),
         });
     }

@@ -121,7 +121,7 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                     <NoteBody id="note-body" html={note().html} />
                 </Show>
                 <Show when={hasRail()}>
-                    <aside class={`${panel()} ${styles.rail}`} aria-label="About this note">
+                    <aside class={`${panel()} ${styles.rail} ${styles.railTop}`} aria-label="About this note">
                         <Show when={note().portrait}>
                             {(image) => (
                                 <img
