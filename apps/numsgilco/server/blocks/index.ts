@@ -1,6 +1,5 @@
-// The Markdown constructs, by name. Adding one: a file in this folder exporting a
-// BlockRenderer, a line below, its styles in `_parts/note-body.tsx`, and a test in
-// tests/blocks.test.ts. The syntax is already there (app/markdown/blocks.ts).
+// The Markdown constructs, by name. Adding one: the app's CLAUDE.md, "Adding to the notes".
+// The syntax is already there (app/markdown/blocks.ts).
 import type { Block } from "@/app/markdown/blocks.ts";
 import { aside, infobox, plainBox } from "./boxes.ts";
 import { callout } from "./callout.ts";

@@ -132,7 +132,11 @@ In this order; the user agreed to the plan:
    change. `:::name args` … `:::` containers (more colons nest: `::::columns` holding `:::column`), Obsidian callouts
    (`> [!type] Title`), and named fences (` ```query `) for content that is not Markdown. Each construct: what
    it accepts (shared), how it renders (server, with a context for data), how it looks in the editor (optional).
-   First ones: callouts, columns, infobox, aside, tabs.
+   First ones: callouts, columns, infobox, aside, tabs. Left for later:
+    - **Constructs with browser code** (a map's pan and zoom): the design is agreed and written in
+      `apps/numsgilco/CLAUDE.md`, "Adding to the notes"; built with the first construct that needs it.
+    - **Where a space keeps settings** such as a fantasy calendar (a note of its own, or a column on `spaces`):
+      undecided.
 3. **Queries** (done 2026-12-03; see `docs/decisions.md`): a Dataview subset in ` ```query ` blocks, list,
    table or cards. Left for later:
     - **Property names in the editor's query suggestions**: only keywords, built-in fields and tags today; the

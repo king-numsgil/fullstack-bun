@@ -29,11 +29,8 @@ document and physics research): keep names and features general.
   editor's Insert menu templates (each wraps a selection, and says what to select after inserting).
 - **Markdown constructs** (`server/blocks/`): one file per construct, registered by name in `index.ts`.
   `renderMarkdown` swaps each block for a placeholder, renders the rest, then puts in each construct's HTML; a
-  construct renders its content through `ctx.render`, so blocks nest and links and math work inside. Adding one:
-  its file and a line in `index.ts`, its name in `app/markdown/constructs.ts` (a test keeps the two equal), a
-  template in `app/markdown/snippets.ts` if it belongs in the Insert menu, its look in `_parts/note-blocks.ts`, a
-  test in `tests/blocks.test.ts`. Unknown `:::name` renders as a plain box.
-  Rendered layouts switch on the note's own width (a container query), so they fit the Split pane too.
+  construct renders its content through `ctx.render`, so blocks nest and links and math work inside. Unknown
+  `:::name` renders as a plain box. Adding one: "Adding to the notes" below.
 - **Queries** (` ```query `, a Dataview subset): `app/markdown/query.ts` parses them (shared, for the editor
   too), `server/query/evaluate.ts` selects and sorts, `server/query/outputs.ts` renders list, table and cards (a new
   output kind is an entry there), `server/query/run.ts` runs a body's queries before it renders. Every caller of
@@ -67,6 +64,55 @@ document and physics research): keep names and features general.
   description, pinned and top notes as cards, what changed lately), or, when a note, the editor or the members are
   open in its outlet, the breadcrumb bar above them (`_parts/space-bar.tsx`, which finds the note's parents in the
   space's tree). The editor is in its `_parts/` too.
+
+## Adding to the notes
+
+New features (a map, a fantasy calendar, a timeline...) are meant to plug in, not to change the renderer, the editor
+or the stores. Find the recipe that fits; the files it names are all you need to read.
+
+**A construct whose output is HTML** (most of them). Choose the syntax: `:::name` when its content is Markdown (a
+box, a layout), ` ```name ` when it is data of its own (a map's pins, a calendar's months). Then:
+
+1. `server/blocks/<name>.ts`: a `BlockRenderer` (`types.ts`): `render(block, ctx)` returns HTML. `block.content`
+   is the source inside; `block.args` the rest of the opening line. Escape what the author wrote (`escapeHtml`),
+   or pass Markdown through `ctx.render` / `ctx.inline`. Links written as `[[Title]]` inside `ctx.render` are
+   resolved and checked for visibility like the rest of the note. Use `ctx.id()` for ids. Classes are `md-<name>`.
+2. One line in `server/blocks/index.ts` (`CONTAINERS` or `FENCES`), and its name in `app/markdown/constructs.ts`
+   (`tests/blocks.test.ts` fails until the two agree). The editor then completes it and draws its line bars.
+3. Its look in `_parts/note-blocks.ts`. Lay it out with container queries (`"@container (min-width: 36rem)"`),
+   not breakpoints: the note may be in the narrow Split pane.
+4. A template in `app/markdown/snippets.ts` if it belongs in the Insert menu.
+5. A test in `tests/blocks.test.ts` (render a body, check the HTML), and an example in the dev space's kitchen-sink
+   note.
+
+Images it names by upload URL are already kept by the upload sweep, which looks for each file's id in note bodies.
+
+**A construct that needs data from the database** (notes with a `location` property for a map, events for a
+calendar). Renderers are synchronous and get no database: the data is fetched before rendering and handed in
+through `BlockContext`, as queries are. Follow `server/query/run.ts`: a function that finds the construct's
+sources in a body and fetches what they need through `notesVisibleTo`, called by every caller of `renderMarkdown`
+(`notes.get`, `notes.preview`, `spaces.get`), with a new `BlockContext` field to read the result. For the page to
+stay live, the data must be covered by the tags those procedures already follow (the space's tag covers its notes).
+Add the new way to reach notes to `tests/access.test.ts`.
+
+**A construct that needs code in the browser** (pan and zoom, flipping a calendar's months). **Not built yet**; this
+is the agreed design. The server still renders a complete, static version, which works on its own. The construct
+marks its root `data-construct="<name>"`, with its settings in data attributes. After setting its HTML, `NoteBody`
+(`_parts/note-body.tsx`) finds those roots and loads `_parts/constructs/<name>.ts` with a dynamic `import()`, which
+adds behavior to the static HTML and returns a cleanup that runs when the HTML is replaced. The Preview pane uses
+`NoteBody` too, so it behaves the same. Build this with the first construct that needs it.
+
+**A query output** (a timeline, a calendar of notes): its name in `OUTPUT_KINDS` (`app/markdown/query.ts`; the parser
+and the editor's completion follow) and a renderer in `OUTPUTS` (`server/query/outputs.ts`), plus a test in
+`tests/query.test.ts`.
+
+**A kind of value in queries** (in-world dates, distances): `kindOf`, `compareText` and `displayValue` in
+`server/query/evaluate.ts` decide what a property's text is and how two values compare. A fantasy calendar's dates
+belong there, read through the space's calendar. Where a space keeps such settings is not decided yet: ask.
+
+**Anything else that touches notes**: a new place that can hold an image goes in the sweep's "in use" query
+(`server/files.ts`). Anything that changes a note's content bumps `version` and calls `recordVersion` (History,
+above). Anything that returns notes goes through `notesVisibleTo`.
 
 ## Many notes
 
