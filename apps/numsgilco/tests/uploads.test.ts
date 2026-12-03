@@ -5,7 +5,8 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
-import { folderStorage } from "../server/storage.ts";
+import { files, UNUSED_FOR_MS } from "../server/files.ts";
+import { folderStorage, type Storage } from "../server/storage.ts";
 import { call, signUp, type TestUser } from "./auth-helpers.ts";
 
 const folder = join(import.meta.dir, "..", ".data", "test-files", `uploads-${crypto.randomUUID()}`);
@@ -123,6 +124,57 @@ test("an image is stored, served at its URL, and becomes a note's portrait", asy
         });
         expect(refused.status).toBe(400);
     }
+});
+
+test("the sweep deletes uploads nothing uses once they are a day old, and keeps the rest", async () => {
+    const storage = folderStorage(folder);
+    const uploadOne = async () => {
+        const image = (await (await upload(owner, spaceId, PNG)).json()) as { id: string; url: string };
+        return { ...image, key: image.url.replace(/^\/files\//, "") };
+    };
+    const [portrait, inBody, inProperties, inDescription, unused] = [
+        await uploadOne(),
+        await uploadOne(),
+        await uploadOne(),
+        await uploadOne(),
+        await uploadOne(),
+    ];
+    await as(owner, "notes.create", {
+        spaceId,
+        fields: fields("Uses them", {
+            portraitId: portrait.id,
+            body: `A map: ![Map](${inBody.url})`,
+            properties: [{ key: "banner", value: inProperties.url }],
+        }),
+    });
+    // Used from another space's front page still counts.
+    await as(owner, "spaces.describe", { spaceId: otherSpaceId, description: `![Crest](${inDescription.url})` });
+    const kept = [portrait, inBody, inProperties, inDescription];
+    const rowCount = async () => (await database.db<{ n: number }[]>`select count(*)::int as n from files`)[0]?.n;
+
+    // Too young: nothing goes, unused or not.
+    const young = await files.sweep(database.db, storage);
+    expect(young).not.toContain(unused.key);
+
+    // The store failing keeps every row, for the next sweep.
+    const later = Date.now() + UNUSED_FOR_MS + 60_000;
+    const before = await rowCount();
+    const failing: Storage = {
+        ...storage,
+        remove: () => Promise.reject(new Error("The bucket is down")),
+    };
+    await expect(files.sweep(database.db, failing, later)).rejects.toThrow("The bucket is down");
+    expect(await rowCount()).toBe(before);
+
+    const removed = await files.sweep(database.db, storage, later);
+    expect(removed).toContain(unused.key);
+    expect(await storage.stat(unused.key)).toBeNull();
+    for (const file of kept) {
+        expect(removed).not.toContain(file.key);
+        expect(await storage.stat(file.key)).not.toBeNull();
+    }
+    const left = await database.db<{ key: string }[]>`select key from files`;
+    expect(left.map((row) => row.key)).not.toContain(unused.key);
 });
 
 test("keys cannot reach outside the folder through /files/", async () => {

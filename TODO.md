@@ -120,9 +120,6 @@ Points raised so far (2026-11-30), not yet decided:
 
 ### Notes app follow-ups
 
-- **Uploaded images are never deleted.** Removing a portrait, an image from the text, or the note itself leaves the
-  file in the bucket (and its `files` row), as does an upload never saved into a note. A cleanup would find files no
-  note uses (portrait or URL in a body), delete them, and purge Cloudflare's cached copy.
 - **Uploads from the editor are file pickers only**: no pasting or dropping an image into the text, no progress bar,
   and the file buttons (labels over a hidden input) show no focus ring when tabbed to.
 - **Private files served by the app**, for the MCP server's TAMS images first: a route that checks the session and

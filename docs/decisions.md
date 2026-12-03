@@ -296,6 +296,12 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   `spaces/<space id>/<file id>.<ext>` and recorded in `files` with its URL. A note has one portrait (the top of its
   rail); images in its text are plain Markdown, `![name](url)`, inserted by the editor. Dev uploads into the same
   bucket as production (keys never collide: ids); tests use a folder.
+- **Unused uploads are swept once a day** (2026-12-03), to reclaim storage: `files.sweep` deletes files more than
+  24 hours old that no note uses (portrait, or the file's id in a body or properties) and no space's description
+  mentions, in any space. The age leaves unsaved uploads alone; a sweep rather than deleting on save keeps
+  cut-and-paste and undo safe. It runs in the server (dev and production) through an in-process `Bun.cron("@daily")`.
+  It works from the `files` rows, never by listing the bucket, since dev and production share it. Cloudflare's cache
+  is not purged: the goal is the bill, and cached copies expire on their own.
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
   images the MCP server will generate with TAMS, are served by an app route that checks the session and the rules
   in `server/policies.ts` before streaming them. Since the public bucket shows everything in it, they need a second

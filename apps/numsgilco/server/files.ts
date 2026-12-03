@@ -85,7 +85,39 @@ export const files = {
             values (${id}, ${spaceId}, ${key}, ${url}, ${name}, ${Bun.file(key).type}, ${bytes.length}, ${viewer.id})`;
         return { id, url, name };
     },
+
+    /**
+     * Deletes the files nothing uses (no note's portrait, no mention of the file's id in a
+     * note's body or properties or a space's description, in any space) once they are more
+     * than a day old, so an upload not saved yet is left alone. The `files` rows decide what
+     * exists, never a listing of the bucket: dev and production share it. Returns the keys
+     * deleted. If the store fails, the rows come back and the next sweep tries again.
+     */
+    async sweep(db: SQL, storage: Storage, now = Date.now()): Promise<string[]> {
+        // Ids sort by creation, so every id made before the cutoff sorts below its time part.
+        const before = ulid(now - UNUSED_FOR_MS).slice(0, 10);
+        return db.begin(async (tx) => {
+            const removed = await tx<{ key: string }[]>`
+                delete from files f
+                where f.id < ${before}
+                    and not exists (
+                        select 1 from notes n
+                        where n.portrait_id = f.id
+                            or strpos(n.body, f.id) > 0
+                            or strpos(n.properties::text, f.id) > 0
+                    )
+                    and not exists (select 1 from spaces s where strpos(s.description, f.id) > 0)
+                returning f.key`;
+            for (const { key } of removed) {
+                await storage.remove(key);
+            }
+            return removed.map((row) => row.key);
+        });
+    },
 };
+
+/** How long an upload may go unused before the sweep deletes it. */
+export const UNUSED_FOR_MS = 24 * 60 * 60 * 1000;
 
 /** Reads a POST /uploads/<space id> request into `files.upload`'s arguments. */
 export async function readUpload(request: Request): Promise<{ spaceId: Ulid; bytes: Uint8Array; name: string | null }> {

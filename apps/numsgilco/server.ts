@@ -118,6 +118,20 @@ if (import.meta.main) {
         }
         db = new SQL(url);
     }
-    const server = startServer({ db });
+    const storage = storageFromEnv();
+    const server = startServer({ db, storage });
     console.log(`Listening on ${server.url}`);
+    if (storage) {
+        // Unused uploads, once a day. Caught: a failed run left to reject would exit the process.
+        Bun.cron("@daily", async () => {
+            try {
+                const removed = await files.sweep(db, storage);
+                if (removed.length > 0) {
+                    console.log(`Deleted ${removed.length} unused upload(s)`);
+                }
+            } catch (error) {
+                console.error("Sweeping unused uploads failed:", error);
+            }
+        });
+    }
 }

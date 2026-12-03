@@ -20,7 +20,8 @@ document and physics research): keep names and features general.
   domain: `put`'s `public` option changes nothing there.
 - `server/files.ts`: image uploads. `POST /uploads/<space id>` is a plain route in `server.ts`, not a procedure (the
   body is the raw file), so it checks the origin, the session and the role itself. Uploads are public; `files` rows
-  keep each one's URL.
+  keep each one's URL. `files.sweep` deletes uploads unused for a day, run daily by `server.ts` (not in tests). A new
+  place that can hold an image (a column, another table) must be added to its "in use" query.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.
