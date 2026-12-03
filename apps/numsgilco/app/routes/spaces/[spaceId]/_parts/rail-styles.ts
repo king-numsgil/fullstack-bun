@@ -3,8 +3,8 @@
 import { css } from "@/styled-system/css";
 
 export const railStyles = {
-    // The text keeps its reading width on the left; the rail sits at the right edge, and
-    // what is left of a wide screen goes between them. Below lg the rail follows the text.
+    // The text takes the width the rail leaves; the rail sits at the right edge. Below lg
+    // the rail follows the text.
     columns: css({
         display: "grid",
         gap: "8",

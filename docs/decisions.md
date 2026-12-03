@@ -316,6 +316,9 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   properties, tags, where it lives, who reads it) on the right; Write / Split / Preview over the text, remembered
   per browser. Live preview in Write is drawn in the browser (math by Temml, as on the server); the Preview pane is
   the server's rendering, so it stays the reference. Ctrl+S saves.
+- **Notes take the whole width** (2026-12-03): a note's text fills what the sidebar and the rail leave, instead of
+  stopping at a reading width with an empty band before the rail. The user's choice, for desktop; constructs lay
+  out on the note's own width, so they use the room.
 - **Markdown extensions share one generic syntax** (2026-12-03), so a new construct is a new file, never a parser
   change (the user asked for it to be extensible): `:::name args` containers (Markdown inside; more colons nest,
   as in markdown-it-container), Obsidian callouts (`> [!type]±`, Obsidian's types and aliases), and named fences

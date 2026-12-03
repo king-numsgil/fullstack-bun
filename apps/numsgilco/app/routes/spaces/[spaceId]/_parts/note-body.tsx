@@ -4,11 +4,11 @@ import { noteBlocks } from "./note-blocks.ts";
 
 /**
  * A note's body, as the server rendered it (server/markdown.ts: raw HTML escaped, unsafe
- * addresses dropped, math as MathML), so it can go into the page as HTML.
+ * addresses dropped, math as MathML), so it can go into the page as HTML. It takes the
+ * whole width it is given (no reading width: the user wants notes to use the screen).
  */
 export const noteBody = css({
     textStyle: "prose",
-    maxWidth: "prose",
     overflowWrap: "anywhere",
     "& > :first-child": { marginBlockStart: "0" },
     "& > :last-child": { marginBlockEnd: "0" },
