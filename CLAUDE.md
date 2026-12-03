@@ -178,6 +178,9 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   included. A wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
 - **Preloading**: routes with children download when idle, the others on hover/focus; the build preloads the "/"
   page from the HTML.
+- **Scrolling**: a navigation starts at the top; Back, Forward and a reload return to where the page was, once it has
+  rendered (`navigate(href, { replace: true })` keeps the current position). Only the window's scroll is kept, not
+  an inner panel's.
 - **Head tags**: `@solidjs/meta` components (`<Title>`, `<Meta>`...) inside pages, no provider. The most recently
   mounted tag wins and the previous one returns on unmount. They are set in the browser only: link previews see
   `app/index.html`'s static head.

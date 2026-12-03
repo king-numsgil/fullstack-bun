@@ -17,6 +17,7 @@ import {
 import { DefaultError, OutletContext } from "./outlet.tsx";
 import { compilePath, joinPaths, matchPath, type Href } from "./paths.ts";
 import { eachRoute, policyOf, preloadComponent, whenIdle } from "./preload.ts";
+import { createScrollKeeper } from "./scroll.ts";
 import type { AnyRoute, ErrorProps, RoutePaths } from "./route.ts";
 
 // Everything pages and the generated route tree use comes from this file.
@@ -135,15 +136,22 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
         preloadChain(next.pathname);
         setCurrent(next);
     };
-    window.addEventListener("popstate", () => goTo(readLocation()));
+    const scroll = createScrollKeeper();
+    window.addEventListener("popstate", (event) => {
+        // The window still shows the page being left: popstate fires before rendering.
+        scroll.leave();
+        goTo(readLocation());
+        scroll.returned(event.state);
+    });
 
     preloadChain(location.pathname);
     whenIdle(() => eachRoute(routes, (definition) => policyOf(definition) === "eager" && preloadComponent(definition)));
 
     /**
      * Goes to `href` without reloading the page, adding a browser history entry (or
-     * replacing the current one with `{ replace: true }`) and scrolling to the top.
-     * A URL on another site is opened normally.
+     * replacing the current one with `{ replace: true }`, which keeps its scroll position).
+     * A new entry starts at the top; Back and Forward return to where each entry was
+     * scrolled (`scroll.ts`). A URL on another site is opened normally.
      */
     function navigate(href: AppHref, navigateOptions: { replace?: boolean } = {}): void {
         const url = new URL(href, location.href);
@@ -151,11 +159,16 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
             location.assign(url);
             return;
         }
-        history[navigateOptions.replace ? "replaceState" : "pushState"](null, "", url);
-        goTo(readLocation());
-        if (!navigateOptions.replace) {
-            window.scrollTo(0, 0);
+        if (navigateOptions.replace) {
+            history.replaceState(scroll.sameEntry(), "", url);
+            goTo(readLocation());
+            return;
         }
+        scroll.leave();
+        const state = scroll.newEntry();
+        history.pushState(state, "", url);
+        goTo(readLocation());
+        scroll.entered(state);
     }
 
     /**

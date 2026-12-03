@@ -76,6 +76,12 @@ cache.ts                Cache-Control for prebuilt HTML routes
   `modulepreload` for the "/" page to the HTML, so the server needs no route manifest.
 - **Route params**: the generator writes a type-only `fullPath` on every `route()`, and the component and loader are
   checked against it.
+- **Scroll** (`router/scroll.ts`): `history.scrollRestoration` is manual. Each history entry carries a key in its
+  state; a scroll listener (and `leave()`, called before the history changes, since the last scroll event may not
+  have been dispatched yet) records the window's position per key. A push starts at the top; popstate scrolls back on
+  every animation frame until the page reached the position and stopped growing for 300 ms, the reader scrolls
+  (wheel, touch, key, pointer), or 4 s pass. Positions go to sessionStorage on `pagehide`, so a reload keeps them.
+  Entries pushed from outside the router (no key) get one when reached.
 
 ## Bun and TypeScript gotchas we hit
 
