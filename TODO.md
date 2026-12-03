@@ -113,13 +113,15 @@ Points raised so far (2026-11-30), not yet decided:
     | Production (`bun run start`) | `dist/`           | `dist/` (measured: bundling moves it) | `dist/`          |
 
     The build empties `dist/`, so production has no app folder to write into. Decided for the notes app (2026-12-02):
-    an object store, a DigitalOcean Space through `Bun.s3`, so no folder is needed in production. Still open: what
-    dev and tests use (a local S3 server, or a folder under `.data/` behind the same interface).
+    an object store, a DigitalOcean Space through `Bun.s3`, so no folder is needed in production; tests use a folder
+    under `.data/` behind the same interface (`server/storage.ts`). Still open: what dev uses (the Space from `.env`,
+    a separate dev Space, or the folder), and how the folder serves signed links like the Space's.
 
 ### Notes app follow-ups
 
-- **Uploads**: images in notes, stored in a DigitalOcean Space (see above). Postponed by the user. Two shapes were
-  chosen (2026-12-02): a portrait at the top of a note's rail, and images embedded in its Markdown.
+- **Uploads**: images in notes, stored in a DigitalOcean Space (see above). Two shapes were chosen (2026-12-02): a
+  portrait at the top of a note's rail, and images embedded in its Markdown. The Space is set up (`numsgilco-spaces`,
+  `tor1`, private, keys in `apps/numsgilco/.env`) and `server/storage.ts` reaches it; nothing uploads yet.
 - **Renaming a note leaves links to it dangling**: `[[Old title]]` becomes a link to a missing note. Offer to rewrite
   the links (the `note_links` table knows where they are), or link by id behind the scenes.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.

@@ -13,6 +13,9 @@ document and physics research): keep names and features general.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - `server/markdown.ts`: the renderer (math swapped out, `Bun.markdown.html`, `HTMLRewriter` for links and address
   checks, Temml). Readers get its HTML, never a note's Markdown.
+- `server/storage.ts`: stored files behind one interface, `s3Storage()` (the DigitalOcean Space, whose keys
+  `Bun.s3` reads from `.env`) or `folderStorage(dir)` (tests, under `.data/test-files/`). The Space is private:
+  files are reached through signed links.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.
@@ -39,6 +42,10 @@ shows the page and sidebar in 0.4 s; an edit reaches the sidebar in 0.2 s. What 
 Same setup as the testbed (see `apps/testbed/CLAUDE.md`): `createTestDatabase()` per file, `tests/auth-helpers.ts`
 for users, `Bun.WebView` with a polling `waitFor`. `tests/access.test.ts` is the list of who sees what; extend it
 with every new way to reach a note.
+
+`tests/storage.test.ts` runs the same checks on the folder and on the real Space. `bun test` loads the app's `.env`,
+so the Space's part runs (over the network, about a second) whenever the keys are there, and is skipped otherwise. It
+writes under `_test/<run id>/` and deletes what it wrote. Every other test that stores files uses a folder.
 
 ## Gotchas
 

@@ -274,3 +274,7 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   the top of the space, as cards (tags, how many notes inside, date), with what changed lately in a rail. Owner and
   editors pin from a note's page; a pin belongs to the space, not to a person, and is not an edit (the note's date
   stays). Readers see only the pins they can read. More than 48 notes at the top are left to the sidebar's tree.
+- **Stored files: the Space in production, a folder in tests** (2026-12-02): a private DigitalOcean Space
+  (`numsgilco-spaces`, `tor1`) through `Bun.s3`, its keys in the app's git-ignored `.env`. Tests use a folder under
+  `.data/` behind the same interface, so they run offline, except one test file that checks the real Space the way a
+  first manual check did (write, read back, signed link opens, bare address refused, delete).
