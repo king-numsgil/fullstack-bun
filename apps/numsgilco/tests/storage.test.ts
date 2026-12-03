@@ -74,4 +74,18 @@ describe.skipIf(!configured)("the DigitalOcean Space (from .env)", () => {
             await s3Storage().remove(key);
         }
     });
+
+    test("a public file opens through the CDN, with no signature", async () => {
+        const key = `${prefix}/public.txt`;
+        await s3Storage().put(key, "public", { public: true });
+        try {
+            const url = s3Storage().publicUrl(key);
+            expect(url).toStartWith(`https://${process.env.S3_BUCKET}.`);
+            const response = await fetch(url);
+            expect(response.status).toBe(200);
+            expect(await response.text()).toBe("public");
+        } finally {
+            await s3Storage().remove(key);
+        }
+    });
 });

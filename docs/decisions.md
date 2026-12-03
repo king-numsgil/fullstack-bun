@@ -274,6 +274,10 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   the top of the space, as cards (tags, how many notes inside, date), with what changed lately in a rail. Owner and
   editors pin from a note's page; a pin belongs to the space, not to a person, and is not an edit (the note's date
   stays). Readers see only the pins they can read. More than 48 notes at the top are left to the sidebar's tree.
+- **Renaming a note rewrites the links to it** (2026-12-02): saving a new title changes every `[[Old title]]` in
+  the space (its notes, the renamed one included, and the description) to the new one, sections and labels kept,
+  code left as written, in the same transaction. Not an edit of those notes: their dates stay. A change of case
+  only rewrites nothing (links ignore case). Chosen over linking by id: the Markdown stays what it says.
 - **Stored files: the Space in production, a folder in tests** (2026-12-02): a private DigitalOcean Space
   (`numsgilco-spaces`, `tor1`) through `Bun.s3`, its keys in the app's git-ignored `.env`. Tests use a folder under
   `.data/` behind the same interface, so they run offline, except one test file that checks the real Space the way a
@@ -285,6 +289,12 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   note's text stays private in the database and app, but anyone with an image's URL can open it, a reader removed
   from a space keeps the URLs they saw, and a deleted image stays cached until it expires or is purged. Keys are
   unguessable (ids, not titles).
+- **How uploads work** (2026-12-02): an image goes up through the app (`POST /uploads/<space id>`, the bytes as the
+  body), which checks the caller is the owner or an editor and recognizes the image by its first bytes (PNG, JPEG,
+  GIF, WebP, AVIF; SVG refused, since it can carry script), at most 10 MB. It is stored as
+  `spaces/<space id>/<file id>.<ext>` and recorded in `files` with its URL. A note has one portrait (the top of its
+  rail); images in its text are plain Markdown, `![name](url)`, inserted by the editor. Dev uploads into the same
+  Space as production (keys never collide: ids); tests use a folder.
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
   images the MCP server will generate with TAMS, stay private in the Space and are served by an app route that
   checks the session and the rules in `server/policies.ts` before streaming them.

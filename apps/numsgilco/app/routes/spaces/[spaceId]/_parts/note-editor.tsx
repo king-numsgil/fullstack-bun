@@ -5,11 +5,12 @@ import { alert, button, field, panel } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
 import { navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { imageMarkdown, uploadImage, type Uploaded } from "@/app/upload.ts";
 import { NoteBody } from "./note-body.tsx";
 
 export type Visibility = "private" | "members" | "shared";
 
-/** What the form edits: the same fields `notes.create` and `notes.update` take. */
+/** What the form edits: the fields `notes.create` and `notes.update` take, the portrait whole. */
 export interface EditorFields {
     title: string;
     body: string;
@@ -18,6 +19,7 @@ export interface EditorFields {
     properties: { key: string; value: string }[];
     visibility: Visibility;
     sharedWith: number[];
+    portrait: Uploaded | null;
 }
 
 const styles = {
@@ -36,6 +38,24 @@ const styles = {
         "& label": { display: "inline-flex", alignItems: "center", gap: "1.5" },
     }),
     properties: css({ display: "grid", gap: "2" }),
+    portrait: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "3" }),
+    thumb: css({
+        width: "24",
+        height: "24",
+        objectFit: "cover",
+        borderWidth: "thin",
+        borderStyle: "solid",
+        borderColor: "line",
+    }),
+    // The file input stays in the page (and the tests can reach it) but its label is the button.
+    file: css({ srOnly: true }),
+    sourceHead: css({
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "2",
+    }),
     property: css({ display: "grid", gap: "2", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 2fr) auto" }),
     panes: css({
         display: "grid",
@@ -102,10 +122,48 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
     const [properties, setProperties] = createSignal(props.initial.properties);
     const [visibility, setVisibility] = createSignal(props.initial.visibility);
     const [sharedWith, setSharedWith] = createSignal(new Set(props.initial.sharedWith));
+    const [portrait, setPortrait] = createSignal(props.initial.portrait);
     const [preview, setPreview] = createSignal("");
     const [error, setError] = createSignal<string | null>(null);
     const [busy, setBusy] = createSignal(false);
+    const [uploading, setUploading] = createSignal(false);
     const f = field();
+    let source: HTMLTextAreaElement | undefined;
+
+    /** Uploads the chosen image; the input is emptied so the same file can be chosen again. */
+    async function upload(input: HTMLInputElement, use: (image: Uploaded) => void) {
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file) {
+            return;
+        }
+        setUploading(true);
+        setError(null);
+        try {
+            use(await uploadImage(props.spaceId, file));
+        } catch (failure) {
+            setError(messageFor(failure));
+        } finally {
+            setUploading(false);
+        }
+    }
+
+    /** Puts an image's Markdown where the cursor is, on a line of its own. */
+    function insertImage(image: Uploaded) {
+        const text = body();
+        const at = source?.selectionStart ?? text.length;
+        const before = text.slice(0, at);
+        const after = text.slice(at);
+        const lead = before === "" || before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+        const trail = after === "" || after.startsWith("\n\n") ? "" : after.startsWith("\n") ? "\n" : "\n\n";
+        const inserted = `${lead}${imageMarkdown(image)}${trail}`;
+        setBody(before + inserted + after);
+        refreshPreview(0);
+        requestAnimationFrame(() => {
+            source?.focus();
+            source?.setSelectionRange(at + inserted.length, at + inserted.length);
+        });
+    }
 
     // The preview follows the text, a moment after typing stops.
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -128,7 +186,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
     const parents = createMemo(() => placesFor(tree(), props.noteId));
     const readers = () => members().filter((member) => member.role === "reader");
 
-    function fields(): EditorFields {
+    function fields() {
         return {
             title: title(),
             body: body(),
@@ -137,6 +195,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
             properties: properties(),
             visibility: visibility(),
             sharedWith: [...sharedWith()],
+            portraitId: portrait()?.id ?? null,
         };
     }
 
@@ -191,6 +250,17 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     value={title()}
                     onInput={(event) => setTitle(event.currentTarget.value)}
                 />
+                <Show
+                    when={
+                        props.noteId !== undefined &&
+                        title().trim() !== "" &&
+                        title().trim().toLowerCase() !== props.initial.title.toLowerCase()
+                    }
+                >
+                    <p id="note-rename-hint" class={styles.hint}>
+                        Links to “{props.initial.title}” in this space will follow the new title.
+                    </p>
+                </Show>
             </div>
             <div class={styles.row}>
                 <div class={f.root}>
@@ -271,6 +341,35 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     </Show>
                 </fieldset>
             </Show>
+            <fieldset class={styles.portrait}>
+                <legend class={f.label}>Portrait</legend>
+                <Show when={portrait()}>
+                    {(image) => <img id="note-portrait-preview" class={styles.thumb} src={image().url} alt="" />}
+                </Show>
+                <div class={styles.buttons}>
+                    <label class={button({ size: "sm" })}>
+                        {portrait() ? "Replace…" : "Upload an image…"}
+                        <input
+                            id="note-portrait-input"
+                            type="file"
+                            accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+                            class={styles.file}
+                            disabled={uploading()}
+                            onChange={(event) => void upload(event.currentTarget, setPortrait)}
+                        />
+                    </label>
+                    <Show when={portrait()}>
+                        <button
+                            id="note-portrait-remove"
+                            type="button"
+                            class={button({ tone: "ghost", size: "sm" })}
+                            onClick={() => setPortrait(null)}
+                        >
+                            Remove
+                        </button>
+                    </Show>
+                </div>
+            </fieldset>
             <fieldset class={styles.properties}>
                 <legend class={f.label}>Properties</legend>
                 {/* By position (keyed={false}): typing in a row keeps its inputs, and focus. */}
@@ -319,10 +418,24 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
             </fieldset>
             <div class={styles.panes}>
                 <div class={f.root}>
-                    <label class={f.label} for="note-body-input">
-                        Text · Markdown, [[links]], $math$
-                    </label>
+                    <div class={styles.sourceHead}>
+                        <label class={f.label} for="note-body-input">
+                            Text · Markdown, [[links]], $math$
+                        </label>
+                        <label class={button({ tone: "ghost", size: "sm" })}>
+                            {uploading() ? "Uploading…" : "Insert an image…"}
+                            <input
+                                id="note-image-input"
+                                type="file"
+                                accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
+                                class={styles.file}
+                                disabled={uploading()}
+                                onChange={(event) => void upload(event.currentTarget, insertImage)}
+                            />
+                        </label>
+                    </div>
                     <textarea
+                        ref={(element) => (source = element)}
                         id="note-body-input"
                         class={styles.source}
                         rows={24}

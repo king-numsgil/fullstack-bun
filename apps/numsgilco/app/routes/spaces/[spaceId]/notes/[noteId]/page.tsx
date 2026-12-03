@@ -28,11 +28,13 @@ const styles = {
         padding: "0",
         lg: { position: "sticky", top: "[calc(var(--spacing-bar) + var(--spacing-6))]" },
         "& > section": { display: "grid", gap: "2", padding: "4" },
-        "& > section + section": { borderTopWidth: "thin", borderTopStyle: "solid", borderTopColor: "line" },
+        "& > :is(section, img) + section": { borderTopWidth: "thin", borderTopStyle: "solid", borderTopColor: "line" },
         "& h3": { margin: "0", color: "muted" },
         "& ul": { display: "grid", gap: "1" },
         "& a": { textDecoration: "none" },
     }),
+    // The rail's whole width, edge to edge; a tall image stops at a square-ish height.
+    portrait: css({ display: "block", width: "full", maxHeight: "rail", objectFit: "cover" }),
     properties: css({
         display: "grid",
         gridTemplateColumns: "max-content minmax(0, 1fr)",
@@ -57,6 +59,7 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
     const note = () => props.data();
     const base = () => `/spaces/${note().spaceId}` as const;
     const hasRail = () =>
+        note().portrait !== null ||
         note().properties.length > 0 ||
         note().tags.length > 0 ||
         note().canEdit ||
@@ -128,6 +131,16 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                 </Show>
                 <Show when={hasRail()}>
                     <aside class={`${panel()} ${styles.rail}`} aria-label="About this note">
+                        <Show when={note().portrait}>
+                            {(image) => (
+                                <img
+                                    id="note-portrait"
+                                    class={styles.portrait}
+                                    src={image().url}
+                                    alt={`Portrait: ${note().title}`}
+                                />
+                            )}
+                        </Show>
                         <Show when={note().properties.length > 0}>
                             <section>
                                 <dl id="note-properties" class={styles.properties}>

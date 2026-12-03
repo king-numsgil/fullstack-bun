@@ -275,6 +275,33 @@ test("the front page: the owner describes the space; owner and editors pin notes
     expect(await pinnedTitles(owner)).toEqual(["Public lore"]);
 });
 
+test("renaming a note rewrites the links to it, in notes and the description", async () => {
+    const handout = (title: string) =>
+        fields(title, {
+            visibility: "shared",
+            sharedWith: [userIds.reader],
+            parentId: ids["Secret plot"],
+            body: "For the players. $\\sqrt{2}$",
+        });
+    const before = await as<{ updatedAt: string }>(owner, "notes.get", { noteId: ids["Public lore"] });
+    await as(editor, "notes.update", { noteId: ids.Handout, fields: handout("Player handout") });
+
+    const lore = await as<Note>(owner, "notes.get", { noteId: ids["Public lore"] });
+    expect(lore.body).toBe("See [[Secret plot]] and [[Player handout]].");
+    expect(lore.html).toContain(`href="/spaces/${spaceId}/notes/${ids.Handout}"`);
+    // Not an edit of the notes that link to it.
+    expect((lore as Note & { updatedAt: string }).updatedAt).toBe(before.updatedAt);
+    const renamed = await as<Note>(owner, "notes.get", { noteId: ids.Handout });
+    expect(renamed.backlinks.map((note) => note.title)).toEqual(["Public lore"]);
+    const space = await as<{ description: string }>(owner, "spaces.get", { spaceId });
+    expect(space.description).toContain("then [[Player handout]].");
+
+    // A change of case only is not a rename: links already match.
+    await as(editor, "notes.update", { noteId: ids.Handout, fields: handout("player handout") });
+    expect((await as<Note>(owner, "notes.get", { noteId: ids["Public lore"] })).body).toContain("[[Player handout]]");
+    await as(editor, "notes.update", { noteId: ids.Handout, fields: handout("Handout") });
+});
+
 test("a site admin has no say in someone else's space", async () => {
     const { setRole } = await import("@numsgil/framework/db");
     expect(await setRole(database.db, outsider.username, "admin")).toBe(true);

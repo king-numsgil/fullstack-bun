@@ -1,8 +1,13 @@
 // The app in a browser: a space, notes linking to each other, math, and a reader's view.
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
+import { folderStorage } from "../server/storage.ts";
 import { call, logInView, signUp, type TestUser } from "./auth-helpers.ts";
+
+const files = join(import.meta.dir, "..", ".data", "test-files", `browser-${crypto.randomUUID()}`);
 
 let database: TestDatabase;
 let server: ReturnType<typeof startServer>;
@@ -12,7 +17,7 @@ let reader: TestUser;
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db });
+    server = startServer({ port: 0, db: database.db, storage: folderStorage(files) });
     [owner, reader] = [await signUp(server.url), await signUp(server.url)];
     view = new Bun.WebView();
     await logInView(view, server.url, owner, "/");
@@ -22,6 +27,7 @@ afterAll(async () => {
     view.close();
     await server.stop(true);
     await database.drop();
+    await rm(files, { recursive: true, force: true });
 });
 
 /** Shorter than a test's own timeout, so a failure says what the page showed then. */
@@ -156,6 +162,36 @@ test("the front page: a description, the notes as cards, and pinned notes", asyn
     await waitFor(
         `[...document.querySelectorAll("#space-pinned a")].map((a) => a.querySelector("span")?.textContent).join() === "Hamiltonian"`,
     );
+});
+
+/** Chooses a one-pixel PNG in a file input, as a person picking a file would. */
+const choosePng = (selector: string, name: string) =>
+    view.evaluate(`(() => {
+        const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+        const files = new DataTransfer();
+        files.items.add(new File([bytes], ${JSON.stringify(name)}, { type: "image/png" }));
+        const input = ${q(selector)};
+        input.files = files.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+    })()`);
+
+test("images: a portrait in the rail, and one in the text", async () => {
+    await view.navigate(new URL(`/spaces/${spaceId}/new`, server.url).href);
+    await waitFor(`!!${q("#note-editor")}`);
+    await type("#note-title-input", "Lab");
+    await choosePng("#note-portrait-input", "bench.png");
+    await waitFor(`${q("#note-portrait-preview")}?.getAttribute("src")?.startsWith("/files/spaces/")`);
+    await type("#note-body-input", "The bench:");
+    await choosePng("#note-image-input", "laser setup.png");
+    // The Markdown goes in on a line of its own, and the preview shows the image.
+    await waitFor(
+        `/^The bench:\\n\\n!\\[laser setup\\]\\(\\/files\\/spaces\\/.+\\.png\\)$/.test(${q("#note-body-input")}.value) && !!${q("#note-preview img")}`,
+    );
+    await click("#note-save");
+    await waitFor(`${q("#note-title")}?.textContent === "Lab" && !!${q("#note-portrait")} && !!${q("#note-body img")}`);
+    // Both images load.
+    await waitFor(`${q("#note-portrait")}.naturalWidth === 1 && ${q("#note-body img")}.naturalWidth === 1`);
 });
 
 test("a reader sees only what is shared with them, without edit controls", async () => {

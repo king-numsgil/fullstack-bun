@@ -25,6 +25,7 @@ export default function NewNotePage(props: RouteProps<"/spaces/:spaceId/new">) {
                     properties: [],
                     visibility: "private",
                     sharedWith: [],
+                    portrait: null,
                 }}
             />
         </>

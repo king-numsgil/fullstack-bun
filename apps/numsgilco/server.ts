@@ -1,8 +1,17 @@
 import { SQL } from "bun";
 import index from "./app/index.html";
-import { createAuthRoutes, createRpcServer, withCacheHeaders, type AttemptLimiter } from "@numsgil/framework/server";
+import { httpStatus, RpcError, toPayload } from "@numsgil/framework/errors";
+import {
+    createAuthRoutes,
+    createOriginCheck,
+    createRpcServer,
+    withCacheHeaders,
+    type AttemptLimiter,
+} from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
+import { files, readUpload } from "./server/files.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
+import { storageFromEnv, type Storage } from "./server/storage.ts";
 
 export interface ServerOptions {
     /** Default: the PORT variable, or 3000. 0 picks a free port (tests). */
@@ -11,7 +20,14 @@ export interface ServerOptions {
     db: SQL;
     /** Counts failed logins and signups. Default: 10 per username or IP per 15 minutes. */
     limiter?: AttemptLimiter;
+    /**
+     * Where uploads go. Default: `storageFromEnv()`, the Space in dev and production, a
+     * folder in tests; null refuses uploads.
+     */
+    storage?: Storage | null;
 }
+
+const isProduction = process.env.NODE_ENV === "production";
 
 export function startServer(options: ServerOptions) {
     // One RPC instance per server, so it publishes invalidations through that server.
@@ -26,6 +42,32 @@ export function startServer(options: ServerOptions) {
         onSessionEnded: (sessionId) => rpc.disconnect(`session:${sessionId}`),
         limiter: options.limiter,
     });
+    const storage = options.storage === undefined ? storageFromEnv() : options.storage;
+    const sameOrigin = createOriginCheck();
+
+    /** POST /uploads/<space id>: an image, the raw bytes as the body, its name in X-File-Name. */
+    async function upload(request: Request): Promise<Response> {
+        try {
+            if (!sameOrigin(request)) {
+                throw new RpcError("FORBIDDEN", "Cross-origin upload refused");
+            }
+            const ctx = await createContext(request, options.db);
+            if (!ctx.user) {
+                throw new RpcError("UNAUTHORIZED", "Log in to upload");
+            }
+            if (!storage) {
+                throw new RpcError("INTERNAL", "Uploads are not set up on this server (no S3_BUCKET)");
+            }
+            const { spaceId, bytes, name } = await readUpload(request);
+            return Response.json(await files.upload(options.db, storage, ctx.user, spaceId, bytes, name));
+        } catch (error) {
+            const payload = toPayload(error, !isProduction);
+            if (!(error instanceof RpcError)) {
+                console.error("Upload failed:", error);
+            }
+            return Response.json({ error: payload }, { status: httpStatus[payload.code] });
+        }
+    }
 
     return Bun.serve({
         port: options.port ?? Number(process.env.PORT ?? 3000),
@@ -34,11 +76,16 @@ export function startServer(options: ServerOptions) {
             // POST /auth/signup, /auth/login, /auth/logout, /auth/password
             ...auth,
             "/api/health": () => Response.json({ ok: true }),
+            "/uploads/:spaceId": { POST: upload },
+            // A folder's files (tests); the Space's open at its CDN, so nothing here.
+            "/files/*": storage?.route ?? (() => new Response("Not found", { status: 404 })),
             // SPA: every other path serves the app shell.
             "/*": withCacheHeaders(index),
         },
         websocket: rpc.websocket,
-        development: process.env.NODE_ENV !== "production" && {
+        // Above the largest upload, so its own check answers with a message.
+        maxRequestBodySize: 16 * 1024 * 1024,
+        development: !isProduction && {
             hmr: true,
             console: true,
         },

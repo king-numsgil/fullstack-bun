@@ -47,16 +47,17 @@ docs/, TODO.md        Decisions and open work, for the whole repo
   declares. When an import fails to resolve in one package but works in another, add the dependency there.
 - **The framework's entries** are its whole public surface; any other path into it fails to resolve.
 
-    | Entry                                       | Where   | What                                               |
-    | ------------------------------------------- | ------- | -------------------------------------------------- |
-    | `/router`                                   | browser | createRouter, Outlet, Link, route, RouteProps...   |
-    | `/rpc/client`, `/rpc/solid`, `/auth/client` | browser | createRpcClient, createLiveQuery, createAuthClient |
-    | `/errors`, `/auth/roles`                    | both    | RpcError, ROLES, Role                              |
-    | `/server`                                   | server  | createRpcServer, createProcedures, guard, chain,   |
-    |                                             |         | createAuthRoutes, sessions, limiter, cache headers |
-    | `/db`, `/testing`                           | server  | migrate, dev database, setRole; test databases and |
-    |                                             |         | the WebSocket wire format                          |
-    | `/routes`, `/build`, `/plugins/*`           | tooling | generator, build, Bun plugins                      |
+    | Entry                                       | Where   | What                                                |
+    | ------------------------------------------- | ------- | --------------------------------------------------- |
+    | `/router`                                   | browser | createRouter, Outlet, Link, route, RouteProps...    |
+    | `/rpc/client`, `/rpc/solid`, `/auth/client` | browser | createRpcClient, createLiveQuery, createAuthClient  |
+    | `/errors`, `/auth/roles`                    | both    | RpcError, ROLES, Role                               |
+    | `/server`                                   | server  | createRpcServer, createProcedures, guard, chain,    |
+    |                                             |         | createAuthRoutes, sessions, limiter, cache headers, |
+    |                                             |         | createOriginCheck (for an app's own routes)         |
+    | `/db`, `/testing`                           | server  | migrate, dev database, setRole; test databases and  |
+    |                                             |         | the WebSocket wire format                           |
+    | `/routes`, `/build`, `/plugins/*`           | tooling | generator, build, Bun plugins                       |
 
     Server and tooling entries map their `"browser"` export condition to a stub: a browser module importing one fails
     in the dev server and in the build, with an error naming the file. `import type` is always fine.

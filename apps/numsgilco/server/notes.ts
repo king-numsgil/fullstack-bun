@@ -4,7 +4,7 @@ import { SQL } from "bun";
 import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
-import { linkedTitles, renderMarkdown, type LinkTarget } from "./markdown.ts";
+import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
 import {
     canEdit,
     notesEditableBy,
@@ -51,6 +51,8 @@ export interface NoteDetail extends NoteSummary {
     /** The notes that link here. */
     backlinks: NoteRef[];
     canEdit: boolean;
+    /** The picture at the top of its rail (a public file), or null. */
+    portrait: { id: Ulid; url: string; name: string } | null;
     /** For editors only, null for readers: the Markdown, and who a `shared` note is shared with. */
     body: string | null;
     sharedWith: { userId: number; username: string }[] | null;
@@ -92,6 +94,8 @@ export const noteFields = v.object({
     visibility: v.picklist(VISIBILITIES),
     /** The readers a `shared` note is shared with; ignored for other visibilities. */
     sharedWith: v.array(v.pipe(v.number(), v.integer())),
+    /** An image uploaded into the same space (`files`); left out means none. */
+    portraitId: v.optional(v.nullable(ulidSchema), null),
 });
 export type NoteFields = v.InferOutput<typeof noteFields>;
 
@@ -162,6 +166,44 @@ async function saveLinksAndShares(tx: SQL, id: Ulid, spaceId: Ulid, fields: Note
     }
 }
 
+/**
+ * After a note went from `from` to `to`: every [[link]] to `from` in the space (its notes,
+ * the renamed one included, and the space's description) now says `to`, so no link is left
+ * dangling. Not an edit of those notes: their dates stay.
+ */
+async function followRename(tx: SQL, spaceId: Ulid, from: string, to: string): Promise<void> {
+    const linking = await tx<{ id: Ulid; body: string }[]>`
+        select n.id, n.body from notes n join note_links l on l.from_id = n.id
+        where n.space_id = ${spaceId} and l.to_title = lower(${from})`;
+    for (const note of linking) {
+        const body = renameLinks(note.body, from, to);
+        if (body === note.body) {
+            continue;
+        }
+        await tx`update notes set body = ${body} where id = ${note.id}`;
+        await tx`delete from note_links where from_id = ${note.id} and to_title = lower(${from})`;
+        await tx`insert into note_links (from_id, to_title) values (${note.id}, lower(${to})) on conflict do nothing`;
+    }
+    const [space] = await tx<{ description: string }[]>`select description from spaces where id = ${spaceId}`;
+    if (space) {
+        const description = renameLinks(space.description, from, to);
+        if (description !== space.description) {
+            await tx`update spaces set description = ${description} where id = ${spaceId}`;
+        }
+    }
+}
+
+/** A portrait must be an image uploaded into the same space. */
+async function checkPortrait(tx: SQL, spaceId: Ulid, fileId: Ulid | null): Promise<void> {
+    if (fileId === null) {
+        return;
+    }
+    const [file] = await tx<{ id: Ulid }[]>`select id from files where id = ${fileId} and space_id = ${spaceId}`;
+    if (!file) {
+        throw new RpcError("INVALID_INPUT", `No image ${fileId} in this space`);
+    }
+}
+
 /** A parent must be a note of the same space, and not the note itself or one of its descendants. */
 async function checkParent(tx: SQL, spaceId: Ulid, parentId: Ulid | null, id: Ulid | null): Promise<void> {
     if (parentId === null) {
@@ -201,12 +243,28 @@ export const notes = {
     },
 
     async get(db: SQL, viewer: SessionUser, id: Ulid): Promise<NoteDetail> {
-        const [note] = await db<(NoteSummary & { spaceId: Ulid; body: string; properties: Property[] })[]>`
-            select ${SUMMARY_COLUMNS(db)}, notes.space_id as "spaceId", notes.body, notes.properties
-            from notes where notes.id = ${id} and ${notesVisibleTo(db, viewer)}`;
-        if (!note) {
+        const [row] = await db<
+            (NoteSummary & {
+                spaceId: Ulid;
+                body: string;
+                properties: Property[];
+                portraitId: Ulid | null;
+                portraitUrl: string | null;
+                portraitName: string | null;
+            })[]
+        >`
+            select ${SUMMARY_COLUMNS(db)}, notes.space_id as "spaceId", notes.body, notes.properties,
+                f.id as "portraitId", f.url as "portraitUrl", f.name as "portraitName"
+            from notes left join files f on f.id = notes.portrait_id
+            where notes.id = ${id} and ${notesVisibleTo(db, viewer)}`;
+        if (!row) {
             throw notFound(id);
         }
+        const { portraitId, portraitUrl, portraitName, ...note } = row;
+        const portrait =
+            portraitId !== null && portraitUrl !== null
+                ? { id: portraitId, url: portraitUrl, name: portraitName ?? "" }
+                : null;
         const role = await spaceRole(db, note.spaceId, viewer);
         const editor = role !== null && canEdit(role);
         const visible = notesVisibleTo(db, viewer);
@@ -245,6 +303,7 @@ export const notes = {
             children,
             backlinks,
             canEdit: editor,
+            portrait,
             body: editor ? note.body : null,
             sharedWith,
         };
@@ -260,10 +319,11 @@ export const notes = {
         try {
             return await db.begin(async (tx) => {
                 await checkParent(tx, spaceId, fields.parentId, null);
+                await checkPortrait(tx, spaceId, fields.portraitId);
                 const [note] = await tx<NoteRef[]>`
-                    insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility)
+                    insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility, portrait_id)
                     values (${ulid()}, ${spaceId}, ${fields.parentId}, ${fields.title}, ${fields.body}, ${fields.tags},
-                        ${fields.properties}, ${fields.visibility})
+                        ${fields.properties}, ${fields.visibility}, ${fields.portraitId})
                     returning id, title`;
                 if (!note) {
                     throw new RpcError("INTERNAL", "The insert returned no row");
@@ -279,23 +339,27 @@ export const notes = {
     async update(db: SQL, viewer: SessionUser, id: Ulid, fields: NoteFields): Promise<NoteRef & { spaceId: Ulid }> {
         try {
             return await db.begin(async (tx) => {
-                const [current] = await tx<{ spaceId: Ulid }[]>`
-                    select space_id as "spaceId" from notes where id = ${id} and ${notesEditableBy(tx, viewer)}
+                const [current] = await tx<{ spaceId: Ulid; title: string }[]>`
+                    select space_id as "spaceId", title from notes where id = ${id} and ${notesEditableBy(tx, viewer)}
                     for update`;
                 if (!current) {
                     throw await refusal(tx, viewer, id);
                 }
                 await checkParent(tx, current.spaceId, fields.parentId, id);
+                await checkPortrait(tx, current.spaceId, fields.portraitId);
                 const [note] = await tx<NoteRef[]>`
                     update notes set parent_id = ${fields.parentId}, title = ${fields.title}, body = ${fields.body},
                         tags = ${fields.tags}, properties = ${fields.properties}, visibility = ${fields.visibility},
-                        updated_at = now()
+                        portrait_id = ${fields.portraitId}, updated_at = now()
                     where id = ${id}
                     returning id, title`;
                 if (!note) {
                     throw notFound(id);
                 }
                 await saveLinksAndShares(tx, id, current.spaceId, fields);
+                if (current.title.toLowerCase() !== fields.title.toLowerCase()) {
+                    await followRename(tx, current.spaceId, current.title, fields.title);
+                }
                 return { ...note, spaceId: current.spaceId };
             });
         } catch (error) {

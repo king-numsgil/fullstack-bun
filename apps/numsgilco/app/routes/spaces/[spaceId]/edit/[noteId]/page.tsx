@@ -30,6 +30,7 @@ export default function EditNotePage(props: RouteProps<"/spaces/:spaceId/edit/:n
                     properties: note.properties,
                     visibility: note.visibility,
                     sharedWith: (note.sharedWith ?? []).map((person) => person.userId),
+                    portrait: note.portrait,
                 }}
             />
         </Show>

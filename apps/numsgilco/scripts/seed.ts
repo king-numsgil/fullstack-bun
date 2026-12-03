@@ -90,6 +90,7 @@ export async function seedSpace(
             properties: next() < 0.3 ? [{ key: "Status", value: pick(["draft", "canon", "idea"]) }] : [],
             visibility: next() < 0.8 ? "private" : "members",
             sharedWith: [],
+            portraitId: null,
         };
         const note = await notes.create(db, owner, space.id, fields);
         made.push({ id: note.id, title, parentId: fields.parentId, depth: parent ? parent.depth + 1 : 0 });

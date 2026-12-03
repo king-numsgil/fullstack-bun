@@ -205,6 +205,60 @@ export function linkedTitles(body: string): string[] {
     return [...titles.values()];
 }
 
+/** `[[target]]`, `[[target#section]]`, `[[target|label]]`: the target, then the rest as written. */
+const WIKILINK = /\[\[([^\]|#]*)((?:#[^\]|]*)?(?:\|[^\]]*)?)\]\]/g;
+
+/**
+ * `body` with every [[link]] to `from` (ignoring case) pointing at `to` instead, sections
+ * and labels kept. Code (fenced blocks and backtick spans) is left as written, like the
+ * renderer does.
+ */
+export function renameLinks(body: string, from: string, to: string): string {
+    const key = from.trim().toLowerCase();
+    const rewrite = (text: string) =>
+        text.replace(WIKILINK, (whole, target: string, rest: string) =>
+            target.trim().toLowerCase() === key ? `[[${to}${rest}]]` : whole,
+        );
+
+    const out: string[] = [];
+    let fence: string | null = null;
+    for (const line of body.split("\n")) {
+        if (fence !== null) {
+            out.push(line);
+            const close = line.match(FENCE);
+            if (close && close[1]![0] === fence[0] && close[1]!.length >= fence.length && line.trim() === close[1]) {
+                fence = null;
+            }
+            continue;
+        }
+        const open = line.match(FENCE);
+        if (open) {
+            fence = open[1]!;
+            out.push(line);
+            continue;
+        }
+        // Outside fences: rewrite between backtick spans (a link cannot span lines).
+        let result = "";
+        let i = 0;
+        while (i < line.length) {
+            const tick = line.indexOf("`", i);
+            if (tick === -1) {
+                result += rewrite(line.slice(i));
+                break;
+            }
+            result += rewrite(line.slice(i, tick));
+            let run = 1;
+            while (line[tick + run] === "`") run++;
+            const end = line.indexOf("`".repeat(run), tick + run);
+            const stop = end === -1 ? tick + run : end + run;
+            result += line.slice(tick, stop);
+            i = stop;
+        }
+        out.push(result);
+    }
+    return out.join("\n");
+}
+
 /**
  * A note's body as HTML. `resolve` maps each [[link]]'s title to where it goes; it is
  * called synchronously, so look the titles up first (`linkedTitles`).

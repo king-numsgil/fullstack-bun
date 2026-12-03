@@ -16,4 +16,5 @@ export {
     type ProcedureTree,
     type ProcedureTreeFor,
 } from "./rpc/procedure.ts";
+export { createOriginCheck } from "./rpc/origin.ts";
 export { createRpcServer, type RpcServerOptions } from "./rpc/server.ts";

@@ -1,6 +1,6 @@
 // The note renderer: Markdown, [[links]] and math in, HTML a page can trust out.
 import { expect, test } from "bun:test";
-import { linkedTitles, renderMarkdown, type LinkTarget } from "../server/markdown.ts";
+import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "../server/markdown.ts";
 
 /** "Known" exists, "Hidden" is a note the reader cannot see, anything else is missing. */
 function resolve(title: string): LinkTarget | null {
@@ -74,6 +74,26 @@ test("[[links]] go to the note, to the page that creates it, or nowhere", () => 
     expect(html).toContain('<span class="wikilink unknown">Hidden</span>');
     expect(html).toContain('<a href="/spaces/1/notes/2" class="wikilink">label</a>');
     expect(html).toContain('<a href="/spaces/1/notes/2" class="wikilink">Known#Section</a>');
+});
+
+test("renameLinks: every way of linking follows the new title; code and other links stay", () => {
+    const body = [
+        "See [[Old king]], [[old KING|the king]], [[ Old king #Reign]] and [[Old king#Reign|his reign]].",
+        "Not [[Old kingdom]] or [[Other]]. Inline `[[Old king]]` stays.",
+        "```",
+        "[[Old king]] in a fence stays",
+        "```",
+    ].join("\n");
+    expect(renameLinks(body, "Old king", "Numsgil")).toBe(
+        [
+            "See [[Numsgil]], [[Numsgil|the king]], [[Numsgil#Reign]] and [[Numsgil#Reign|his reign]].",
+            "Not [[Old kingdom]] or [[Other]]. Inline `[[Old king]]` stays.",
+            "```",
+            "[[Old king]] in a fence stays",
+            "```",
+        ].join("\n"),
+    );
+    expect(renameLinks("Nothing to do", "Old king", "Numsgil")).toBe("Nothing to do");
 });
 
 test("linkedTitles: each linked note once, sections and labels dropped, code ignored", () => {

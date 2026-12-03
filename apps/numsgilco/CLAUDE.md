@@ -14,8 +14,12 @@ document and physics research): keep names and features general.
 - `server/markdown.ts`: the renderer (math swapped out, `Bun.markdown.html`, `HTMLRewriter` for links and address
   checks, Temml). Readers get its HTML, never a note's Markdown.
 - `server/storage.ts`: stored files behind one interface, `s3Storage()` (the DigitalOcean Space, whose keys
-  `Bun.s3` reads from `.env`) or `folderStorage(dir)` (tests, under `.data/test-files/`). The Space is private:
-  files are reached through signed links.
+  `Bun.s3` reads from `.env`; public files open at its CDN) or `folderStorage(dir)` (tests, under
+  `.data/test-files/`, served at `/files/*`). `storageFromEnv()` picks: the Space in dev and production, a folder
+  whenever `NODE_ENV` is "test". The Space is private by default.
+- `server/files.ts`: image uploads. `POST /uploads/<space id>` is a plain route in `server.ts`, not a procedure (the
+  body is the raw file), so it checks the origin, the session and the role itself. Uploads are public; `files` rows
+  keep each one's URL.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.
