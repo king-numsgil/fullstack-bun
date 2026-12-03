@@ -149,7 +149,11 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
         timer = setTimeout(async () => {
             const call = ++latest;
             try {
-                const html = await rpc.api.notes.preview({ spaceId: props.spaceId, body: body() });
+                const html = await rpc.api.notes.preview({
+                    spaceId: props.spaceId,
+                    body: body(),
+                    noteId: props.noteId ?? null,
+                });
                 if (call === latest) setPreview(html);
             } catch {
                 // The last good preview stays.
@@ -288,6 +292,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                                 id="note-body-input"
                                 initial={props.initial.body}
                                 titles={titles()}
+                                tags={tagSuggestions()}
                                 onChange={(text) => {
                                     setBody(text);
                                     if (mode() !== "write") refreshPreview(300);

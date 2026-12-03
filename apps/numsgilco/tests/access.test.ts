@@ -302,6 +302,29 @@ test("renaming a note rewrites the links to it, in notes and the description", a
     await as(editor, "notes.update", { noteId: ids.Handout, fields: handout("Handout") });
 });
 
+test("queries list only the notes the reader may see, in notes and in the space's description", async () => {
+    const query = [
+        "```query",
+        'list where title = "Secret plot" or title = "Public lore" or title = "Handout"',
+        "```",
+    ].join("\n");
+    await create("Index", { visibility: "members", body: query });
+    const listed = async (user: TestUser) => {
+        const html = (await as<Note>(user, "notes.get", { noteId: ids.Index })).html;
+        return ["Secret plot", "Public lore", "Handout"].filter((title) => html.includes(`>${title}</a>`));
+    };
+    expect(await listed(owner)).toEqual(["Secret plot", "Public lore", "Handout"]);
+    expect(await listed(editor)).toEqual(["Secret plot", "Public lore", "Handout"]);
+    expect(await listed(reader)).toEqual(["Public lore", "Handout"]);
+    expect(await listed(other)).toEqual(["Public lore"]);
+
+    await as(owner, "spaces.describe", { spaceId, description: query });
+    const described = async (user: TestUser) => (await as<{ html: string }>(user, "spaces.get", { spaceId })).html;
+    expect(await described(owner)).toContain(">Secret plot</a>");
+    expect(await described(other)).not.toContain("Secret plot");
+    expect(await described(other)).toContain(">Public lore</a>");
+});
+
 test("a site admin has no say in someone else's space", async () => {
     const { setRole } = await import("@numsgil/framework/db");
     expect(await setRole(database.db, outsider.username, "admin")).toBe(true);

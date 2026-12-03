@@ -1,8 +1,56 @@
 // Completion: `[[` offers the space's note titles (closing the link unless it already is),
-// `:::` at the start of a line the constructs, and `> [!` the callout types.
+// `:::` at the start of a line the constructs, `> [!` the callout types, and inside a
+// ```query block the query language's words and the space's #tags.
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
+import { syntaxTree } from "@codemirror/language";
+import type { SyntaxNode } from "@lezer/common";
 import { CALLOUT_TYPES } from "@/app/markdown/callouts.ts";
 import { CONTAINERS } from "@/app/markdown/constructs.ts";
+import { OUTPUT_KINDS } from "@/app/markdown/query.ts";
+
+const QUERY_WORDS: { label: string; detail: string }[] = [
+    ...OUTPUT_KINDS.map((kind) => ({ label: kind, detail: "output, first" })),
+    ...["from", "where", "sort", "limit"].map((clause) => ({ label: clause, detail: "clause" })),
+    ...["and", "or", "not", "contains", "asc", "desc", "as"].map((word) => ({ label: word, detail: "keyword" })),
+    ...["title", "tags", "created", "updated", "parent"].map((field) => ({ label: field, detail: "field" })),
+];
+
+/** Whether `pos` is inside a ```query block. */
+function inQuery(context: CompletionContext): boolean {
+    for (
+        let node: SyntaxNode | null = syntaxTree(context.state).resolveInner(context.pos, -1);
+        node;
+        node = node.parent
+    ) {
+        if (node.name === "FencedCode") {
+            const info = node.getChild("CodeInfo");
+            return info !== null && context.state.sliceDoc(info.from, info.to).trim().toLowerCase() === "query";
+        }
+    }
+    return false;
+}
+
+/** Inside a ```query block: `#` offers the space's tags; a word, the language's words and built-in fields. */
+export function completeQuery(tags: () => readonly string[]) {
+    return (context: CompletionContext): CompletionResult | null => {
+        if (!inQuery(context)) return null;
+        const tag = context.matchBefore(/#[\w/-]*$/);
+        if (tag) {
+            return {
+                from: tag.from + 1,
+                options: tags().map((name) => ({ label: name, type: "constant" })),
+                validFor: /^[\w/-]*$/,
+            };
+        }
+        const word = context.matchBefore(/[A-Za-z_][\w.]*$/);
+        if (!word && !context.explicit) return null;
+        return {
+            from: word?.from ?? context.pos,
+            options: QUERY_WORDS.map((w) => ({ label: w.label, detail: w.detail, type: "keyword" })),
+            validFor: /^[\w.]*$/,
+        };
+    };
+}
 
 /** `:::name` at the start of a line. */
 export function completeConstructs(context: CompletionContext): CompletionResult | null {

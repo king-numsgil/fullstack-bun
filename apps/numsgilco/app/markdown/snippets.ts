@@ -98,6 +98,11 @@ export const SNIPPETS: readonly Snippet[] = [
                 : template(":::aside ", ["Title"], "\n", selected, "\n:::"),
     },
     {
+        label: "Query",
+        group: "Other",
+        insert: () => template("```query\ntable ", ["Status"], "\nfrom #tag\nsort title\n```"),
+    },
+    {
         label: "Display math",
         group: "Other",
         insert: (selected) => template("$$", [selected.replace(/\n/g, " ") || "E = mc^2"], "$$"),

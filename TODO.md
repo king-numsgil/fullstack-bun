@@ -133,10 +133,16 @@ In this order; the user agreed to the plan:
    (`> [!type] Title`), and named fences (` ```query `) for content that is not Markdown. Each construct: what
    it accepts (shared), how it renders (server, with a context for data), how it looks in the editor (optional).
    First ones: callouts, columns, infobox, aside, tabs.
-3. **Queries**, a Dataview-like named fence, simple and extensible: `from` (tags, `[[parent]]`), `where` on
-   properties, `sort`, `limit`, and output kinds (`table`, `list`, `cards`) registered like the constructs. Results
-   go through `notesVisibleTo`; rendering runs the queries first, then renders (as links are looked up first today).
-   Properties are strings: comparing numbers and dates needs inference or typed properties.
+3. **Queries** (done 2026-12-03; see `docs/decisions.md`): a Dataview subset in ` ```query ` blocks, list,
+   table or cards. Left for later:
+    - **Property names in the editor's query suggestions**: only keywords, built-in fields and tags today; the
+      browser does not have the space's property names (a procedure listing them would).
+    - **Highlighting the query language** in the editor (it shows as plain code).
+    - **Each render with a query loads the space's visible notes** (one query per render): fine at a person's
+      scale, worth caching or narrowing in SQL if spaces get big.
+    - **`from [[Note]]` is the tree**, not Dataview's "notes linking to it"; a `links([[Note]])` source could add
+      that.
+    - **Scripting** (DataviewJS-like) in a sandbox, QuickJS-ng or similar: the user's idea, later.
 
 ### Notes app follow-ups
 

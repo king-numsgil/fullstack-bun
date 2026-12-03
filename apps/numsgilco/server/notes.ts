@@ -5,6 +5,7 @@ import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
+import { runQueries } from "./query/run.ts";
 import {
     canEdit,
     notesEditableBy,
@@ -269,7 +270,7 @@ export const notes = {
         const editor = role !== null && canEdit(role);
         const visible = notesVisibleTo(db, viewer);
 
-        const [ancestors, children, backlinks, resolve, sharedWith] = await Promise.all([
+        const [ancestors, children, backlinks, resolve, sharedWith, queries] = await Promise.all([
             db<NoteRef[]>`
                 with recursive chain as (
                     select parent_id as id, 1 as depth from notes where id = ${id}
@@ -293,12 +294,13 @@ export const notes = {
                     select u.id as "userId", u.username from note_shares s join users u on u.id = s.user_id
                     where s.note_id = ${id} order by lower(u.username)`
                 : Promise.resolve(null),
+            runQueries(db, viewer, note.spaceId, id, note.body),
         ]);
 
         return {
             ...note,
             createdAt: ulidTime(note.id),
-            html: renderMarkdown(note.body, resolve),
+            html: renderMarkdown(note.body, resolve, queries),
             ancestors,
             children,
             backlinks,
@@ -393,10 +395,17 @@ export const notes = {
         return changed;
     },
 
-    /** A body rendered as it would be saved, for the editor's preview (owner and editors). */
-    async preview(db: SQL, viewer: SessionUser, spaceId: Ulid, body: string): Promise<string> {
+    /**
+     * A body rendered as it would be saved, for the editor's preview (owner and editors).
+     * `noteId`: the note being edited, which its own queries leave out (null for a new one).
+     */
+    async preview(db: SQL, viewer: SessionUser, spaceId: Ulid, body: string, noteId: Ulid | null): Promise<string> {
         await requireRole(db, spaceId, viewer, ["owner", "editor"]);
-        return renderMarkdown(body, await linkResolver(db, viewer, spaceId, body, true));
+        const [resolve, queries] = await Promise.all([
+            linkResolver(db, viewer, spaceId, body, true),
+            runQueries(db, viewer, spaceId, noteId, body),
+        ]);
+        return renderMarkdown(body, resolve, queries);
     },
 
     /** Notes whose title or body contains `text` (ignoring case), titles first. */

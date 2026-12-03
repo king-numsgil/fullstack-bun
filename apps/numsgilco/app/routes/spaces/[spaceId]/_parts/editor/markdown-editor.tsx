@@ -11,7 +11,7 @@ import { createEffect, onCleanup } from "solid-js";
 import type { Snippet } from "@/app/markdown/snippets.ts";
 import { imageMarkdown, type Uploaded } from "@/app/upload.ts";
 import { blockLines } from "./blocks.ts";
-import { completeConstructs, completeLinks } from "./complete.ts";
+import { completeConstructs, completeLinks, completeQuery } from "./complete.ts";
 import { livePreview, setNoteTitles } from "./live-preview.ts";
 import { editorHighlighting, editorTheme } from "./theme.ts";
 import { insertBlock, insertSnippet } from "./insert.ts";
@@ -33,6 +33,8 @@ export function MarkdownEditor(props: {
     initial: string;
     /** The space's note titles, for completion and for marking links to missing notes. */
     titles: readonly string[];
+    /** The space's tags, for completion in queries. */
+    tags: readonly string[];
     onChange: (text: string) => void;
     upload: UploadFn;
     /** How many images are uploading, after each change. */
@@ -42,6 +44,7 @@ export function MarkdownEditor(props: {
 }) {
     // A plain copy for CodeMirror's callbacks: a live query read outside tracking throws while it refetches.
     let titles: readonly string[] = [];
+    let tags: readonly string[] = [];
     let pending = 0;
     let view: EditorView | undefined;
 
@@ -72,7 +75,10 @@ export function MarkdownEditor(props: {
                     blockLines,
                     search({ top: true }),
                     highlightSelectionMatches(),
-                    autocompletion({ override: [completeLinks(() => titles), completeConstructs], icons: false }),
+                    autocompletion({
+                        override: [completeLinks(() => titles), completeConstructs, completeQuery(() => tags)],
+                        icons: false,
+                    }),
                     // No Mod-s here: Ctrl+S bubbles to the form, which saves.
                     keymap.of([
                         ...completionKeymap,
@@ -106,6 +112,12 @@ export function MarkdownEditor(props: {
         (list) => {
             titles = list;
             view?.dispatch({ effects: setNoteTitles.of(new Set(list.map((title) => title.toLowerCase()))) });
+        },
+    );
+    createEffect(
+        () => [...props.tags],
+        (list) => {
+            tags = list;
         },
     );
     onCleanup(() => view?.destroy());

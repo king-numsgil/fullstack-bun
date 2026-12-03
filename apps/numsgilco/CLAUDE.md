@@ -34,6 +34,13 @@ document and physics research): keep names and features general.
   template in `app/markdown/snippets.ts` if it belongs in the Insert menu, its look in `_parts/note-blocks.ts`, a
   test in `tests/blocks.test.ts`. Unknown `:::name` renders as a plain box.
   Rendered layouts switch on the note's own width (a container query), so they fit the Split pane too.
+- **Queries** (` ```query `, a Dataview subset): `app/markdown/query.ts` parses them (shared, for the editor
+  too), `server/query/evaluate.ts` selects and sorts, `server/query/outputs.ts` renders list, table and cards (a new
+  output kind is an entry there), `server/query/run.ts` runs a body's queries before it renders. Every caller of
+  `renderMarkdown` that may show a query runs `runQueries` first and passes the results (`notes.get`, `notes.preview`,
+  `spaces.get`). Queries see the space's notes through `notesVisibleTo`, never the note they are in; results stay
+  live because those procedures follow the space's tag. Properties are text: `<` and `>` compare two numbers, two
+  dates or two texts, never a mix.
 - The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
   page, with a sticky bar: the view, Insert, Image, Cancel and Save), `insert-menu.tsx` (a `popover`),
   `editor-rail.tsx`, `tag-input.tsx` and `places.ts` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,

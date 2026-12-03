@@ -320,6 +320,13 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   bar under the app's, so saving never needs scrolling up. Insert is a menu of templates (callouts, columns, tabs,
   infobox, aside, math, a table) that wrap the selected lines; a `popover`, so the browser handles closing it. No
   keyboard shortcuts for now: the user is wary of how they would feel, and will think about it.
+- **Queries are a Dataview subset** (2026-12-03), the user's choice, so simple Obsidian queries work as written:
+  `list` (the default), `table` or `cards` with fields, then `from`, `where`, `sort`, `limit` in any order;
+  Dataview's `file.name`, `file.tags`, `file.ctime`, `file.mtime` work. One difference: `from [[Note]]` means the
+  notes inside that note (the tree), where Dataview means the notes linking to it. Properties stay text, compared
+  by what they look like (numbers, dates, else text ignoring case), so no typed properties are needed. They run on
+  the server, per reader, through `notesVisibleTo`. Cards show the portrait, scaled to a strip (the user asked for
+  it). A sandboxed scripting layer (QuickJS-ng or similar, like DataviewJS) is the user's idea for later.
 - **Notes take the whole width** (2026-12-03): a note's text fills what the sidebar and the rail leave, instead of
   stopping at a reading width with an empty band before the rail. The user's choice, for desktop; constructs lay
   out on the note's own width, so they use the room.

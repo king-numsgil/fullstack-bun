@@ -130,6 +130,52 @@ export const noteBlocks = css({
     },
     "& .md-aside-title": { textStyle: "label", margin: "0", marginBlockEnd: "1" },
 
+    // ```query: a list, a table (the plain table look), or cards with the portrait on top.
+    "& .md-query-values": { color: "muted", fontSize: "md" },
+    "& .md-query-cards": {
+        display: "grid",
+        gap: "4",
+        marginBlock: "4",
+        gridTemplateColumns: "[repeat(auto-fill, minmax(min(100%, 12rem), 1fr))]",
+    },
+    "& .md-query-card": {
+        display: "flex",
+        flexDirection: "column",
+        color: "fg",
+        textDecoration: "none",
+        background: "raised",
+        borderWidth: "thin",
+        borderStyle: "solid",
+        borderColor: "line",
+        _hover: { borderColor: "accent" },
+    },
+    // Scaled down: a strip of the portrait, not the whole picture.
+    "& .md-query-card-portrait": { display: "block", width: "full", height: "[8rem]", objectFit: "cover" },
+    "& .md-query-card-body": { display: "grid", gap: "1.5", padding: "3" },
+    "& .md-query-card-title": { textStyle: "title", fontSize: "lg" },
+    "& .md-query-card dl": {
+        display: "grid",
+        gridTemplateColumns: "max-content minmax(0, 1fr)",
+        columnGap: "3",
+        rowGap: "0.5",
+        margin: "0",
+        fontSize: "sm",
+        "& dt": { textStyle: "label", color: "muted" },
+        "& dd": { margin: "0" },
+    },
+    "& .md-query-card-tags": { color: "sky", fontSize: "sm" },
+    "& .md-query-empty": { color: "muted", fontStyle: "italic" },
+    "& .md-query-error": {
+        marginBlock: "4",
+        padding: "3",
+        background: "danger.soft",
+        borderInlineStartWidth: "thick",
+        borderInlineStartStyle: "solid",
+        borderInlineStartColor: "danger",
+        "& code": { whiteSpace: "pre-wrap" },
+    },
+    "& .md-query-error-title": { margin: "0", marginBlockEnd: "1", fontWeight: "bold", color: "danger" },
+
     // Any other :::name: a plain box, its title as a label.
     "& .md-block": {
         display: "flow-root",

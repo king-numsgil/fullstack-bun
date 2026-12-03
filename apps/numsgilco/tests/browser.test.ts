@@ -291,6 +291,23 @@ test("the Insert menu wraps the selected lines in a construct, in a bar that sti
     await waitFor(`${q("#note-body .callout-title")}?.textContent === "Careful"`);
 });
 
+test("a query: the space's tags suggested inside it, its notes in the preview and on the page", async () => {
+    await view.navigate(new URL(`/spaces/${spaceId}/new`, server.url).href);
+    await waitFor(`!!${q("#note-body-input .cm-content")}`);
+    await type("#note-title-input", "Queries");
+    await writeText("```query\nlist from #quan");
+    await waitFor(`${q(".cm-tooltip-autocomplete")}?.textContent.includes("quantum")`);
+    await view.click(".cm-tooltip-autocomplete li");
+    await view.type("\n```");
+    await waitFor(`${bodyValue} === "\`\`\`query\\nlist from #quantum\\n\`\`\`"`);
+    await waitFor(`${q("#note-preview .md-query-list")}?.textContent.includes("Schrödinger")`);
+    await click("#note-save");
+    await waitFor(`${q("#note-title")}?.textContent === "Queries" && !!${q("#note-body .md-query-list a")}`);
+    // Its link opens the note, in place.
+    await clickText("#note-body .md-query-list a", "Schrödinger");
+    await waitFor(`${q("#note-title")}?.textContent === "Schrödinger"`);
+});
+
 test("a reader sees only what is shared with them, without edit controls", async () => {
     const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
         id: string;

@@ -7,6 +7,7 @@ import { findBlocks } from "@/app/markdown/blocks.ts";
 import { extractMath, type MathRange } from "@/app/markdown/math.ts";
 import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
 import type { BlockContext } from "./blocks/types.ts";
+import type { QueryResults } from "./query/run.ts";
 
 /** Where a [[link]] goes: a note, or the page that creates it. Null renders plain text. */
 export interface LinkTarget {
@@ -154,8 +155,14 @@ const MAX_DEPTH = 8;
  * first, each replaced by a token on a paragraph of its own; the rest renders as plain
  * Markdown, then each token's paragraph becomes its construct's HTML (server/blocks/).
  * Constructs render their contents with this same function, so blocks nest.
+ *
+ * `queries`: the outcomes of the body's ```query blocks, run first (server/query/run.ts).
  */
-export function renderMarkdown(body: string, resolve: (title: string) => LinkTarget | null): string {
+export function renderMarkdown(
+    body: string,
+    resolve: (title: string) => LinkTarget | null,
+    queries: QueryResults = new Map(),
+): string {
     const run = crypto.randomUUID().slice(0, 8);
     let ids = 0;
 
@@ -173,6 +180,7 @@ export function renderMarkdown(body: string, resolve: (title: string) => LinkTar
                     .replace(/^<p>([\s\S]*)<\/p>$/, "$1"),
             blocks: (markdown) => findBlocks(markdown, FENCE_NAMES),
             id: (prefix) => `${prefix}-${run}-${++ids}`,
+            query: (source) => queries.get(source),
         };
         // Letters and digits only, so Markdown leaves the token alone.
         const nonce = crypto.randomUUID().replaceAll("-", "");
