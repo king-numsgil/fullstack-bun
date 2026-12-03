@@ -5,6 +5,10 @@ import { guard, type ProcedureTree } from "@numsgil/framework/server";
 import authed_notes_create_procedure from "@/app/routes/api/(authed)/notes/create.ts";
 import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";
 import authed_notes_get_procedure from "@/app/routes/api/(authed)/notes/get.ts";
+import authed_notes_history_compact_procedure from "@/app/routes/api/(authed)/notes/history/compact.ts";
+import authed_notes_history_get_procedure from "@/app/routes/api/(authed)/notes/history/get.ts";
+import authed_notes_history_list_procedure from "@/app/routes/api/(authed)/notes/history/list.ts";
+import authed_notes_history_restore_procedure from "@/app/routes/api/(authed)/notes/history/restore.ts";
 import authed_notes_pin_procedure from "@/app/routes/api/(authed)/notes/pin.ts";
 import authed_notes_preview_procedure from "@/app/routes/api/(authed)/notes/preview.ts";
 import authed_notes_remove_procedure from "@/app/routes/api/(authed)/notes/remove.ts";
@@ -20,6 +24,9 @@ import authed_spaces_members_list_procedure from "@/app/routes/api/(authed)/spac
 import authed_spaces_members_remove_procedure from "@/app/routes/api/(authed)/spaces/members/remove.ts";
 import authed_spaces_members_update_procedure from "@/app/routes/api/(authed)/spaces/members/update.ts";
 import authed_spaces_rename_procedure from "@/app/routes/api/(authed)/spaces/rename.ts";
+import authed_trash_forget_procedure from "@/app/routes/api/(authed)/trash/forget.ts";
+import authed_trash_list_procedure from "@/app/routes/api/(authed)/trash/list.ts";
+import authed_trash_restore_procedure from "@/app/routes/api/(authed)/trash/restore.ts";
 import auth_me_procedure from "@/app/routes/api/auth/me.ts";
 
 /**
@@ -31,6 +38,12 @@ export const procedures = {
     notes: {
         create: guard(authed_middleware, authed_notes_create_procedure),
         get: guard(authed_middleware, authed_notes_get_procedure),
+        history: {
+            compact: guard(authed_middleware, authed_notes_history_compact_procedure),
+            get: guard(authed_middleware, authed_notes_history_get_procedure),
+            list: guard(authed_middleware, authed_notes_history_list_procedure),
+            restore: guard(authed_middleware, authed_notes_history_restore_procedure),
+        },
         pin: guard(authed_middleware, authed_notes_pin_procedure),
         preview: guard(authed_middleware, authed_notes_preview_procedure),
         remove: guard(authed_middleware, authed_notes_remove_procedure),
@@ -50,6 +63,11 @@ export const procedures = {
             update: guard(authed_middleware, authed_spaces_members_update_procedure),
         },
         rename: guard(authed_middleware, authed_spaces_rename_procedure),
+    },
+    trash: {
+        forget: guard(authed_middleware, authed_trash_forget_procedure),
+        list: guard(authed_middleware, authed_trash_list_procedure),
+        restore: guard(authed_middleware, authed_trash_restore_procedure),
     },
     auth: { me: auth_me_procedure },
 } satisfies ProcedureTree;

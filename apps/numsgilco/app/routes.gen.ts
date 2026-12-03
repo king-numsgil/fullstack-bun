@@ -5,10 +5,14 @@ import { lazy } from "solid-js";
 import { route } from "@numsgil/framework/router";
 import * as spaces_spaceId_edit_noteId_route from "./routes/spaces/[spaceId]/edit/[noteId]/route.ts";
 import spaces_spaceId_edit_noteId_error from "./routes/spaces/[spaceId]/edit/[noteId]/error.tsx";
+import * as spaces_spaceId_history_noteId_route from "./routes/spaces/[spaceId]/history/[noteId]/route.ts";
+import spaces_spaceId_history_noteId_error from "./routes/spaces/[spaceId]/history/[noteId]/error.tsx";
 import * as spaces_spaceId_members_route from "./routes/spaces/[spaceId]/members/route.ts";
 import spaces_spaceId_members_error from "./routes/spaces/[spaceId]/members/error.tsx";
 import * as spaces_spaceId_notes_noteId_route from "./routes/spaces/[spaceId]/notes/[noteId]/route.ts";
 import spaces_spaceId_notes_noteId_error from "./routes/spaces/[spaceId]/notes/[noteId]/error.tsx";
+import * as spaces_spaceId_trash_route from "./routes/spaces/[spaceId]/trash/route.ts";
+import spaces_spaceId_trash_error from "./routes/spaces/[spaceId]/trash/error.tsx";
 import * as spaces_spaceId_route from "./routes/spaces/[spaceId]/route.ts";
 import spaces_spaceId_error from "./routes/spaces/[spaceId]/error.tsx";
 import root_layout from "./routes/layout.tsx";
@@ -38,6 +42,13 @@ export const routeTree = [
                         error: spaces_spaceId_edit_noteId_error,
                     }),
                     route({
+                        path: "history/:noteId",
+                        fullPath: "/spaces/:spaceId/history/:noteId",
+                        component: lazy(() => import("./routes/spaces/[spaceId]/history/[noteId]/page.tsx")),
+                        load: spaces_spaceId_history_noteId_route.load,
+                        error: spaces_spaceId_history_noteId_error,
+                    }),
+                    route({
                         path: "members",
                         fullPath: "/spaces/:spaceId/members",
                         component: lazy(() => import("./routes/spaces/[spaceId]/members/page.tsx")),
@@ -55,6 +66,13 @@ export const routeTree = [
                         component: lazy(() => import("./routes/spaces/[spaceId]/notes/[noteId]/page.tsx")),
                         load: spaces_spaceId_notes_noteId_route.load,
                         error: spaces_spaceId_notes_noteId_error,
+                    }),
+                    route({
+                        path: "trash",
+                        fullPath: "/spaces/:spaceId/trash",
+                        component: lazy(() => import("./routes/spaces/[spaceId]/trash/page.tsx")),
+                        load: spaces_spaceId_trash_route.load,
+                        error: spaces_spaceId_trash_error,
                     }),
                 ],
             }),

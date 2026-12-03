@@ -16,6 +16,7 @@ import {
     type Visibility,
 } from "./policies.ts";
 import { ulid, ulidSchema, ulidTime, type Ulid } from "./ulid.ts";
+import { recordVersion } from "./versions.ts";
 
 export interface Property {
     key: string;
@@ -57,7 +58,19 @@ export interface NoteDetail extends NoteSummary {
     /** For editors only, null for readers: the Markdown, and who a `shared` note is shared with. */
     body: string | null;
     sharedWith: { userId: number; username: string }[] | null;
+    /** Its latest version: the editor sends it back when saving, to catch someone else's save in between. */
+    version: number;
 }
+
+/** How a save happens: against which version (catching saves in between), and why. */
+export interface UpdateOptions {
+    /** The version the change was made from; another save since then is a CONFLICT. Left out: no check. */
+    baseVersion?: number;
+    reason?: "save" | "restore";
+}
+
+/** Refused saves over a newer version say this (title clashes are CONFLICT too, with their own message). */
+export const STALE_VERSION = "This note was changed by someone else since you opened it";
 
 // Input schemas, shared by the procedures.
 
@@ -107,7 +120,7 @@ const notFound = (id: Ulid) => new RpcError("NOT_FOUND", `No note ${id}`);
  * Why `viewer` may not change note `id`: FORBIDDEN when they can read it (a reader), else
  * NOT_FOUND, so a note they cannot see stays the same as one that does not exist.
  */
-async function refusal(db: SQL, viewer: SessionUser, id: Ulid): Promise<RpcError> {
+export async function refusal(db: SQL, viewer: SessionUser, id: Ulid): Promise<RpcError> {
     const [visible] = await db<{ id: Ulid }[]>`select id from notes where id = ${id} and ${notesVisibleTo(db, viewer)}`;
     return visible
         ? new RpcError("FORBIDDEN", "Only the space's owner and editors can change its notes")
@@ -115,7 +128,7 @@ async function refusal(db: SQL, viewer: SessionUser, id: Ulid): Promise<RpcError
 }
 
 /** 23505: a unique violation, here notes_title_key. */
-function isDuplicateTitle(error: unknown): boolean {
+export function isDuplicateTitle(error: unknown): boolean {
     return error instanceof SQL.PostgresError && error.errno === "23505";
 }
 
@@ -150,8 +163,13 @@ export async function linkResolver(
     };
 }
 
-/** Replaces a note's links and shares to match what was just saved. */
-async function saveLinksAndShares(tx: SQL, id: Ulid, spaceId: Ulid, fields: NoteFields): Promise<void> {
+/** Replaces a note's links and shares to match what was just saved (or restored from the trash). */
+export async function saveLinksAndShares(
+    tx: SQL,
+    id: Ulid,
+    spaceId: Ulid,
+    fields: Pick<NoteFields, "body" | "visibility" | "sharedWith">,
+): Promise<void> {
     await tx`delete from note_links where from_id = ${id}`;
     const titles = [...new Set(linkedTitles(fields.body).map((t) => t.toLowerCase()))];
     if (titles.length > 0) {
@@ -170,9 +188,10 @@ async function saveLinksAndShares(tx: SQL, id: Ulid, spaceId: Ulid, fields: Note
 /**
  * After a note went from `from` to `to`: every [[link]] to `from` in the space (its notes,
  * the renamed one included, and the space's description) now says `to`, so no link is left
- * dangling. Not an edit of those notes: their dates stay.
+ * dangling. Not an edit of those notes (their dates stay), but a version of each: someone
+ * editing one of them meanwhile gets a conflict rather than putting the old link back.
  */
-async function followRename(tx: SQL, spaceId: Ulid, from: string, to: string): Promise<void> {
+async function followRename(tx: SQL, spaceId: Ulid, from: string, to: string, by: number): Promise<void> {
     const linking = await tx<{ id: Ulid; body: string }[]>`
         select n.id, n.body from notes n join note_links l on l.from_id = n.id
         where n.space_id = ${spaceId} and l.to_title = lower(${from})`;
@@ -181,7 +200,8 @@ async function followRename(tx: SQL, spaceId: Ulid, from: string, to: string): P
         if (body === note.body) {
             continue;
         }
-        await tx`update notes set body = ${body} where id = ${note.id}`;
+        await tx`update notes set body = ${body}, version = version + 1 where id = ${note.id}`;
+        await recordVersion(tx, note.id, "rename", by);
         await tx`delete from note_links where from_id = ${note.id} and to_title = lower(${from})`;
         await tx`insert into note_links (from_id, to_title) values (${note.id}, lower(${to})) on conflict do nothing`;
     }
@@ -252,9 +272,10 @@ export const notes = {
                 portraitId: Ulid | null;
                 portraitUrl: string | null;
                 portraitName: string | null;
+                version: number;
             })[]
         >`
-            select ${SUMMARY_COLUMNS(db)}, notes.space_id as "spaceId", notes.body, notes.properties,
+            select ${SUMMARY_COLUMNS(db)}, notes.space_id as "spaceId", notes.body, notes.properties, notes.version,
                 f.id as "portraitId", f.url as "portraitUrl", f.name as "portraitName"
             from notes left join files f on f.id = notes.portrait_id
             where notes.id = ${id} and ${notesVisibleTo(db, viewer)}`;
@@ -331,6 +352,7 @@ export const notes = {
                     throw new RpcError("INTERNAL", "The insert returned no row");
                 }
                 await saveLinksAndShares(tx, note.id, spaceId, fields);
+                await recordVersion(tx, note.id, "create", viewer.id);
                 return { ...note, spaceId };
             });
         } catch (error) {
@@ -338,46 +360,73 @@ export const notes = {
         }
     },
 
-    async update(db: SQL, viewer: SessionUser, id: Ulid, fields: NoteFields): Promise<NoteRef & { spaceId: Ulid }> {
+    /**
+     * Saves a note (owner and editors) as a new version. With `baseVersion`, refuses with
+     * CONFLICT (STALE_VERSION) when the note moved past it: someone else saved meanwhile.
+     */
+    async update(
+        db: SQL,
+        viewer: SessionUser,
+        id: Ulid,
+        fields: NoteFields,
+        options: UpdateOptions = {},
+    ): Promise<NoteRef & { spaceId: Ulid; version: number }> {
         try {
             return await db.begin(async (tx) => {
-                const [current] = await tx<{ spaceId: Ulid; title: string }[]>`
-                    select space_id as "spaceId", title from notes where id = ${id} and ${notesEditableBy(tx, viewer)}
+                const [current] = await tx<{ spaceId: Ulid; title: string; version: number }[]>`
+                    select space_id as "spaceId", title, version from notes
+                    where id = ${id} and ${notesEditableBy(tx, viewer)}
                     for update`;
                 if (!current) {
                     throw await refusal(tx, viewer, id);
                 }
+                if (options.baseVersion !== undefined && options.baseVersion !== current.version) {
+                    throw new RpcError("CONFLICT", STALE_VERSION);
+                }
                 await checkParent(tx, current.spaceId, fields.parentId, id);
                 await checkPortrait(tx, current.spaceId, fields.portraitId);
-                const [note] = await tx<NoteRef[]>`
+                const [note] = await tx<(NoteRef & { version: number })[]>`
                     update notes set parent_id = ${fields.parentId}, title = ${fields.title}, body = ${fields.body},
                         tags = ${fields.tags}, properties = ${fields.properties}, visibility = ${fields.visibility},
-                        portrait_id = ${fields.portraitId}, updated_at = now()
+                        portrait_id = ${fields.portraitId}, updated_at = now(), version = version + 1
                     where id = ${id}
-                    returning id, title`;
+                    returning id, title, version`;
                 if (!note) {
                     throw notFound(id);
                 }
                 await saveLinksAndShares(tx, id, current.spaceId, fields);
+                await recordVersion(tx, id, options.reason ?? "save", viewer.id);
                 if (current.title.toLowerCase() !== fields.title.toLowerCase()) {
-                    await followRename(tx, current.spaceId, current.title, fields.title);
+                    await followRename(tx, current.spaceId, current.title, fields.title, viewer.id);
                 }
-                return { ...note, spaceId: current.spaceId };
+                const [after] = await tx<{ version: number }[]>`select version from notes where id = ${id}`;
+                return { ...note, version: after?.version ?? note.version, spaceId: current.spaceId };
             });
         } catch (error) {
             throw isDuplicateTitle(error) ? conflict(fields.title) : error;
         }
     },
 
-    /** Deletes a note; its children move up to the top of the space. */
+    /**
+     * Moves a note to the trash (server/trash.ts): it is gone from the space, its children
+     * move up to the top, and it can be restored for 30 days (its history is kept).
+     */
     async remove(db: SQL, viewer: SessionUser, id: Ulid): Promise<{ spaceId: Ulid }> {
-        const [deleted] = await db<{ spaceId: Ulid }[]>`
-            delete from notes where id = ${id} and ${notesEditableBy(db, viewer)}
-            returning space_id as "spaceId"`;
-        if (!deleted) {
-            throw await refusal(db, viewer, id);
-        }
-        return deleted;
+        return await db.begin(async (tx) => {
+            const [note] = await tx<{ spaceId: Ulid; title: string }[]>`
+                select space_id as "spaceId", title from notes where id = ${id} and ${notesEditableBy(tx, viewer)}
+                for update`;
+            if (!note) {
+                throw await refusal(tx, viewer, id);
+            }
+            await tx`
+                insert into note_trash (note_id, space_id, title, shared_with, deleted_by)
+                values (${id}, ${note.spaceId}, ${note.title},
+                    coalesce((select array_agg(user_id) from note_shares where note_id = ${id}), '{}'), ${viewer.id})
+                on conflict (note_id) do update set deleted_at = now(), deleted_by = excluded.deleted_by`;
+            await tx`delete from notes where id = ${id}`;
+            return { spaceId: note.spaceId };
+        });
     },
 
     /**

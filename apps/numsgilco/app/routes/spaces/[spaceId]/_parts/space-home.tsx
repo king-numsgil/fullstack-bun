@@ -132,6 +132,9 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
                         <Link href={`/spaces/${props.spaceId}/members`} class={navLink()}>
                             Members
                         </Link>
+                        <Link href={`/spaces/${props.spaceId}/trash`} class={navLink()}>
+                            Trash
+                        </Link>
                     </Show>
                 </div>
                 <Show when={editor()}>

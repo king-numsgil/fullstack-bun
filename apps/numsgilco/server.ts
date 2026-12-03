@@ -13,6 +13,7 @@ import { procedures } from "./server/api.gen.ts";
 import { files, readUpload } from "./server/files.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
 import { storageFromEnv, type Storage } from "./server/storage.ts";
+import { trash } from "./server/trash.ts";
 
 export interface ServerOptions {
     /** Default: the PORT variable, or 3000. 0 picks a free port (tests). */
@@ -122,13 +123,19 @@ if (import.meta.main) {
     const storage = storageFromEnv();
     const server = startServer({ db, storage });
     console.log(`Listening on ${server.url}`);
-    // Once a day: expired sessions, and uploads nothing uses. Each caught on its own: a failed
-    // run left to reject would exit the process, and one failing should not stop the other.
+    // Once a day: expired sessions, notes in the trash past 30 days, then uploads nothing
+    // uses (the trash first, so its images can go the same day). Each caught on its own: a
+    // failed run left to reject would exit the process, and one failing should not stop the rest.
     Bun.cron("@daily", async () => {
         try {
             await deleteExpiredSessions(db);
         } catch (error) {
             console.error("Deleting expired sessions failed:", error);
+        }
+        try {
+            await trash.purge(db);
+        } catch (error) {
+            console.error("Emptying the trash failed:", error);
         }
         if (storage) {
             try {

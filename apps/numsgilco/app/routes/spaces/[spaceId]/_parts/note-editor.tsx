@@ -2,11 +2,13 @@ import { createMemo, createSignal, onCleanup, Show } from "solid-js";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { alert, bareButton, button } from "@/styled-system/recipes";
+import { RpcError } from "@numsgil/framework/errors";
 import { messageFor } from "@/app/errors.ts";
 import { navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { uploadImage, type Uploaded } from "@/app/upload.ts";
 import { EditorRail, FileButton, type Property, type Visibility } from "./editor-rail.tsx";
+import { ConflictDialog, type Conflict } from "./conflict-dialog.tsx";
 import { InsertMenu } from "./insert-menu.tsx";
 import { MarkdownEditor, type MarkdownEditorApi } from "./editor/markdown-editor.tsx";
 import { NoteBody } from "./note-body.tsx";
@@ -25,6 +27,8 @@ export interface EditorFields {
     visibility: Visibility;
     sharedWith: number[];
     portrait: Uploaded | null;
+    /** The note's version when the editor opened (none for a new note): a save from it catches saves since. */
+    version?: number;
 }
 
 type Mode = "write" | "split" | "preview";
@@ -103,6 +107,9 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
     const [busy, setBusy] = createSignal(false);
     const [uploadingPortrait, setUploadingPortrait] = createSignal(false);
     const [uploadingText, setUploadingText] = createSignal(0);
+    // The version this edit started from; moved forward only when saving over someone else's on purpose.
+    const [baseVersion, setBaseVersion] = createSignal(props.initial.version);
+    const [conflict, setConflict] = createSignal<Conflict | null>(null);
     let editor: MarkdownEditorApi | undefined;
     let form: HTMLFormElement | undefined;
 
@@ -176,8 +183,12 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
         };
     }
 
-    async function save(event: SubmitEvent) {
-        event.preventDefault();
+    /**
+     * Saves. `from`: the version to save over, when it is not the one the edit started from
+     * (saving over someone else's on purpose). Passed in rather than read back from the
+     * signal just set: Solid batches writes, so a read in the same moment sees the old value.
+     */
+    async function save(from = baseVersion()) {
         if (busy() || uploading()) return;
         setBusy(true);
         setError(null);
@@ -185,19 +196,50 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
             const saved =
                 props.noteId === undefined
                     ? await rpc.api.notes.create({ spaceId: props.spaceId, fields: fields() })
-                    : await rpc.api.notes.update({ noteId: props.noteId, fields: fields() });
+                    : await rpc.api.notes.update({ noteId: props.noteId, fields: fields(), baseVersion: from });
             navigate(`/spaces/${props.spaceId}/notes/${saved.id}`);
         } catch (failure) {
-            setError(messageFor(failure));
+            const found = props.noteId === undefined ? null : await someoneElsesSave(props.noteId, failure, from);
+            if (found) setConflict(found);
+            else setError(messageFor(failure));
         } finally {
             setBusy(false);
+        }
+    }
+
+    /**
+     * A refused save that someone else's save explains: the note as they left it. CONFLICT
+     * also means a title already taken, so it is the version, not the message, that tells.
+     */
+    async function someoneElsesSave(
+        noteId: string,
+        failure: unknown,
+        from: number | undefined,
+    ): Promise<Conflict | null> {
+        if (!(failure instanceof RpcError) || failure.code !== "CONFLICT" || from === undefined) return null;
+        try {
+            const latest = await rpc.api.notes.get({ noteId });
+            if (latest.version === from) return null;
+            const history = await rpc.api.notes.history.list({ noteId });
+            const last = history.versions[0];
+            return {
+                version: latest.version,
+                title: latest.title,
+                body: latest.body ?? "",
+                savedBy: last?.savedBy ?? null,
+                savedAt: last ? new Date(last.savedAt) : null,
+            };
+        } catch {
+            return null;
         }
     }
 
     async function remove() {
         if (
             props.noteId === undefined ||
-            !confirm(`Delete "${props.initial.title}"? The notes inside it move to the top.`)
+            !confirm(
+                `Delete "${props.initial.title}"? It goes to the space's trash for 30 days; the notes inside it move to the top.`,
+            )
         ) {
             return;
         }
@@ -220,7 +262,10 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
             id="note-editor"
             ref={(element) => (form = element)}
             class={styles.form}
-            onSubmit={save}
+            onSubmit={(event) => {
+                event.preventDefault();
+                void save();
+            }}
             onKeyDown={(event) => {
                 // Ctrl+S / Cmd+S saves, from anywhere in the form, the text included.
                 if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)) {
@@ -333,6 +378,21 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     onDelete={props.noteId === undefined ? undefined : () => void remove()}
                 />
             </div>
+            <ConflictDialog
+                conflict={conflict()}
+                mine={{ title: title(), body: body() }}
+                onKeepEditing={() => setConflict(null)}
+                onOpenTheirs={() => {
+                    setConflict(null);
+                    cancel();
+                }}
+                onOverwrite={(version) => {
+                    // Saving over theirs, knowingly: from the version they left.
+                    setBaseVersion(version);
+                    setConflict(null);
+                    void save(version);
+                }}
+            />
         </form>
     );
 }

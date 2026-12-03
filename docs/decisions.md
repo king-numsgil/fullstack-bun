@@ -331,6 +331,16 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   a lazy route and its loader have rendered, so going back landed at the top. The router takes it over (manual
   restoration, a key per history entry, positions in sessionStorage) and retries until the page has grown enough,
   giving way as soon as the reader scrolls. New navigations still start at the top.
+- **Notes have a history, a trash, and refuse lost saves** (2026-12-03), as the user decided:
+    - Every save is a full copy in `note_versions` (small text: no diffs stored). Everything is kept; a per-note
+      "Compact history" forgets all but the current version. Restoring a version saves it as a new one.
+    - Readers never see history, whatever the note's visibility: old versions can hold what was cut on purpose.
+    - Deleting moves a note to a trash for 30 days, emptied by the daily job. A separate `note_trash` table, not a
+      "deleted" flag on notes, so no existing query had to learn to skip deleted rows.
+    - A save names the version it started from; another save since is a CONFLICT, and the editor shows what saving
+      over it would change, with "save mine over theirs", "open theirs" and "keep editing". A rename rewriting
+      other notes' links counts as a version of each, so it conflicts too instead of being silently undone.
+    - Images used only by old versions or trashed notes are kept by the upload sweep until compacted or purged.
 - **Notes take the whole width** (2026-12-03): a note's text fills what the sidebar and the rail leave, instead of
   stopping at a reading width with an empty band before the rail. The user's choice, for desktop; constructs lay
   out on the note's own width, so they use the room.

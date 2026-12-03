@@ -88,7 +88,8 @@ export const files = {
 
     /**
      * Deletes the files nothing uses (no note's portrait, no mention of the file's id in a
-     * note's body or properties or a space's description, in any space) once they are more
+     * note's body or properties or a space's description, in any space, nor in any version
+     * of a note, trashed ones included: see compacting a history) once they are more
      * than a day old, so an upload not saved yet is left alone. The `files` rows decide what
      * exists, never a listing of the bucket: dev and production share it. Returns the keys
      * deleted. If the store fails, the rows come back and the next sweep tries again.
@@ -107,6 +108,13 @@ export const files = {
                             or strpos(n.properties::text, f.id) > 0
                     )
                     and not exists (select 1 from spaces s where strpos(s.description, f.id) > 0)
+                    -- Old versions and trashed notes too: restoring one must not bring back a broken image.
+                    and not exists (
+                        select 1 from note_versions v
+                        where v.portrait_id = f.id
+                            or strpos(v.body, f.id) > 0
+                            or strpos(v.properties::text, f.id) > 0
+                    )
                 returning f.key`;
             for (const { key } of removed) {
                 await storage.remove(key);

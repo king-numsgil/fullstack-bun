@@ -82,6 +82,9 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                         <Link href={`${base()}/new?parent=${note().id}`} class={button({ tone: "ghost", size: "sm" })}>
                             New note inside
                         </Link>
+                        <Link href={`${base()}/history/${note().id}`} class={button({ tone: "ghost", size: "sm" })}>
+                            History
+                        </Link>
                         {/* Two buttons, so the click handler never reads the live note. */}
                         <Show
                             when={note().pinnedAt}

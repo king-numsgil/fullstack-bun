@@ -308,6 +308,72 @@ test("a query: the space's tags suggested inside it, its notes in the preview an
     await waitFor(`${q("#note-title")}?.textContent === "Schrödinger"`);
 });
 
+test("a save over someone else's: the dialog shows what would change, and saving over it works", async () => {
+    const note = (await (
+        await call(server.url, owner, "notes.create", {
+            spaceId,
+            fields: {
+                title: "Contested",
+                body: "Start.",
+                parentId: null,
+                tags: [],
+                properties: [],
+                visibility: "members",
+                sharedWith: [],
+            },
+        })
+    ).json()) as { id: string };
+    await view.navigate(new URL(`/spaces/${spaceId}/edit/${note.id}`, server.url).href);
+    await waitFor(`!!${q("#note-body-input .cm-content")}`);
+    await writeText("Mine.");
+    // Someone else saves while this editor is open.
+    await call(server.url, owner, "notes.update", {
+        noteId: note.id,
+        fields: {
+            title: "Contested",
+            body: "Theirs.",
+            parentId: null,
+            tags: [],
+            properties: [],
+            visibility: "members",
+            sharedWith: [],
+        },
+    });
+    await click("#note-save");
+    await waitFor(`${q("#note-conflict")}?.open === true`);
+    expect(await view.evaluate(`${q("#note-conflict-diff [data-kind=removed]")}?.textContent`)).toBe("Theirs.");
+    expect(await view.evaluate(`${q("#note-conflict-diff [data-kind=added]")}?.textContent`)).toBe("Mine.");
+    await click("#note-conflict-mine");
+    await waitFor(
+        `${q("#note-title")}?.textContent === "Contested" && ${q("#note-body")}?.textContent.includes("Mine.")`,
+    );
+
+    // The history has all three; bringing back theirs is a fourth.
+    await clickText("#note a", "History");
+    await waitFor(`document.querySelectorAll("#history-versions button").length === 3`);
+    await click(`#history-versions button[data-version="2"]`);
+    await waitFor(`${q("#version-detail [data-kind=added]")}?.textContent === "Theirs."`);
+    await click("#history-restore");
+    await waitFor(
+        `document.querySelectorAll("#history-versions button").length === 4 && ${q("#history-versions button")}.textContent.includes("Restored")`,
+    );
+});
+
+test("a deleted note waits in the trash and comes back from it", async () => {
+    const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
+        id: string;
+        title: string;
+    }[];
+    const contested = tree.find((n) => n.title === "Contested");
+    await call(server.url, owner, "notes.remove", { noteId: contested?.id });
+    await view.navigate(new URL(`/spaces/${spaceId}/trash`, server.url).href);
+    await waitFor(`${q("#trash")}?.textContent.includes("Contested")`);
+    await clickText("#trash button", "Restore");
+    await waitFor(
+        `${q("#note-title")}?.textContent === "Contested" && ${q("#note-body")}?.textContent.includes("Theirs.")`,
+    );
+});
+
 test("a reader sees only what is shared with them, without edit controls", async () => {
     const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
         id: string;

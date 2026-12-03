@@ -2,3 +2,14 @@
 export function formatDate(date: Date): string {
     return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
+
+/** A day and a time: "2 Dec 2026, 14:05". */
+export function formatDateTime(date: Date): string {
+    return date.toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+    });
+}

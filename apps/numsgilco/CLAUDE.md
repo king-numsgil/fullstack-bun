@@ -48,6 +48,16 @@ document and physics research): keep names and features general.
   `live-preview.ts` draws math, images and `[[links]]` in place of their source when the cursor is elsewhere,
   `complete.ts` completes `[[`, `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
   in their tone), `uploads.ts` pastes and drops images, `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
+- **History, conflicts and the trash**: `server/versions.ts` writes `note_versions` (a full copy after each create,
+  save, rename rewrite, restore and untrash; `notes.version` is the latest). Anything that changes a note's content
+  bumps `version` in the same statement and calls `recordVersion` in the same transaction. `notes.update` takes a
+  `baseVersion` and refuses with CONFLICT (`STALE_VERSION`) when the note moved past it; the editor tells that from
+  a title clash (also CONFLICT) by fetching the note's version, and shows `_parts/conflict-dialog.tsx`.
+  `server/history.ts` lists, shows, restores (as a new version) and compacts, for owners and editors only: readers
+  never see past versions. `server/trash.ts`: deleting moves a note to `note_trash` (the row goes; its versions
+  stay), restoring writes its last version back under its id, the daily job purges after 30 days. The upload
+  sweep counts every version as using its images. Pages: `history/[noteId]/`, `trash/`. Tests:
+  `tests/history.test.ts`.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.
