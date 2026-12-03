@@ -1,6 +1,12 @@
 import { SQL } from "bun";
 import index from "./app/index.html";
-import { createAuthRoutes, createRpcServer, withCacheHeaders, type AttemptLimiter } from "@numsgil/framework/server";
+import {
+    createAuthRoutes,
+    createRpcServer,
+    deleteExpiredSessions,
+    withCacheHeaders,
+    type AttemptLimiter,
+} from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
 
@@ -74,4 +80,12 @@ if (import.meta.main) {
     }
     const server = startServer({ db });
     console.log(`Listening on ${server.url}`);
+    // Once a day. Caught: a failed run left to reject would exit the process.
+    Bun.cron("@daily", async () => {
+        try {
+            await deleteExpiredSessions(db);
+        } catch (error) {
+            console.error("Deleting expired sessions failed:", error);
+        }
+    });
 }

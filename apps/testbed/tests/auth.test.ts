@@ -1,6 +1,6 @@
 // Username and password auth: the /auth/* routes, sessions, (authed) procedures, and the browser side.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createAttemptLimiter } from "@numsgil/framework/server";
+import { createAttemptLimiter, deleteExpiredSessions } from "@numsgil/framework/server";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { cookieOf, joinSessionInView, logInView, newUsername, signUp, TEST_PASSWORD } from "./auth-helpers.ts";
@@ -74,6 +74,24 @@ test("the database keeps only hashes: argon2id for passwords, SHA-256 for sessio
     expect(row?.hash.startsWith("$argon2id$")).toBe(true);
     expect(row?.hash).not.toContain(TEST_PASSWORD);
     expect(row?.sessionId).toBe(new Bun.CryptoHasher("sha256").update(token).digest("hex"));
+});
+
+test("deleteExpiredSessions deletes expired sessions of every user and keeps live ones", async () => {
+    const [gone, kept] = [await signUp(server.url), await signUp(server.url)];
+    await database.db`
+        update sessions set expires_at = now() - interval '1 minute'
+        where user_id = (select id from users where username = ${gone.username})`;
+    const sessionsOf = async (username: string) =>
+        (
+            await database.db<{ n: number }[]>`
+                select count(*)::int as n from sessions s join users u on u.id = s.user_id
+                where u.username = ${username}`
+        )[0]?.n;
+
+    expect(await deleteExpiredSessions(database.db)).toBeGreaterThanOrEqual(1);
+    expect(await sessionsOf(gone.username)).toBe(0);
+    expect(await sessionsOf(kept.username)).toBe(1);
+    expect(await me(kept.cookie)).toMatchObject({ username: kept.username });
 });
 
 test("signup checks the username and password, and refuses a taken username whatever its case", async () => {

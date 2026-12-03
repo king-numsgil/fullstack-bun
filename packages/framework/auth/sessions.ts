@@ -79,6 +79,17 @@ export async function deleteSession(db: SQL, id: string): Promise<void> {
     await db`delete from sessions where id = ${id}`;
 }
 
+/**
+ * Deletes every expired session, of all users; resolves with how many. Expired sessions
+ * already let nobody in, and a user's own are deleted when they log in again: this is for
+ * those who never come back. Run it on a schedule (`Bun.cron("@daily", ...)` in the
+ * app's `server.ts`).
+ */
+export async function deleteExpiredSessions(db: SQL): Promise<number> {
+    const rows = await db<{ id: string }[]>`delete from sessions where expires_at < now() returning id`;
+    return rows.length;
+}
+
 /** Ends every session of the user except `keep`; resolves with the ids it ended. */
 export async function deleteOtherSessions(db: SQL, userId: number, keep: string): Promise<string[]> {
     const rows = await db<{ id: string }[]>`

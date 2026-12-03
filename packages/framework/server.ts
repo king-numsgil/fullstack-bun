@@ -2,7 +2,14 @@
 // bundle that imports it gets browser-stub.ts instead, and the build fails.
 export { createAuthRoutes, type AuthRoutesOptions } from "./auth/routes.ts";
 export { createAttemptLimiter, type AttemptLimiter, type AttemptLimiterOptions } from "./auth/limiter.ts";
-export { readSession, sessionToken, SESSION_COOKIE, type Session, type SessionUser } from "./auth/sessions.ts";
+export {
+    deleteExpiredSessions,
+    readSession,
+    sessionToken,
+    SESSION_COOKIE,
+    type Session,
+    type SessionUser,
+} from "./auth/sessions.ts";
 export { withCacheHeaders } from "./cache.ts";
 export {
     chain,

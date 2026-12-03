@@ -5,6 +5,7 @@ import {
     createAuthRoutes,
     createOriginCheck,
     createRpcServer,
+    deleteExpiredSessions,
     withCacheHeaders,
     type AttemptLimiter,
 } from "@numsgil/framework/server";
@@ -121,9 +122,15 @@ if (import.meta.main) {
     const storage = storageFromEnv();
     const server = startServer({ db, storage });
     console.log(`Listening on ${server.url}`);
-    if (storage) {
-        // Unused uploads, once a day. Caught: a failed run left to reject would exit the process.
-        Bun.cron("@daily", async () => {
+    // Once a day: expired sessions, and uploads nothing uses. Each caught on its own: a failed
+    // run left to reject would exit the process, and one failing should not stop the other.
+    Bun.cron("@daily", async () => {
+        try {
+            await deleteExpiredSessions(db);
+        } catch (error) {
+            console.error("Deleting expired sessions failed:", error);
+        }
+        if (storage) {
             try {
                 const removed = await files.sweep(db, storage);
                 if (removed.length > 0) {
@@ -132,6 +139,6 @@ if (import.meta.main) {
             } catch (error) {
                 console.error("Sweeping unused uploads failed:", error);
             }
-        });
-    }
+        }
+    });
 }

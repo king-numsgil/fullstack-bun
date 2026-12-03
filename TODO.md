@@ -180,8 +180,6 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 - **The per-IP attempt limit sees the proxy's IP behind a proxy**, so it would block everyone at once. It needs an
   option to trust `X-Forwarded-For` from a known proxy.
 - **Attempt limits live in memory**, per process, and reset on restart.
-- **Expired sessions are only deleted when their user logs in again.** A periodic cleanup (or at server start) would
-  keep the table small.
 - **A role changed with `bun run set-role` reaches open WebSockets only when they reconnect.** The command runs in
   another process and cannot close them (HTTP calls see the new role at once). Sockets are already grouped by user
   (`user:<id>`), so an in-app way to change roles would close them with `rpc.disconnect`: procedures would then

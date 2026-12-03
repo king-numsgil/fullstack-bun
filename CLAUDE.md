@@ -161,7 +161,8 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   `createContext` reads the `session` cookie into `ctx.user` and `ctx.sessionId`. A socket keeps the context it
   opened with; `socketGroups` puts sockets in groups (`session:<id>`, `user:<id>`) and `disconnect(group)` closes a
   session's sockets when it ends. `(authed)/_middleware.ts` refuses calls without a user; procedures there use
-  `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory (`startServer({ limiter })`).
+  `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory (`startServer({ limiter })`). Expired sessions are deleted by
+  `deleteExpiredSessions(db)`, which each app's `server.ts` runs daily with `Bun.cron` (not in tests).
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the
   `admin` builder types it. Row rules live in `server/policies.ts` and go inside the SQL as fragments
   (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `@numsgil/framework/auth/roles` and the
