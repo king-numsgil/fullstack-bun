@@ -309,9 +309,8 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 - **Discord login: built** (2026-12-04): `createDiscordLogin` in `packages/framework/auth/discord/`, the fake in
   `/testing`, numsgil.co logs in with it only (`apps/numsgilco/tests/login.test.ts`). Still open:
-    - **Not tried against the real Discord yet.** In particular `prompt=none` (skip Discord's screen for an account
-      that authorized before): the docs describe it for returning accounts only. If a first login comes back with
-      `?error=failed`, the server log says what Discord answered; dropping `prompt` is the fix.
+    - **Tried against the real Discord in dev** (2026-12-04): the first login worked, `prompt=none` included, and
+      made the admin. Production (its redirect URI, `Secure` cookies) is still untried.
     - **No renaming**: the username is Discord's at the first login, for good.
     - **The Discord access token is dropped** after reading the account, never revoked or stored. Fine while only
       `identify` is used.
