@@ -4,7 +4,7 @@ import { SQL } from "bun";
 import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
-import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
+import { hideLinks, linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
 import { loadRenderData } from "./render.ts";
 import {
     canEdit,
@@ -62,6 +62,24 @@ export interface NoteDetail extends NoteSummary {
     version: number;
 }
 
+/** A note's own fields, as the filesystem tools read and write them. */
+export interface NoteSource {
+    id: Ulid;
+    spaceId: Ulid;
+    title: string;
+    parentId: Ulid | null;
+    /** For readers, links to notes they cannot see are plain text (see `hideLinks`). */
+    body: string;
+    tags: string[];
+    properties: Property[];
+    visibility: Visibility;
+    portraitId: Ulid | null;
+    version: number;
+    canEdit: boolean;
+    /** Who a `shared` note is shared with; empty for readers. */
+    sharedWith: number[];
+}
+
 /** How a save happens: against which version (catching saves in between), and why. */
 export interface UpdateOptions {
     /** The version the change was made from; another save since then is a CONFLICT. Left out: no check. */
@@ -80,8 +98,8 @@ const title = z
     .trim()
     .min(1)
     .max(200)
-    // These would break [[links]] to the note.
-    .regex(/^[^[\]|#]*$/, "A title cannot contain [ ] | or #");
+    // [ ] | # would break [[links]] to the note, / and \ its path as a file (the MCP tools).
+    .regex(/^[^[\]|#/\\]*$/, "A title cannot contain [ ] | # / or \\");
 const tags = z.array(z.string().trim().max(60)).transform((list) => {
     const seen = new Map<string, string>();
     for (const tag of list.map((t) => t.replace(/^#+/, "").trim()).filter((t) => t !== "")) {
@@ -326,6 +344,36 @@ export const notes = {
             body: editor ? note.body : null,
             sharedWith,
         };
+    },
+
+    /**
+     * A note's own fields, its Markdown included, for the filesystem tools. Readers get the
+     * Markdown too, with links to notes they cannot see as plain text: what the rendered page
+     * shows them, as source.
+     */
+    async source(db: SQL, viewer: SessionUser, id: Ulid): Promise<NoteSource> {
+        const [row] = await db<Omit<NoteSource, "canEdit" | "sharedWith">[]>`
+            select notes.id, notes.space_id as "spaceId", notes.title, notes.parent_id as "parentId", notes.body,
+                notes.tags, notes.properties, notes.visibility, notes.portrait_id as "portraitId", notes.version
+            from notes where notes.id = ${id} and ${notesVisibleTo(db, viewer)}`;
+        if (!row) {
+            throw notFound(id);
+        }
+        const role = await spaceRole(db, row.spaceId, viewer);
+        const editor = role !== null && canEdit(role);
+        if (!editor) {
+            const resolve = await linkResolver(db, viewer, row.spaceId, row.body, false);
+            return {
+                ...row,
+                body: hideLinks(row.body, (title) => resolve(title) !== null),
+                canEdit: false,
+                sharedWith: [],
+            };
+        }
+        const shares = await db<
+            { userId: number }[]
+        >`select user_id as "userId" from note_shares where note_id = ${id}`;
+        return { ...row, canEdit: true, sharedWith: shares.map((share) => share.userId) };
     },
 
     async create(

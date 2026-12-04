@@ -16,6 +16,11 @@ Each one changes with what it describes.
 - `server.ts` logs in through Discord only (`discordFromEnv()`: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and
   `DISCORD_USER_ID`, the admin, in `.env.local`) and is an OAuth server for MCP clients (`createOAuthServer`; the
   consent page is `app/routes/oauth/consent/`). `/mcp` is a stand-in until the MCP transport exists.
+- `server/fs/`: notes as files, for the MCP tools. `paths.ts` (a space is a folder, a note `<title>.md`, a note with
+  children also a folder; found by file name, whatever the folders say), `frontmatter.ts` (visibility, tags and
+  properties as YAML), `tools.ts` (the tools, through the notes store). The procedures are
+  `app/routes/api/(authed)/fs/`, named like the reference filesystem server's tools; `tests/fs.test.ts` covers them
+  over HTTP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - `server/markdown.ts`: the renderer (math swapped out, `Bun.markdown.html`, `HTMLRewriter` for links and address
   checks, Temml). Readers get its HTML, never a note's Markdown.

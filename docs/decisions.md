@@ -471,7 +471,16 @@ this fit without slugs.
 - **Titles cannot contain `/` or `\`** (user's call), like `[ ] | #` already: they would break paths.
 - **Tags, properties and visibility are YAML front matter** above the body, in `read_file` and `write_file` (user's
   call). Who a note is shared with stays in the app's UI.
-- **Writing under a missing parent creates it**, as an empty note (user's call), like `mkdir -p`.
+- **Writing under a missing parent creates it**, as an empty note (user's call), like `mkdir -p`. Writing to an
+  existing note changes its text and front matter only: it stays where it is whatever folders the path names, and
+  `move_file` is what moves. Without front matter, a write keeps the note's visibility, tags and properties.
+- **Space names cannot contain `/` or `\` either**, for the same reason. Two of a user's spaces with one name are
+  folders `Name (<id>)`.
+- **Readers get the Markdown too**, through `read_file` (the app only sends them HTML): links to notes they cannot
+  see become plain text, their label when they have one, so the source tells them no more than the page does.
+- **`edit_file` needs each `oldText` exactly once** in the file (front matter included), and says how many times it
+  was found otherwise, rather than replacing the first: a model then adds context, as with Claude Code's own edit.
+  Its answer is a unified diff.
 - **`delete_file` moves a note to the trash**, which its description says.
 - **The tools are procedures** (a folder of their own under `(authed)/`), calling the same stores as the app: the
   middleware and `server/policies.ts` apply unchanged, a tool sees only what the user sees, and each tool is also an

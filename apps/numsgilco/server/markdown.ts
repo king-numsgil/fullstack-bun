@@ -113,10 +113,30 @@ const WIKILINK = /\[\[([^\]|#]*)((?:#[^\]|]*)?(?:\|[^\]]*)?)\]\]/g;
  */
 export function renameLinks(body: string, from: string, to: string): string {
     const key = from.trim().toLowerCase();
+    return rewriteLinks(body, (whole, target, rest) =>
+        target.trim().toLowerCase() === key ? `[[${to}${rest}]]` : whole,
+    );
+}
+
+/**
+ * `body` with every [[link]] to a note `visible` refuses as plain text: its label when it
+ * has one (the target stays unsaid, as in the rendered page), else its target. For a
+ * reader's copy of the Markdown.
+ */
+export function hideLinks(body: string, visible: (title: string) => boolean): string {
+    return rewriteLinks(body, (whole, target, rest) => {
+        if (target.trim() === "" || visible(target.trim())) {
+            return whole;
+        }
+        const bar = rest.indexOf("|");
+        return bar === -1 ? target.trim() : rest.slice(bar + 1);
+    });
+}
+
+/** Rewrites each [[link]] outside code: `change` gets the link, its target and the rest as written. */
+function rewriteLinks(body: string, change: (whole: string, target: string, rest: string) => string): string {
     const rewrite = (text: string) =>
-        text.replace(WIKILINK, (whole, target: string, rest: string) =>
-            target.trim().toLowerCase() === key ? `[[${to}${rest}]]` : whole,
-        );
+        text.replace(WIKILINK, (whole: string, target: string, rest: string) => change(whole, target, rest));
 
     const out: string[] = [];
     let fence: string | null = null;

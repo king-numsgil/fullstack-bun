@@ -2,8 +2,17 @@
 // it is rewritten when that folder changes (`bun run codegen`, or automatically in dev).
 
 import { guard, type ProcedureTree } from "@numsgil/framework/server";
-import authed_notes_create_procedure from "@/app/routes/api/(authed)/notes/create.ts";
+import authed_fs_delete_file_procedure from "@/app/routes/api/(authed)/fs/delete_file.ts";
 import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";
+import authed_fs_directory_tree_procedure from "@/app/routes/api/(authed)/fs/directory_tree.ts";
+import authed_fs_edit_file_procedure from "@/app/routes/api/(authed)/fs/edit_file.ts";
+import authed_fs_list_directory_procedure from "@/app/routes/api/(authed)/fs/list_directory.ts";
+import authed_fs_move_file_procedure from "@/app/routes/api/(authed)/fs/move_file.ts";
+import authed_fs_read_file_procedure from "@/app/routes/api/(authed)/fs/read_file.ts";
+import authed_fs_read_multiple_files_procedure from "@/app/routes/api/(authed)/fs/read_multiple_files.ts";
+import authed_fs_search_files_procedure from "@/app/routes/api/(authed)/fs/search_files.ts";
+import authed_fs_write_file_procedure from "@/app/routes/api/(authed)/fs/write_file.ts";
+import authed_notes_create_procedure from "@/app/routes/api/(authed)/notes/create.ts";
 import authed_notes_get_procedure from "@/app/routes/api/(authed)/notes/get.ts";
 import authed_notes_history_compact_procedure from "@/app/routes/api/(authed)/notes/history/compact.ts";
 import authed_notes_history_get_procedure from "@/app/routes/api/(authed)/notes/history/get.ts";
@@ -35,6 +44,17 @@ import auth_me_procedure from "@/app/routes/api/auth/me.ts";
  * compile if the procedure expects more context than they provide.
  */
 export const procedures = {
+    fs: {
+        delete_file: guard(authed_middleware, authed_fs_delete_file_procedure),
+        directory_tree: guard(authed_middleware, authed_fs_directory_tree_procedure),
+        edit_file: guard(authed_middleware, authed_fs_edit_file_procedure),
+        list_directory: guard(authed_middleware, authed_fs_list_directory_procedure),
+        move_file: guard(authed_middleware, authed_fs_move_file_procedure),
+        read_file: guard(authed_middleware, authed_fs_read_file_procedure),
+        read_multiple_files: guard(authed_middleware, authed_fs_read_multiple_files_procedure),
+        search_files: guard(authed_middleware, authed_fs_search_files_procedure),
+        write_file: guard(authed_middleware, authed_fs_write_file_procedure),
+    },
     notes: {
         create: guard(authed_middleware, authed_notes_create_procedure),
         get: guard(authed_middleware, authed_notes_get_procedure),

@@ -143,7 +143,10 @@ Decided and leaning:
   clients and already speaks 2026-07-28 (`server/discover`, `subscriptions/listen`) as well as the older protocol.
 - **Tools are filesystem tools** (decided 2026-12-04, `docs/decisions.md`, "MCP: notes as files"): the names and
   parameters of the user's current server, a note as `/<space>/<parents...>/<title>.md` (titles, not slugs), front
-  matter for tags, properties and visibility, missing parents created empty. Not built yet.
+  matter for tags, properties and visibility, missing parents created empty. **Built as procedures**
+  (`apps/numsgilco/server/fs/`, `app/routes/api/(authed)/fs/`, `tests/fs.test.ts`); not served over MCP yet. Open:
+  a full-text search tool (and one for the query language), and attachments (`![name](address)`) have no file of
+  their own.
 - **Tools are opt-in**, with an explicit description on the procedure (`mcp: { description }`): nothing exposed by
   default, since a mutation as a tool lets an AI act as the user. The filesystem tools are procedures of their own
   (a folder such as `app/routes/api/(authed)/fs/`) calling the stores, so middleware and policies apply and every

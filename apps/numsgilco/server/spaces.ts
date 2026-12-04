@@ -32,7 +32,13 @@ export interface Member {
 }
 
 export const spaceId = ulidSchema;
-export const spaceName = z.string().trim().min(1).max(200);
+export const spaceName = z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
+    // A space is a folder for the MCP tools: these would break its path.
+    .regex(/^[^/\\]*$/, "A space's name cannot contain / or \\");
 export const spaceDescription = z.string().max(50_000);
 /** The roles the owner can give: there is one owner, set when the space is created. */
 export const memberRole = z.enum(["editor", "reader"]);
