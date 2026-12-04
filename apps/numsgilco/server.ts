@@ -4,11 +4,13 @@ import { httpStatus, RpcError, toPayload } from "@numsgil/framework/errors";
 import {
     createAuthRoutes,
     createDiscordLogin,
+    createOAuthServer,
     createOriginCheck,
     createRpcServer,
     deleteExpiredSessions,
     withCacheHeaders,
     type DiscordLoginOptions,
+    type OAuthServerOptions,
 } from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
 import { files, readUpload } from "./server/files.ts";
@@ -23,6 +25,8 @@ export interface ServerOptions {
     db: SQL;
     /** The Discord application people log in through. Default: `discordFromEnv()`. */
     discord?: DiscordApp;
+    /** OAuth settings tests change: how client metadata documents are fetched. */
+    oauth?: Pick<OAuthServerOptions, "fetchClientMetadata">;
     /**
      * Where uploads go. Default: `storageFromEnv()`, the bucket in dev and production, a
      * folder in tests; null refuses uploads.
@@ -63,6 +67,8 @@ export function startServer(options: ServerOptions) {
     // Discord is the only way in: the password routes do not exist, logout stays.
     const auth = createAuthRoutes({ db: options.db, onSessionEnded, passwords: false });
     const discord = createDiscordLogin({ db: options.db, onSessionEnded, ...(options.discord ?? discordFromEnv()) });
+    // Claude signs in here (MCP); the consent page is app/routes/oauth/consent/.
+    const oauth = createOAuthServer({ db: options.db, ...options.oauth });
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
     const sameOrigin = createOriginCheck();
 
@@ -102,6 +108,14 @@ export function startServer(options: ServerOptions) {
             // POST /auth/logout; GET /auth/discord and /auth/discord/callback
             ...auth,
             ...discord,
+            // Discovery documents, /oauth/authorize, /oauth/token... (see createOAuthServer)
+            ...oauth.routes,
+            // Where the MCP endpoint will be: until then it only says whose grant the token is,
+            // or answers the 401 that starts a client's sign-in.
+            "/mcp": async (request) => {
+                const result = await oauth.authenticate(request);
+                return "response" in result ? result.response : Response.json({ user: result.session.user });
+            },
             "/api/health": () => Response.json({ ok: true }),
             "/uploads/:spaceId": { POST: upload },
             // A folder's files (tests); the bucket's open at its public domain, so nothing here.

@@ -165,8 +165,9 @@ Decided and leaning:
       client per grant (none raced in the spike); revisit if a client is seen refreshing twice.
     - **No DCR**: clients without a metadata document (MCP Inspector) cannot sign in. An opt-in fallback if needed.
     - **Behind a proxy**, pass `origin`: tokens are bound to the resource URL, built from the request otherwise.
-    - **numsgil.co** does not mount it yet: it has no MCP endpoint, and needs its own consent page and `?next=` on
-      its login.
+    - **numsgil.co mounts it** (2026-12-04): its consent page (`app/routes/oauth/consent/`) logs in through Discord
+      and comes back; `/mcp` is still the stand-in that says whose grant a token is, until the MCP transport exists
+      (`apps/numsgilco/tests/oauth.test.ts`).
     - **Pending consents and codes are in memory**: fine for one process, lost on restart (the sign-in starts again).
 - **Trying it**: Claude Code against localhost for most of the flow; a tunnel or the droplet for the hosted apps,
   which is also how to learn their `client_id` URL.
