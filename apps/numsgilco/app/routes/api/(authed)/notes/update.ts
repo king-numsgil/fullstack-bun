@@ -1,4 +1,4 @@
-import * as v from "valibot";
+import * as z from "zod";
 import { noteFields, noteId, notes } from "@/server/notes.ts";
 import { authed } from "@/server/procedures.ts";
 import { spaceTag } from "@/server/policies.ts";
@@ -9,7 +9,7 @@ import { spaceTag } from "@/server/policies.ts";
  * someone saved since.
  */
 export default authed.mutation({
-    input: v.object({ noteId, fields: noteFields, baseVersion: v.optional(v.pipe(v.number(), v.integer())) }),
+    input: z.object({ noteId, fields: noteFields, baseVersion: z.number().int().optional() }),
     handler: (ctx, input) =>
         notes.update(ctx.db, ctx.user, input.noteId, input.fields, { baseVersion: input.baseVersion }),
     invalidates: (_input, note) => [spaceTag(note.spaceId)],

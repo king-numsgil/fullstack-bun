@@ -86,17 +86,26 @@ Decided and leaning:
 
 - **Use the official SDK** for the transport (decided 2026-12-04): one more dependency, but it is proven with these
   clients and already speaks 2026-07-28 (`server/discover`, `subscriptions/listen`) as well as the older protocol.
-  Open: how its zod schemas meet our valibot ones.
 - **Tools are path-shaped**, like the filesystem tools models know, with slugified paths (leaning). To settle: slugs
   unique within a folder, and what happens to a path when a note is renamed.
 - **Tools are opt-in**, with an explicit description on the procedure (`mcp: { description }`): nothing exposed by
   default, since a mutation as a tool lets an AI act as the user. `edit_file`'s exact replacement deserves its own
   procedure (notes are only replaced whole today).
-- **Input schemas**: tools need JSON Schema; valibot 1.5 has no export. Use `@valibot/to-json-schema` (agreed).
-- **Auth: OAuth 2.1 per the spec**: the app becomes an authorization server for its MCP endpoint, as the current
-  server does, with the app's own login and sessions behind the consent page. Dynamic client registration is what
-  claude.ai uses (client ID metadata documents are not needed for it). The bulk of the work and of the tests. Not to
-  be confused with Discord login, where the app is an OAuth client.
+- **Input schemas** (decided 2026-12-04): procedures use zod (see `docs/decisions.md`), whose `z.toJSONSchema` gives
+  a tool's schema with no options (`io: "input"` is what the SDK asks for). The SDK only publishes that schema: its
+  validation is a pass-through, and the call goes through the framework's core (guard, validate, handler) like the
+  other transports, so transforms run once. A field JSON Schema cannot express (`z.date()`) throws when the tool list
+  is built: a test should convert every tool's schema.
+- **Auth: our own OAuth 2.1 authorization server** (decided 2026-12-04), in the framework next to
+  `createAuthRoutes`, with the app's own login and sessions behind the consent page. SDK v2 has no authorization
+  server (`mcpAuthRouter` is frozen in `@modelcontextprotocol/server-legacy`, Express-based); from the SDK, use only the
+  resource-server half (`verifyBearerToken`, `bearerAuthChallengeResponse`, the RFC 9728 metadata helpers, `authInfo`).
+  Dynamic client registration is what claude.ai uses. The bulk of the work and of the tests (a fake client can drive
+  register, authorize, token, call, refresh, revoke). Discord login comes after, with the app as an OAuth client.
+  Leaning, to settle: an MCP grant is a `sessions` row (kind, client name, scope) with opaque, rotated tokens rather
+  than stateless signed ones, so a call builds `ctx.user` as a cookie does and revoking takes effect at once; Discord
+  logins end in the same table. Also open: signed `client_id`s and the redirect URI allowlist, a consent page from the
+  framework or each app, and one scope or read and write.
 - **Trying it with claude.ai needs a public HTTPS URL** (a tunnel or the droplet); automated tests can drive the whole
   flow with a fake OAuth client.
 - **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`),
@@ -123,7 +132,7 @@ Points raised so far (2026-11-30), not yet decided:
 
 - **A stable ID per entry** (AoN's ID or a slug from it): notes link to it, and the import updates rows in place, so
   re-running it after a fix keeps every link.
-- **Validate the JSON on import** with a valibot schema: an LLM step can drop a field or mangle a prerequisite list.
+- **Validate the JSON on import** with a zod schema: an LLM step can drop a field or mangle a prerequisite list.
 - **Keep each entry's source URL**, to tell scrape, LLM and book errors apart.
 - **Columns for what gets filtered or joined** (spell level per class, school, prerequisites, feat types), Markdown
   for the rest.

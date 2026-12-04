@@ -1,7 +1,7 @@
 // ULIDs: the ids of spaces and notes. 26 characters of Crockford's base 32: 10 for the time
 // of creation (milliseconds since 1970, 48 bits), then 16 random (80 bits). They sort by
 // creation time as plain text, which the `ulid` domain in the database keeps (collation "C").
-import * as v from "valibot";
+import * as z from "zod";
 
 /** A ULID, as the database and URLs carry it (uppercase). */
 export type Ulid = string;
@@ -11,7 +11,7 @@ const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const PATTERN = /^[0-7][0-9A-HJKMNP-TV-Z]{25}$/;
 
 /** Input validation for an id from a URL or a call. */
-export const ulidSchema = v.pipe(v.string(), v.regex(PATTERN, "Not a valid id"));
+export const ulidSchema = z.string().regex(PATTERN, "Not a valid id");
 
 /** A new ULID for `time` (default: now). Two made in the same millisecond do not sort by order of creation. */
 export function ulid(time = Date.now()): Ulid {

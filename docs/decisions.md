@@ -379,3 +379,29 @@ layer, as the user decided: one more dependency, but one less thing to get right
 runs on it and works with claude.ai. It already speaks protocol 2026-07-28, which is what every Anthropic client sends
 (see `TODO.md`, "MCP transport", for what was logged). Written by hand, it would have been a few hundred lines, but
 every protocol revision would be ours to follow.
+
+## Zod for input schemas (2026-12-04)
+
+Procedures validate their input with zod 4 rather than valibot, as the user decided, for MCP. Tools need JSON
+Schema, and a spike (SDK 2.4.0, `notes.update`'s schemas) settled it:
+
+- **Zod needs nothing.** The SDK takes a zod schema as it is; `z.toJSONSchema` handles `.trim()`, and a
+  `.transform()` with `io: "input"`, the side a tool describes.
+- **Valibot needed workarounds.** `@valibot/to-json-schema` throws on `v.trim()` unless told to ignore it, needs
+  `typeMode: "input"` (marked beta), and `toStandardJsonSchema()` takes no options, so it took a wrapper of our own.
+- **The SDK is built around zod** (its docs, examples and tests) and installs it whatever we pass it.
+- Valibot's advantage, its size in the browser, did not apply: every schema is server-side.
+
+The framework still accepts any Standard Schema; only the apps and the docs changed. Both libraries throw on fields
+JSON Schema cannot express (dates), so that stays something to test.
+
+## MCP: our own OAuth authorization server (2026-12-04)
+
+The MCP endpoint's OAuth 2.1 authorization server is written in the framework, as the user decided, rather than a
+library or an external identity provider. SDK v2 dropped its authorization server (frozen, Express-based, in
+`@modelcontextprotocol/server-legacy`) and points to a dedicated provider; but users, passwords, sessions, the attempt
+limiter and the origin check are already the framework's, and a library or provider would add a second idea of who
+the user is. The user's current MCP server shows the size (about 470 lines) and that claude.ai accepts it. Discord
+login, coming later, is also ours: there the app is an OAuth client, but both should end in the same sessions. The
+SDK's resource-server half (bearer verification, challenges, RFC 9728 metadata) is used as it is. What is left to
+design is in `TODO.md`, "MCP transport".

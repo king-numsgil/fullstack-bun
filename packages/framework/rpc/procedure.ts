@@ -231,7 +231,7 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
  * that provides one.
  *
  * Each procedure can have:
- * - `input`: a schema (valibot, zod, anything implementing Standard Schema). The raw
+ * - `input`: a schema (zod, or anything implementing Standard Schema). The raw
  *   input is validated before the handler runs, and the handler gets the parsed value.
  * - `tags` (queries): what the result depends on, e.g. `["todos"]`, or a function of the
  *   input, the result and `ctx` (`(input, todos, ctx) => [\`todos:owner:${ctx.user.id}\`]`).
@@ -250,7 +250,7 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
  * @example
  * // app/routes/api/todos/add.ts  →  rpc.api.todos.add(), POST /api/todos/add
  * export default mutation({
- *     input: v.object({ title: v.string() }),
+ *     input: z.object({ title: z.string() }),
  *     invalidates: ["todos"],
  *     handler: (ctx, input) => store.add(ctx.db, input.title),
  * });

@@ -1,4 +1,4 @@
-import * as v from "valibot";
+import * as z from "zod";
 import { noteId, notes } from "@/server/notes.ts";
 import { authed } from "@/server/procedures.ts";
 import { spaceTag } from "@/server/policies.ts";
@@ -9,7 +9,7 @@ import { spaceTag } from "@/server/policies.ts";
  * a change elsewhere can change its links and backlinks.
  */
 export default authed.query({
-    input: v.object({ noteId }),
+    input: z.object({ noteId }),
     handler: (ctx, input) => notes.get(ctx.db, ctx.user, input.noteId),
     tags: (_input, note) => [spaceTag(note.spaceId)],
 });

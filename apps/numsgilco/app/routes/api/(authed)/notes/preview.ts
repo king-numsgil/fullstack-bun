@@ -1,4 +1,4 @@
-import * as v from "valibot";
+import * as z from "zod";
 import { noteId, notes } from "@/server/notes.ts";
 import { authed } from "@/server/procedures.ts";
 import { spaceId } from "@/server/spaces.ts";
@@ -8,10 +8,10 @@ import { spaceId } from "@/server/spaces.ts";
  * (owner and editors). `noteId`, the note being edited, is left out of its own queries.
  */
 export default authed.query({
-    input: v.object({
+    input: z.object({
         spaceId,
-        body: v.pipe(v.string(), v.maxLength(500_000)),
-        noteId: v.optional(v.nullable(noteId), null),
+        body: z.string().max(500_000),
+        noteId: noteId.nullable().default(null),
     }),
     handler: (ctx, input) => notes.preview(ctx.db, ctx.user, input.spaceId, input.body, input.noteId),
 });

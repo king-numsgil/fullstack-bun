@@ -1,4 +1,4 @@
-import * as v from "valibot";
+import * as z from "zod";
 import { authed } from "@/server/procedures.ts";
 import { spaceTag } from "@/server/policies.ts";
 import { spaceId, spaceName, spaces } from "@/server/spaces.ts";
@@ -8,7 +8,7 @@ import { spaceId, spaceName, spaces } from "@/server/spaces.ts";
  * shows the name, and they all follow the space's tag.
  */
 export default authed.mutation({
-    input: v.object({ spaceId, name: spaceName }),
+    input: z.object({ spaceId, name: spaceName }),
     handler: (ctx, input) => spaces.rename(ctx.db, ctx.user, input.spaceId, input.name),
     invalidates: (input) => [spaceTag(input.spaceId)],
 });

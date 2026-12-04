@@ -110,16 +110,16 @@ never edited by hand. The dev server regenerates them as you add, rename or dele
 ### 1. Write backend functions
 
 Each file in `app/routes/api/` is one backend function: a **query** reads data, a **mutation** changes it. Inputs are
-validated with a schema (here [valibot](https://valibot.dev)) before your code runs.
+validated with a schema (here [zod](https://zod.dev)) before your code runs.
 
 ```ts
 // app/routes/api/todos/add.ts
-import * as v from "valibot";
+import * as z from "zod";
 import { mutation } from "@/server/procedures.ts";
 import { store } from "./_store.ts";
 
 export default mutation({
-    input: v.object({ title: v.pipe(v.string(), v.trim(), v.minLength(1)) }),
+    input: z.object({ title: z.string().trim().min(1) }),
     invalidates: ["todos"], // what this changes
     handler: (ctx, input) => store.add(ctx.db, input.title),
 });

@@ -9,7 +9,6 @@
 // bytes (`.bin`), always downloaded under its own name, never shown by the browser, so an
 // HTML or SVG attachment cannot run as a page.
 import type { SQL } from "bun";
-import * as v from "valibot";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { requireRole } from "./policies.ts";
@@ -180,7 +179,7 @@ export async function readUpload(
 ): Promise<{ spaceId: Ulid; bytes: Uint8Array; name: string | null; imagesOnly: boolean }> {
     const url = new URL(request.url);
     const spaceId = url.pathname.split("/")[2] ?? "";
-    if (!v.is(ulidSchema, spaceId)) {
+    if (!ulidSchema.safeParse(spaceId).success) {
         throw new RpcError("INVALID_INPUT", "Not a space id");
     }
     const imagesOnly = url.searchParams.has("images");

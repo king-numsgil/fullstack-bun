@@ -1,7 +1,7 @@
 // Notes: reading them (always through notesVisibleTo), writing them (owner and editors),
 // and keeping note_links and note_shares in step with each save.
 import { SQL } from "bun";
-import * as v from "valibot";
+import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
@@ -75,43 +75,38 @@ export const STALE_VERSION = "This note was changed by someone else since you op
 // Input schemas, shared by the procedures.
 
 export const noteId = ulidSchema;
-const title = v.pipe(
-    v.string(),
-    v.trim(),
-    v.minLength(1),
-    v.maxLength(200),
+const title = z
+    .string()
+    .trim()
+    .min(1)
+    .max(200)
     // These would break [[links]] to the note.
-    v.regex(/^[^[\]|#]*$/, "A title cannot contain [ ] | or #"),
-);
-const tags = v.pipe(
-    v.array(v.pipe(v.string(), v.trim(), v.maxLength(60))),
-    v.transform((list) => {
-        const seen = new Map<string, string>();
-        for (const tag of list.map((t) => t.replace(/^#+/, "").trim()).filter((t) => t !== "")) {
-            seen.set(tag.toLowerCase(), seen.get(tag.toLowerCase()) ?? tag);
-        }
-        return [...seen.values()];
-    }),
-);
-const properties = v.pipe(
-    v.array(v.object({ key: v.pipe(v.string(), v.trim(), v.maxLength(100)), value: v.string() })),
-    v.transform((list) => list.filter((p) => p.key !== "")),
-);
+    .regex(/^[^[\]|#]*$/, "A title cannot contain [ ] | or #");
+const tags = z.array(z.string().trim().max(60)).transform((list) => {
+    const seen = new Map<string, string>();
+    for (const tag of list.map((t) => t.replace(/^#+/, "").trim()).filter((t) => t !== "")) {
+        seen.set(tag.toLowerCase(), seen.get(tag.toLowerCase()) ?? tag);
+    }
+    return [...seen.values()];
+});
+const properties = z
+    .array(z.object({ key: z.string().trim().max(100), value: z.string() }))
+    .transform((list) => list.filter((p) => p.key !== ""));
 
 /** Everything a note's editor form sends. */
-export const noteFields = v.object({
+export const noteFields = z.object({
     title,
-    body: v.pipe(v.string(), v.maxLength(500_000)),
-    parentId: v.nullable(noteId),
+    body: z.string().max(500_000),
+    parentId: noteId.nullable(),
     tags,
     properties,
-    visibility: v.picklist(VISIBILITIES),
+    visibility: z.enum(VISIBILITIES),
     /** The readers a `shared` note is shared with; ignored for other visibilities. */
-    sharedWith: v.array(v.pipe(v.number(), v.integer())),
+    sharedWith: z.array(z.number().int()),
     /** An image uploaded into the same space (`files`); left out means none. */
-    portraitId: v.optional(v.nullable(ulidSchema), null),
+    portraitId: ulidSchema.nullable().default(null),
 });
-export type NoteFields = v.InferOutput<typeof noteFields>;
+export type NoteFields = z.output<typeof noteFields>;
 
 const conflict = (title: string) => new RpcError("CONFLICT", `A note called "${title}" already exists in this space`);
 const notFound = (id: Ulid) => new RpcError("NOT_FOUND", `No note ${id}`);

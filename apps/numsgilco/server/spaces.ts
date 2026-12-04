@@ -1,7 +1,7 @@
 // Spaces and their members. Each function takes the database to use (`ctx.db`, or a
 // transaction) and who is asking; what they may do comes from policies.ts.
 import type { SQL } from "bun";
-import * as v from "valibot";
+import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { renderMarkdown } from "./markdown.ts";
@@ -32,10 +32,10 @@ export interface Member {
 }
 
 export const spaceId = ulidSchema;
-export const spaceName = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200));
-export const spaceDescription = v.pipe(v.string(), v.maxLength(50_000));
+export const spaceName = z.string().trim().min(1).max(200);
+export const spaceDescription = z.string().max(50_000);
 /** The roles the owner can give: there is one owner, set when the space is created. */
-export const memberRole = v.picklist(["editor", "reader"]);
+export const memberRole = z.enum(["editor", "reader"]);
 
 export const spaces = {
     /** The caller's spaces, by name. */

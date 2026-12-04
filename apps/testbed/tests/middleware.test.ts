@@ -1,6 +1,6 @@
 // Middleware and the Origin check, on a small server of its own, over both transports.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import * as v from "valibot";
+import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import { chain, createProcedures, createRpcServer, guard } from "@numsgil/framework/server";
 import type { ServerMessage } from "@numsgil/framework/testing";
@@ -70,7 +70,7 @@ const procedures = {
     ),
     double: guard(
         requireUser,
-        authed.query({ input: v.object({ n: v.number() }), handler: (_ctx, input) => input.n * 2 }),
+        authed.query({ input: z.object({ n: z.number() }), handler: (_ctx, input) => input.n * 2 }),
     ),
     admin: {
         run: guard(

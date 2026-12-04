@@ -3,7 +3,7 @@
 // (`ctx.db`, or a transaction `tx` when the caller opened one) and who is asking: what
 // they may touch comes from server/policies.ts, inside the query itself.
 import type { SQL } from "bun";
-import * as v from "valibot";
+import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { todosVisibleTo } from "@/server/policies.ts";
@@ -17,7 +17,7 @@ export interface Todo {
     ownerId: number | null;
 }
 
-export const todoId = v.object({ id: v.pipe(v.number(), v.integer()) });
+export const todoId = z.object({ id: z.number().int() });
 
 /** Someone else's todo looks exactly like one that does not exist. */
 const notFound = (id: number) => new RpcError("NOT_FOUND", `No todo ${id}`);

@@ -1,12 +1,11 @@
 import { expect, test } from "bun:test";
-import * as v from "valibot";
 import { ulid, ulidSchema, ulidTime } from "../server/ulid.ts";
 
 test("a ULID is 26 characters of Crockford's base 32, and passes its own schema", () => {
     for (let i = 0; i < 100; i++) {
         const id = ulid();
         expect(id).toMatch(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/);
-        expect(v.is(ulidSchema, id)).toBe(true);
+        expect(ulidSchema.safeParse(id).success).toBe(true);
     }
     for (const bad of [
         "",
@@ -15,7 +14,7 @@ test("a ULID is 26 characters of Crockford's base 32, and passes its own schema"
         "01arz3ndektsv4rrffq69g5fav",
         "81ARZ3NDEKTSV4RRFFQ69G5FAV",
     ]) {
-        expect(v.is(ulidSchema, bad)).toBe(false);
+        expect(ulidSchema.safeParse(bad).success).toBe(false);
     }
 });
 
