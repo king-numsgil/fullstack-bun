@@ -1,32 +1,30 @@
-// Logging in from tests: a fresh user per call, over HTTP or in a Bun.WebView.
+// Logging in from tests: through a fake Discord, a fresh user per call, over HTTP or in a
+// Bun.WebView.
+import { newDiscordAccount, startFakeDiscord } from "@numsgil/framework/testing";
 
-export const TEST_PASSWORD = "correct horse battery staple";
+/**
+ * One fake Discord for every test file (modules are shared within a `bun test` run): pass
+ * `fakeDiscord.login` as `startServer`'s `discord`.
+ */
+export const fakeDiscord = startFakeDiscord();
 
 export interface TestUser {
     username: string;
-    password: string;
+    /** The Discord account it logs in with. */
+    discordId: string;
     /** The session cookie as a Cookie header ("session=..."). */
     cookie: string;
 }
 
-/** A unique, valid username. */
-export const newUsername = () => `user_${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
-
-/** The "name=value" part of a Set-Cookie header. */
+/** The "name=value" part of a response's first Set-Cookie header. */
 export function cookieOf(response: Response): string {
-    return (response.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+    return response.headers.getSetCookie()[0]?.split(";")[0] ?? "";
 }
 
-/** Signs a new user up through POST /auth/signup. */
-export async function signUp(base: URL | string, username = newUsername()): Promise<TestUser> {
-    const response = await fetch(new URL("/auth/signup", base), {
-        method: "POST",
-        body: JSON.stringify({ username, password: TEST_PASSWORD }),
-    });
-    if (!response.ok) {
-        throw new Error(`Signup failed: ${response.status} ${await response.text()}`);
-    }
-    return { username, password: TEST_PASSWORD, cookie: cookieOf(response) };
+/** Signs a new user up: the first Discord login of a new account. */
+export async function signUp(base: URL | string): Promise<TestUser> {
+    const { cookie, account } = await fakeDiscord.logIn(base, newDiscordAccount());
+    return { username: account.username, discordId: account.id, cookie };
 }
 
 /**

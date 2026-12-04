@@ -42,6 +42,8 @@ db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (n
                         own: auth and OAuth tables, applied before the app's as framework/<file>)
 auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
                         set-role.ts (numsgil-set-role), client.ts (browser, consent page helper included)
+auth/discord/           Logging in through Discord: login.ts (createDiscordLogin, the app as Discord's OAuth
+                        client), fake.ts (startFakeDiscord, for tests; exported from /testing)
 auth/oauth/             The OAuth 2.1 authorization server: routes.ts (createOAuthServer), grants.ts (grants and
                         tokens in the database), clients.ts (client metadata documents, SSRF guard),
                         protocol.ts (errors, canonical URLs, redirect matching, PKCE)

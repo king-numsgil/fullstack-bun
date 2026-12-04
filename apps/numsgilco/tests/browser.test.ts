@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { folderStorage } from "../server/storage.ts";
-import { call, logInView, signUp, type TestUser } from "./auth-helpers.ts";
+import { call, fakeDiscord, logInView, signUp, type TestUser } from "./auth-helpers.ts";
 
 const files = join(import.meta.dir, "..", ".data", "test-files", `browser-${crypto.randomUUID()}`);
 
@@ -17,7 +17,7 @@ let reader: TestUser;
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db, storage: folderStorage(files) });
+    server = startServer({ port: 0, db: database.db, storage: folderStorage(files), discord: fakeDiscord.login });
     [owner, reader] = [await signUp(server.url), await signUp(server.url)];
     view = new Bun.WebView();
     await logInView(view, server.url, owner, "/");

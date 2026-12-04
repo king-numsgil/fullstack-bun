@@ -155,7 +155,7 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   types rows as `any`. `startServer({ port, db })` takes the pool; production reads `DATABASE_URL` and never
   migrates. In dev and tests, a local Postgres (port 55432, cluster in the app's `.data/`) starts by itself.
 - **Migrations**: `migrate(db, dir)` applies the framework's own migrations first (`users`, `passwords`,
-  `sessions`, `oauth_tokens`; recorded as `framework/<file>`), then the app's, each new file in its own
+  `sessions`, `oauth_tokens`, `discord_accounts`; recorded as `framework/<file>`), then the app's, each new file in its own
   transaction. An app's migrations never create the auth tables; they can reference `users` from their first one.
   Forward-only; never edit one that ran.
 - **Auth**: username and password. `/auth/signup|login|logout|password` are HTTP routes (only HTTP can set the
@@ -165,6 +165,11 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   session's sockets when it ends. `(authed)/_middleware.ts` refuses calls without a user; procedures there use
   `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory (`startServer({ limiter })`). Expired sessions are deleted by
   `deleteExpiredSessions(db)`, which each app's `server.ts` runs daily with `Bun.cron` (not in tests).
+- **Discord login**: `createDiscordLogin({ db, clientId, clientSecret, admins })` gives `GET /auth/discord` (the
+  browser goes there through `loginWithDiscord(next)` from `/auth/client`) and its callback, which sets the same
+  session cookie. A Discord account is one user, keyed by Discord's id in `discord_accounts`. numsgil.co logs in
+  this way only (`createAuthRoutes({ passwords: false })` leaves just logout), dev and tests included: its tests log
+  in through `startFakeDiscord()` from `/testing`. The testbed keeps passwords.
 - **OAuth** (for MCP clients like Claude): `createOAuthServer({ db })` gives `{ routes, authenticate }`. The routes
   are the discovery documents and `/oauth/authorize|token|revoke`, plus a JSON API for the app's own consent page
   (`app/routes/oauth/consent/`, through `createOAuthConsent()` from `/auth/client`). Clients are known by their

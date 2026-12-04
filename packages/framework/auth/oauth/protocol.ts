@@ -66,9 +66,14 @@ export function redirectMatches(registered: readonly string[], given: string): b
 /** RFC 7636: 43 to 128 characters of the unreserved set. */
 const VERIFIER = /^[A-Za-z0-9\-._~]{43,128}$/;
 
-/** Whether `verifier` is the one `challenge` was made from (S256: base64url of its SHA-256). */
+/** The S256 challenge for a verifier: base64url of its SHA-256. */
+export function pkceChallenge(verifier: string): string {
+    return new Bun.CryptoHasher("sha256").update(verifier).digest("base64url");
+}
+
+/** Whether `verifier` is the one `challenge` was made from (S256). */
 export function pkceMatches(verifier: string, challenge: string): boolean {
-    return VERIFIER.test(verifier) && new Bun.CryptoHasher("sha256").update(verifier).digest("base64url") === challenge;
+    return VERIFIER.test(verifier) && pkceChallenge(verifier) === challenge;
 }
 
 /** The answer of the token and revocation endpoints: JSON that no cache keeps. */

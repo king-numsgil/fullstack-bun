@@ -240,10 +240,42 @@ because only an HTTP answer can set a cookie. The browser's WebSocket then recon
 and every live query refetches.
 
 There is no email: no verification and no "forgot my password". This is meant for trying things out; an app in
-production would log in through an outside provider (OAuth) instead.
+production logs in through Discord instead (next section).
 
-The tables behind accounts (`users`, `passwords`, `sessions`) come with the framework: `bun run migrate` creates them
-before your own migrations run, so yours can reference `users` from the start.
+The tables behind accounts (`users`, `passwords`, `sessions`, `discord_accounts`) come with the framework:
+`bun run migrate` creates them before your own migrations run, so yours can reference `users` from the start.
+
+#### Logging in through Discord
+
+Create an application in Discord's developer portal, and on its OAuth2 page copy the client id and secret and add
+`<your site>/auth/discord/callback` to its Redirects (exactly, port included: `http://localhost:3000/...` in dev).
+Then:
+
+```ts
+// server.ts: Discord only, no passwords
+const auth = createAuthRoutes({ db, onSessionEnded, passwords: false }); // just POST /auth/logout
+const discord = createDiscordLogin({
+    db,
+    onSessionEnded,
+    clientId: process.env.DISCORD_CLIENT_ID!,
+    clientSecret: process.env.DISCORD_CLIENT_SECRET!,
+    admins: ["<your Discord user id>"], // made admin when they log in
+});
+// Bun.serve({ routes: { ...auth, ...discord, ... } })
+
+// the login page
+import { loginWithDiscord } from "@numsgil/framework/auth/client";
+<button onClick={() => loginWithDiscord()}>Log in with Discord</button>;
+```
+
+- The button leaves for Discord and comes back logged in, at `next` (default "/"). A failed login comes back to
+  `/login?error=denied|expired|failed`.
+- The first login of a Discord account creates its user, named after the Discord username ("-2"... when taken).
+  Later ones find it by Discord's id, so renaming on Discord changes nothing here. Anyone can sign up.
+- Only the `identify` scope is asked for: id and username, no email.
+- Behind a proxy, pass `origin` so the redirect URI is your public address.
+- Tests log in through a fake Discord: `startFakeDiscord()` from `@numsgil/framework/testing`, whose `login` you pass
+  to `createDiscordLogin` and whose `logIn(base)` resolves with a session cookie (see numsgil.co's tests).
 
 #### Letting Claude in: OAuth
 
@@ -523,7 +555,8 @@ How a host forwards requests varies, so try one mutation on the deployed site be
 
 ## Limits
 
-- Login is username and password only: no email, no password reset, no OAuth yet.
+- Login is username and password, or Discord: no email, no password reset, and one Discord account per user (no
+  linking it to an existing password account).
 - Login attempt limits are counted in memory, per server process, and forgotten on restart. Behind a proxy, every
   request seems to come from the proxy's IP, so the per-IP limit applies to everyone at once.
 - Query results are not checked against your tables: the row type you name is trusted.

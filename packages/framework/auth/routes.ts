@@ -7,13 +7,12 @@ import { createOriginCheck } from "../rpc/origin.ts";
 import { hashPassword, loginCredentials, newCredentials, passwordChange, verifyPassword } from "./credentials.ts";
 import { createAttemptLimiter, type AttemptLimiter } from "./limiter.ts";
 import {
-    COOKIE_MAX_AGE,
-    createSession,
     deleteOtherSessions,
-    deleteSession,
+    endRequestSession,
     readSession,
     SESSION_COOKIE,
     sessionToken,
+    startBrowserSession,
     type SessionUser,
 } from "./sessions.ts";
 
@@ -30,6 +29,13 @@ export interface AuthRoutesOptions {
     allowedOrigins?: readonly string[];
     /** Failed logins and signups allowed per username or IP. Default: 10 per 15 minutes. */
     limiter?: AttemptLimiter;
+    /**
+     * Whether usernames and passwords log in. Default: true. False leaves only
+     * `/auth/logout`: signup, login and password change do not exist, so a password row
+     * left in the database is never a way in. For an app that logs in through Discord
+     * (`createDiscordLogin`) only.
+     */
+    passwords?: boolean;
 }
 
 /** The part of `Bun.Server` the routes use. */
@@ -84,34 +90,27 @@ export function createAuthRoutes(options: AuthRoutesOptions): Record<string, { P
         }
     }
 
-    /** Ends the request's current session, if it has one. */
-    async function endCurrentSession(request: Bun.BunRequest): Promise<void> {
-        const session = await readSession(db, sessionToken(request));
-        if (session) {
-            await deleteSession(db, session.id);
-            options.onSessionEnded?.(session.id);
-        }
-    }
-
     /** A new session for every login, so a session id known before it (fixation) is worthless. */
     async function startSession(request: Bun.BunRequest, user: SessionUser): Promise<{ user: SessionUser }> {
-        await endCurrentSession(request);
-        const { token } = await createSession(db, user.id);
-        request.cookies.set({
-            name: SESSION_COOKIE,
-            value: token,
-            path: "/",
-            httpOnly: true,
-            sameSite: "lax",
-            secure,
-            maxAge: COOKIE_MAX_AGE,
-        });
+        await startBrowserSession(db, request, user.id, { secure, onSessionEnded: options.onSessionEnded });
         return { user };
     }
 
     const tooMany = () => new RpcError("TOO_MANY_REQUESTS", "Too many attempts: try again in a few minutes");
 
+    const logout = {
+        "/auth/logout": route(async (request) => {
+            await endRequestSession(db, request, options.onSessionEnded);
+            request.cookies.delete({ name: SESSION_COOKIE, path: "/" });
+            return { ok: true };
+        }),
+    };
+    if (options.passwords === false) {
+        return logout;
+    }
+
     return {
+        ...logout,
         "/auth/signup": route(async (request, ip) => {
             const keys = [`signup:ip:${ip}`];
             if (limiter.blocked(keys)) {
@@ -161,12 +160,6 @@ export function createAuthRoutes(options: AuthRoutesOptions): Record<string, { P
             }
             limiter.clear(userKey);
             return startSession(request, { id: row.id, username: row.username, role: row.role });
-        }),
-
-        "/auth/logout": route(async (request) => {
-            await endCurrentSession(request);
-            request.cookies.delete({ name: SESSION_COOKIE, path: "/" });
-            return { ok: true };
         }),
 
         "/auth/password": route(async (request) => {

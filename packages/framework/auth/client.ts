@@ -97,6 +97,15 @@ export function createAuthClient(rpc: { reconnect(): void }): AuthClient {
     };
 }
 
+/**
+ * Logs in through Discord (`createDiscordLogin` on the server): the page leaves for
+ * Discord and comes back logged in, at `next` (a path on this site; default "/"). A
+ * failed login comes back to the login page with `?error=denied|expired|failed`.
+ */
+export function loginWithDiscord(next?: string): void {
+    location.assign(next === undefined ? "/auth/discord" : `/auth/discord?next=${encodeURIComponent(next)}`);
+}
+
 /** What a client asks for, as the consent page shows it. */
 export interface ConsentRequest {
     client: {

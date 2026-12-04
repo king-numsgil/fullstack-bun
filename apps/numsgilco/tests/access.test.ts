@@ -1,9 +1,8 @@
 // Who sees and changes what in a space: owner, editor, reader and outsider, over HTTP.
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { createAttemptLimiter } from "@numsgil/framework/server";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
-import { call, signUp, type TestUser } from "./auth-helpers.ts";
+import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 
 let database: TestDatabase;
 let server: ReturnType<typeof startServer>;
@@ -66,7 +65,7 @@ const visibleTitles = async (user: TestUser) =>
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db, limiter: createAttemptLimiter({ max: 1000 }) });
+    server = startServer({ port: 0, db: database.db, discord: fakeDiscord.login });
     [owner, editor, reader, other, outsider] = await Promise.all([
         signUp(server.url),
         signUp(server.url),

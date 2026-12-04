@@ -145,7 +145,11 @@ function refresh(refreshToken: string, clientId = CLIENT): Promise<Response> {
 test("the framework's migrations run before the app's", async () => {
     const rows = await database.db<{ name: string }[]>`select name from _migrations order by applied_at, name`;
     const names = rows.map((row) => row.name);
-    expect(names.slice(0, 2)).toEqual(["framework/0001_auth.sql", "framework/0002_oauth.sql"]);
+    expect(names.slice(0, 3)).toEqual([
+        "framework/0001_auth.sql",
+        "framework/0002_oauth.sql",
+        "framework/0003_discord.sql",
+    ]);
     expect(names).toContain("0001_create_todos.sql");
 });
 

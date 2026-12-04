@@ -8,7 +8,7 @@ import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testin
 import { startServer } from "../server.ts";
 import { files, UNUSED_FOR_MS } from "../server/files.ts";
 import { folderStorage, type Storage } from "../server/storage.ts";
-import { call, signUp, type TestUser } from "./auth-helpers.ts";
+import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 
 const folder = join(import.meta.dir, "..", ".data", "test-files", `uploads-${crypto.randomUUID()}`);
 let database: TestDatabase;
@@ -58,7 +58,7 @@ const fields = (title: string, more: Record<string, unknown> = {}) => ({
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db, storage: folderStorage(folder) });
+    server = startServer({ port: 0, db: database.db, storage: folderStorage(folder), discord: fakeDiscord.login });
     [owner, reader, outsider] = [await signUp(server.url), await signUp(server.url), await signUp(server.url)];
     spaceId = (await as<{ id: string }>(owner, "spaces.create", { name: "Aerth" })).id;
     otherSpaceId = (await as<{ id: string }>(owner, "spaces.create", { name: "Elsewhere" })).id;

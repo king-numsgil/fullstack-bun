@@ -3,11 +3,12 @@ import index from "./app/index.html";
 import { httpStatus, RpcError, toPayload } from "@numsgil/framework/errors";
 import {
     createAuthRoutes,
+    createDiscordLogin,
     createOriginCheck,
     createRpcServer,
     deleteExpiredSessions,
     withCacheHeaders,
-    type AttemptLimiter,
+    type DiscordLoginOptions,
 } from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
 import { files, readUpload } from "./server/files.ts";
@@ -20,8 +21,8 @@ export interface ServerOptions {
     port?: number;
     /** The database procedures receive as `ctx.db`. */
     db: SQL;
-    /** Counts failed logins and signups. Default: 10 per username or IP per 15 minutes. */
-    limiter?: AttemptLimiter;
+    /** The Discord application people log in through. Default: `discordFromEnv()`. */
+    discord?: DiscordApp;
     /**
      * Where uploads go. Default: `storageFromEnv()`, the bucket in dev and production, a
      * folder in tests; null refuses uploads.
@@ -31,6 +32,25 @@ export interface ServerOptions {
 
 const isProduction = process.env.NODE_ENV === "production";
 
+/** What the login needs to know of the Discord application (tests: a fake Discord's). */
+export type DiscordApp = Pick<DiscordLoginOptions, "clientId" | "clientSecret" | "admins" | "endpoints">;
+
+/**
+ * The Discord application from the environment (`.env.local` in dev): DISCORD_CLIENT_ID,
+ * DISCORD_CLIENT_SECRET, and DISCORD_USER_ID, the account made admin when it logs in.
+ */
+export function discordFromEnv(): DiscordApp {
+    const clientId = process.env.DISCORD_CLIENT_ID;
+    const clientSecret = process.env.DISCORD_CLIENT_SECRET;
+    if (!clientId || !clientSecret) {
+        throw new Error(
+            "DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET are not set: logging in needs the Discord application.",
+        );
+    }
+    const admin = process.env.DISCORD_USER_ID;
+    return { clientId, clientSecret, admins: admin ? [admin] : [] };
+}
+
 export function startServer(options: ServerOptions) {
     // One RPC instance per server, so it publishes invalidations through that server.
     const rpc = createRpcServer({
@@ -39,11 +59,10 @@ export function startServer(options: ServerOptions) {
         // A session's sockets are closed when it ends, and reconnect without its user.
         socketGroups,
     });
-    const auth = createAuthRoutes({
-        db: options.db,
-        onSessionEnded: (sessionId) => rpc.disconnect(`session:${sessionId}`),
-        limiter: options.limiter,
-    });
+    const onSessionEnded = (sessionId: string) => rpc.disconnect(`session:${sessionId}`);
+    // Discord is the only way in: the password routes do not exist, logout stays.
+    const auth = createAuthRoutes({ db: options.db, onSessionEnded, passwords: false });
+    const discord = createDiscordLogin({ db: options.db, onSessionEnded, ...(options.discord ?? discordFromEnv()) });
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
     const sameOrigin = createOriginCheck();
 
@@ -80,8 +99,9 @@ export function startServer(options: ServerOptions) {
         port: options.port ?? Number(process.env.PORT ?? 3000),
         routes: {
             ...rpc.routes,
-            // POST /auth/signup, /auth/login, /auth/logout, /auth/password
+            // POST /auth/logout; GET /auth/discord and /auth/discord/callback
             ...auth,
+            ...discord,
             "/api/health": () => Response.json({ ok: true }),
             "/uploads/:spaceId": { POST: upload },
             // A folder's files (tests); the bucket's open at its public domain, so nothing here.

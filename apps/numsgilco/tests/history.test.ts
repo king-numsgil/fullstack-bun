@@ -8,7 +8,7 @@ import { files, UNUSED_FOR_MS } from "../server/files.ts";
 import { STALE_VERSION } from "../server/notes.ts";
 import { folderStorage } from "../server/storage.ts";
 import { trash, TRASH_DAYS } from "../server/trash.ts";
-import { call, signUp, type TestUser } from "./auth-helpers.ts";
+import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 
 const folder = join(import.meta.dir, "..", ".data", "test-files", `history-${crypto.randomUUID()}`);
 let database: TestDatabase;
@@ -69,7 +69,7 @@ const update = (
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db, storage: folderStorage(folder) });
+    server = startServer({ port: 0, db: database.db, storage: folderStorage(folder), discord: fakeDiscord.login });
     [owner, editor, reader, outsider] = [
         await signUp(server.url),
         await signUp(server.url),

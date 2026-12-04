@@ -5,7 +5,7 @@ import type { SessionUser } from "@numsgil/framework/server";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { seedSpace } from "../scripts/seed.ts";
 import { startServer } from "../server.ts";
-import { call, logInView, signUp, type TestUser } from "./auth-helpers.ts";
+import { call, fakeDiscord, logInView, signUp, type TestUser } from "./auth-helpers.ts";
 
 const COUNT = 300;
 const CHAIN = 30;
@@ -18,7 +18,7 @@ let seeded: Awaited<ReturnType<typeof seedSpace>>;
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db });
+    server = startServer({ port: 0, db: database.db, discord: fakeDiscord.login });
     user = await signUp(server.url);
     const [owner] = await database.db<SessionUser[]>`select id, username, role from users`;
     if (!owner) throw new Error("No user");

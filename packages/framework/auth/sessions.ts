@@ -79,6 +79,43 @@ export async function deleteSession(db: SQL, id: string): Promise<void> {
     await db`delete from sessions where id = ${id}`;
 }
 
+/** Ends the request's browser session, if it has one, and tells `onSessionEnded`. */
+export async function endRequestSession(
+    db: SQL,
+    request: Request,
+    onSessionEnded?: (sessionId: string) => void,
+): Promise<void> {
+    const session = await readSession(db, sessionToken(request));
+    if (session) {
+        await deleteSession(db, session.id);
+        onSessionEnded?.(session.id);
+    }
+}
+
+/**
+ * Logs the request's browser in as the user: the current session ends and a new one
+ * starts, so a session id known before the login (fixation) is worthless. The cookie is
+ * set through `request.cookies`, which Bun applies to the route's response.
+ */
+export async function startBrowserSession(
+    db: SQL,
+    request: Bun.BunRequest,
+    userId: number,
+    options: { secure: boolean; onSessionEnded?: (sessionId: string) => void },
+): Promise<void> {
+    await endRequestSession(db, request, options.onSessionEnded);
+    const { token } = await createSession(db, userId);
+    request.cookies.set({
+        name: SESSION_COOKIE,
+        value: token,
+        path: "/",
+        httpOnly: true,
+        sameSite: "lax",
+        secure: options.secure,
+        maxAge: COOKIE_MAX_AGE,
+    });
+}
+
 /**
  * Deletes every expired session (OAuth grants included) and expired OAuth token, of all
  * users; resolves with how many sessions. Expired ones already let nobody in, and a user's

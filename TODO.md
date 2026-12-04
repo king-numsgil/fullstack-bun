@@ -307,16 +307,15 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Auth follow-ups
 
-- **Discord login, the only one in production** (decided 2026-12-04, `docs/decisions.md`). The app as an OAuth
-  client of Discord (PKCE, `state`), a framework migration for the linked accounts keyed by Discord's numeric user
-  id (names change), and the callback setting the same session cookie as `/auth/login`. To settle when it is built:
-    - How password login is off in production: by `NODE_ENV`, or an explicit `createAuthRoutes` option (refusing
-      `/auth/signup|login|password` either way, so a stray password row is never a way in).
-    - A first Discord login's username: Discord's name when free, else a choice or a suffix; and whether users can
-      rename.
-    - Who may sign up: anyone with a Discord account, or an allowlist (ids or a guild) while the app is personal.
-    - The first admin: `bun run set-role` by username still works once that user has logged in once.
-    - Tests: a fake Discord (authorize and token endpoints in the test server), like the fake OAuth client.
+- **Discord login: built** (2026-12-04): `createDiscordLogin` in `packages/framework/auth/discord/`, the fake in
+  `/testing`, numsgil.co logs in with it only (`apps/numsgilco/tests/login.test.ts`). Still open:
+    - **Not tried against the real Discord yet.** In particular `prompt=none` (skip Discord's screen for an account
+      that authorized before): the docs describe it for returning accounts only. If a first login comes back with
+      `?error=failed`, the server log says what Discord answered; dropping `prompt` is the fix.
+    - **No renaming**: the username is Discord's at the first login, for good.
+    - **The Discord access token is dropped** after reading the account, never revoked or stored. Fine while only
+      `identify` is used.
+    - **The testbed does not mount it**: its tests are numsgil.co's. A framework change to it is checked there.
 
 - **The per-IP attempt limit sees the proxy's IP behind a proxy**, so it would block everyone at once. It needs an
   option to trust `X-Forwarded-For` from a known proxy.

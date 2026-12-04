@@ -150,6 +150,11 @@ Same setup as the testbed (see `apps/testbed/CLAUDE.md`): `createTestDatabase()`
 for users, `Bun.WebView` with a polling `waitFor`. `tests/access.test.ts` is the list of who sees what; extend it
 with every new way to reach a note.
 
+Logging in is Discord only, so every server a test starts takes `discord: fakeDiscord.login` (from
+`tests/auth-helpers.ts`: one fake Discord for the whole run), and `signUp(base)` is a first Discord login with a new
+account. There is no attempt limiter to raise. `tests/login.test.ts` covers the login itself; it sets
+`fakeDiscord.account` (who the authorize page logs in) and puts it back after.
+
 `tests/storage.test.ts` runs the same checks on the folder and on the real bucket. `bun test` loads the app's `.env`,
 so the bucket's part runs (over the network, about a second) whenever the keys are there, and is skipped otherwise. It
 writes under `_test/<run id>/` and deletes what it wrote. Every other test that stores files uses a folder.

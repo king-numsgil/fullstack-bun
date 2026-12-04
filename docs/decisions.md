@@ -148,6 +148,19 @@ Confirmed on 2026-12-04, after weighing both together: **production logs in thro
 a forgotten password could only be fixed by hand, and a password store is one more thing to keep safe; Discord
 handles recovery, two-factor and abuse. Passwords stay for dev and tests, which need no outside service.
 
+Built the same day, and the user went further: **numsgil.co has no password login at all, dev included**
+(`createAuthRoutes({ passwords: false })`); its tests log in through a fake Discord (`startFakeDiscord` from
+`/testing`), so they still need no outside service. The testbed keeps passwords: it is where the framework's own
+password routes are tested. Also decided then:
+
+- **Anyone with a Discord account may sign up**: no allowlist.
+- **The admin is named by Discord id** in the environment (`DISCORD_USER_ID` for numsgil.co, passed as `admins`),
+  promoted at each login; `set-role` still demotes.
+- **A Discord account is a user, keyed by Discord's id** (`discord_accounts`), never by name: a renamed Discord
+  account stays the same user. The first login takes Discord's username, with "-2"... when taken here.
+- **The login state lives in a short-lived HttpOnly cookie** (state, PKCE verifier, where to go next), not in
+  memory: a restart mid-login costs nothing, and the state check ties the callback to the browser that started it.
+
 - **Login, signup, logout and password change are HTTP routes** (`/auth/*`), not procedures: procedures never see the
   request, and most calls arrive over the WebSocket, which cannot set a cookie. Afterwards the browser reconnects its
   WebSocket, since a socket's context is built when it opens.

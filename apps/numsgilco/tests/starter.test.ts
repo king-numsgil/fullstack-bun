@@ -5,7 +5,7 @@ import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testin
 import { CONTAINERS, FENCES } from "../app/markdown/constructs.ts";
 import { startServer } from "../server.ts";
 import { KITCHEN_SINK_BODY } from "../server/starter/index.ts";
-import { call, signUp, type TestUser } from "./auth-helpers.ts";
+import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 
 let database: TestDatabase;
 let server: ReturnType<typeof startServer>;
@@ -29,7 +29,7 @@ interface TreeNote {
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db });
+    server = startServer({ port: 0, db: database.db, discord: fakeDiscord.login });
     owner = await signUp(server.url);
 });
 
