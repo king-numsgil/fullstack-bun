@@ -113,9 +113,29 @@ scope="..."` asks for more (step-up): list every scope still needed. A 401 or 40
 - **Tool calls** on claude.ai and Desktop: 240 s timeout, results up to about 150,000 characters (Claude Code: its
   own settings, `MCP_TOOL_TIMEOUT`, `MAX_MCP_OUTPUT_TOKENS`). Long jobs: MCP tasks.
 - **Testing**: claude.ai cannot reach localhost (a tunnel: `cloudflared tunnel --url ...` or `ngrok`; there is no
-  staging, the real thing is the test). Claude Code can: `claude mcp add --transport http <name>
-http://localhost:<port>/mcp` runs the whole flow locally, CIMD and loopback redirect included. Sign-in errors on
-  claude.ai carry an `ofid_` reference.
+  staging, the real thing is the test). Claude Code can, with `claude mcp add --transport http <name> <url>`: the
+  whole flow runs locally, CIMD and loopback redirect included. Sign-in errors on claude.ai carry an `ofid_`
+  reference.
+
+What Claude Code 2.1.336 did against a throwaway authorization server (2026-12-04; CIMD and DCR offered, 2-minute
+access tokens, `scopes_supported: ["mcp", "offline_access"]`):
+
+- **Sign-in**: discovery through `/.well-known/oauth-protected-resource/mcp`, then `oauth-authorization-server`
+  (each fetched twice, `MCP-Protocol-Version: 2025-11-25`, user agent `Bun/1.4.6`). It chose CIMD:
+  `client_id=https://claude.ai/oauth/claude-code-client-metadata`, whose document says `client_name: "Claude Code"`,
+  `redirect_uris: ["http://localhost/callback", "http://127.0.0.1/callback"]`, `token_endpoint_auth_method: "none"`.
+  The authorize request had `scope=mcp offline_access`, `prompt=consent`, S256 PKCE, the redirect
+  `http://localhost:46939/callback` (the same port on every try) and `resource=http://localhost:4870/mcp`; the token
+  request repeated `resource`. `claude mcp login` needs a real terminal (`--no-browser` waits for a pasted URL), and
+  Bun's PTY (`Bun.spawn`'s `terminal`) is POSIX-only: on Windows the sign-in was done by hand, once.
+- **Calls** (`claude -p --model haiku`): protocol 2026-07-28, as claude.ai's are: `server/discover`, `tools/list`,
+  `subscriptions/listen`, `tools/list`, `tools/call`, user agent `claude-code/2.1.336 (sdk-cli)`.
+- **Refresh**: with 90 s left it used the token as it was (no early refresh); once expired, it refreshed before
+  calling `/mcp` (no 401 first), with one request carrying `resource`, then used the rotated token. No two refreshes
+  raced.
+- **Revoked grant**: the access token got a 401; Claude Code tried its refresh token, got `invalid_grant`, dropped
+  its tokens, fetched the metadata again, got a 401 without a token, and left the server's tools out: the model was
+  told there is no such tool. Interactively, `/mcp` offers to sign in again.
 
 Decided and leaning:
 
@@ -142,11 +162,13 @@ Decided and leaning:
       a cookie does, and revoking takes effect at once; Discord logins end in the same table. `/mcp` takes bearer
       tokens only, the rest cookies only. Codes and pending consents are short-lived and kept in memory.
     - **CIMD rather than DCR**, which needs no secret and stores nothing: fetch and cache the document, with an
-      allowlist of trusted `client_id` URLs as the real gate. DCR could stay as an opt-in fallback for clients
-      without CIMD (MCP Inspector).
+      allowlist of trusted `client_id` URLs as the real gate. Claude Code uses it when offered (seen above); the
+      hosted apps' `client_id` URL is still to learn, through a tunnel. DCR could stay as an opt-in fallback for
+      clients without CIMD (MCP Inspector).
     - To settle: who owns the auth migrations (each app, as today, or the framework; Discord needs a table too), a
-      grace period for the previous refresh token (Claude's early refresh and a 401 refresh may race), a consent page
-      from the framework or each app, and one scope or read and write (cheap with the 403 step-up).
+      grace period for the previous refresh token (the docs allow an early refresh and a 401 refresh; none raced in
+      the spike, with one client), a consent page from the framework or each app, and one scope or read and write
+      (cheap with the 403 step-up).
 - **Trying it**: Claude Code against localhost for most of the flow; a tunnel or the droplet for the hosted apps,
   which is also how to learn their `client_id` URL.
 - **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`),
