@@ -82,6 +82,41 @@ What claude.ai sends, from that server's request log (2026-12-04):
 - **The claude.ai clients only discover and list**: `claude-ai` 0.1.0 (`ui`) and `Anthropic/ClaudeAI` 1.0.0 (`ui`,
   sometimes `skills`) send `server/discover` and `tools/list`, never `tools/call`.
 
+What Claude's connector docs say (claude.com/docs/connectors/building: `authentication`, `lazy-authentication`,
+`testing`, `troubleshooting`; read 2026-12-04). They list protocol versions only up to 2025-11-25, so they may lag:
+where they disagree with the log above, the log wins.
+
+- **Registration**: Claude uses a Client ID Metadata Document (CIMD) when the authorization server metadata has
+  `client_id_metadata_document_supported: true` and `"none"` in `token_endpoint_auth_methods_supported`, else dynamic
+  client registration (DCR). Both register a public client. Claude Code's document is
+  `https://claude.ai/oauth/claude-code-client-metadata`; the hosted apps (web, Desktop, mobile, Cowork) share one
+  Anthropic-hosted document whose URL the docs do not give. Check that a document's `client_id` equals its URL and
+  that `redirect_uri` is in its `redirect_uris`; the consent page names the URL's host, not `client_name`
+  (self-asserted). The MCP spec (2026-07-28) also ranks CIMD above DCR.
+- **Redirects**: the hosted apps use `https://claude.ai/api/mcp/auth_callback`. Claude Code uses a loopback redirect
+  on a port that changes per session: match `localhost`, `127.0.0.1` and `[::1]` with any port.
+- **Discovery** starts from a 401 (a `WWW-Authenticate` on a 200 is ignored) with
+  `Bearer resource_metadata="..."`; without it, Claude tries `/.well-known/oauth-protected-resource/<path>`, then the
+  root. Then `/.well-known/oauth-authorization-server`, then `openid-configuration`. It uses the first entry of
+  `authorization_servers`, with no fallback. Discovery documents are cached about 5 minutes.
+- **`resource`** (sent on authorize and token requests) is the canonical MCP URL: lowercase scheme and host, path
+  included, no trailing slash, fragment or default port. Compare canonical forms.
+- **Scopes**: Claude requests the 401's `scope`, else all of `scopes_supported`, and adds `offline_access` only when
+  it is listed there (that is how it gets a refresh token). A `403` with `Bearer error="insufficient_scope",
+scope="..."` asks for more (step-up): list every scope still needed. A 401 or 403 must come from the HTTP handler,
+  before the SDK runs: an `isError` result never starts sign-in.
+- **Tokens**: Claude refreshes on a 401 and up to 5 minutes before expiry. Rotate refresh tokens, the new one in the
+  same response; a dead one gets `invalid_grant`, nothing else. `/token` takes form-encoded bodies (a 415 breaks it),
+  `/register` JSON. Discovery, registration and token requests get 10 s, refreshes 30 s.
+- **Network**: the host must resolve to public IPv4 only; Claude's traffic comes from `160.79.104.0/21`; a redirect
+  to another host drops `Authorization`.
+- **Tool calls** on claude.ai and Desktop: 240 s timeout, results up to about 150,000 characters (Claude Code: its
+  own settings, `MCP_TOOL_TIMEOUT`, `MAX_MCP_OUTPUT_TOKENS`). Long jobs: MCP tasks.
+- **Testing**: claude.ai cannot reach localhost (a tunnel: `cloudflared tunnel --url ...` or `ngrok`; there is no
+  staging, the real thing is the test). Claude Code can: `claude mcp add --transport http <name>
+http://localhost:<port>/mcp` runs the whole flow locally, CIMD and loopback redirect included. Sign-in errors on
+  claude.ai carry an `ofid_` reference.
+
 Decided and leaning:
 
 - **Use the official SDK** for the transport (decided 2026-12-04): one more dependency, but it is proven with these
@@ -100,18 +135,25 @@ Decided and leaning:
   `createAuthRoutes`, with the app's own login and sessions behind the consent page. SDK v2 has no authorization
   server (`mcpAuthRouter` is frozen in `@modelcontextprotocol/server-legacy`, Express-based); from the SDK, use only the
   resource-server half (`verifyBearerToken`, `bearerAuthChallengeResponse`, the RFC 9728 metadata helpers, `authInfo`).
-  Dynamic client registration is what claude.ai uses. The bulk of the work and of the tests (a fake client can drive
-  register, authorize, token, call, refresh, revoke). Discord login comes after, with the app as an OAuth client.
-  Leaning, to settle: an MCP grant is a `sessions` row (kind, client name, scope) with opaque, rotated tokens rather
-  than stateless signed ones, so a call builds `ctx.user` as a cookie does and revoking takes effect at once; Discord
-  logins end in the same table. Also open: signed `client_id`s and the redirect URI allowlist, a consent page from the
-  framework or each app, and one scope or read and write.
-- **Trying it with claude.ai needs a public HTTPS URL** (a tunnel or the droplet); automated tests can drive the whole
-  flow with a fake OAuth client.
+  The bulk of the work and of the tests (a fake client can drive authorize, token, call, refresh, revoke). Discord
+  login comes after, with the app as an OAuth client. Leaning, to settle:
+    - **A grant is a `sessions` row** (kind, client, scope) with opaque tokens hashed like session tokens: short-lived
+      access tokens, refresh tokens that work once (reuse of a spent one ends the grant). A call builds `ctx.user` as
+      a cookie does, and revoking takes effect at once; Discord logins end in the same table. `/mcp` takes bearer
+      tokens only, the rest cookies only. Codes and pending consents are short-lived and kept in memory.
+    - **CIMD rather than DCR**, which needs no secret and stores nothing: fetch and cache the document, with an
+      allowlist of trusted `client_id` URLs as the real gate. DCR could stay as an opt-in fallback for clients
+      without CIMD (MCP Inspector).
+    - To settle: who owns the auth migrations (each app, as today, or the framework; Discord needs a table too), a
+      grace period for the previous refresh token (Claude's early refresh and a 401 refresh may race), a consent page
+      from the framework or each app, and one scope or read and write (cheap with the 403 step-up).
+- **Trying it**: Claude Code against localhost for most of the flow; a tunnel or the droplet for the hosted apps,
+  which is also how to learn their `client_id` URL.
 - **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`),
-  and have the server finish and save the job on its own, so a dropped connection loses nothing. Tasks would spare the
-  open call, and the client declares them, but they are an extension now and the SDK has no runtime for them (it
-  marks the 2025-11-25 tasks API deprecated): later, by hand or once the SDK has them. MCP Apps (`ui`) could show a
+  and have the server finish and save the job on its own, so a dropped connection loses nothing. Claude's 240 s tool
+  timeout caps that: a longer render needs tasks. Tasks would spare the open call, and the client declares them, but
+  they are an extension now and the SDK has no runtime for them (it marks the 2025-11-25 tasks API deprecated):
+  later, by hand or once the SDK has them. MCP Apps (`ui`) could show a
   render as it finishes, but to the user only, not to the model. TAMS credentials stay on the server.
 - **Does not port**: Dataview (numsgil.co has its own query language), the git history (note versions cover it).
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport.
