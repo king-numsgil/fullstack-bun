@@ -96,8 +96,10 @@ box, a layout), ` ```name ` when it is data of its own (a map's pins, a calendar
 3. Its look in `_parts/note-blocks.ts`. Lay it out with container queries (`"@container (min-width: 36rem)"`),
    not breakpoints: the note may be in the narrow Split pane.
 4. A template in `app/markdown/snippets.ts` if it belongs in the Insert menu.
-5. A test in `tests/blocks.test.ts` (render a body, check the HTML), and an example in the dev space's kitchen-sink
-   note.
+5. A test in `tests/blocks.test.ts` (render a body, check the HTML), and an example in the kitchen sink,
+   `server/starter/kitchen-sink.md` (`tests/starter.test.ts` fails until it uses every construct). New spaces start
+   with it when "Start with the guide" is ticked; `server/starter/start-here.md` is the guide, kept in step with
+   what the app does.
 
 Files it names by upload URL are already kept by the upload sweep, which looks for each file's id in note bodies.
 Code it shows goes through `highlight(code, language)` (`server/highlight.ts`).

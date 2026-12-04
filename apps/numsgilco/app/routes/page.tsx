@@ -38,13 +38,14 @@ const styles = {
 function Spaces() {
     const list = createLiveQuery(rpc, "spaces.list");
     const [name, setName] = createSignal("");
+    const [starter, setStarter] = createSignal(true);
     const [error, setError] = createSignal<string | null>(null);
 
     async function create(event: SubmitEvent) {
         event.preventDefault();
         setError(null);
         try {
-            const space = await rpc.api.spaces.create({ name: name() });
+            const space = await rpc.api.spaces.create({ name: name(), starter: starter() });
             setName("");
             navigate(`/spaces/${space.id}`);
         } catch (failure) {
@@ -90,6 +91,15 @@ function Spaces() {
                                 Start
                             </button>
                         </div>
+                        <label>
+                            <input
+                                id="space-starter"
+                                type="checkbox"
+                                checked={starter()}
+                                onChange={(event) => setStarter(event.currentTarget.checked)}
+                            />{" "}
+                            Start with the guide
+                        </label>
                         <Show when={error()}>
                             <p class={alert().root} role="alert">
                                 {error()}

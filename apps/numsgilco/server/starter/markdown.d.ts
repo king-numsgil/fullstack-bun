@@ -1,0 +1,5 @@
+// Markdown files imported as text (`import body from "./x.md" with { type: "text" }`).
+declare module "*.md" {
+    const text: string;
+    export default text;
+}

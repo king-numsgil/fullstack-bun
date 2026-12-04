@@ -1,0 +1,81 @@
+// The starter notes a new space can begin with (server/starter/): a guide and a kitchen sink
+// that shows every construct the notes know.
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
+import { CONTAINERS, FENCES } from "../app/markdown/constructs.ts";
+import { startServer } from "../server.ts";
+import { KITCHEN_SINK_BODY } from "../server/starter/index.ts";
+import { call, signUp, type TestUser } from "./auth-helpers.ts";
+
+let database: TestDatabase;
+let server: ReturnType<typeof startServer>;
+let owner: TestUser;
+
+async function as<T>(key: string, input?: unknown): Promise<T> {
+    const response = await call(server.url, owner, key, input);
+    if (!response.ok) {
+        throw new Error(`${key}: ${response.status} ${await response.text()}`);
+    }
+    return response.json() as Promise<T>;
+}
+
+interface TreeNote {
+    id: string;
+    title: string;
+    parentId: string | null;
+    tags: string[];
+    visibility: string;
+}
+
+beforeAll(async () => {
+    database = await createTestDatabase();
+    server = startServer({ port: 0, db: database.db });
+    owner = await signUp(server.url);
+});
+
+afterAll(async () => {
+    await server.stop(true);
+    await database.drop();
+});
+
+test("a space starts empty, unless asked for the guide", async () => {
+    const empty = await as<{ id: string }>("spaces.create", { name: "Empty" });
+    expect(await as<TreeNote[]>("notes.tree", { spaceId: empty.id })).toEqual([]);
+
+    const guided = await as<{ id: string }>("spaces.create", { name: "Guided", starter: true });
+    const tree = await as<TreeNote[]>("notes.tree", { spaceId: guided.id });
+    const guide = tree.find((note) => note.title === "Start here");
+    const sink = tree.find((note) => note.title === "Kitchen sink");
+    expect(tree).toHaveLength(2);
+    expect(guide).toMatchObject({ parentId: null, tags: ["starter"], visibility: "private" });
+    expect(sink).toMatchObject({ parentId: guide?.id, tags: ["starter"], visibility: "private" });
+});
+
+test("the kitchen sink uses every construct", () => {
+    for (const { name } of CONTAINERS) {
+        expect(KITCHEN_SINK_BODY).toMatch(new RegExp(`^:{3,}${name}\\b`, "m"));
+    }
+    for (const { name } of FENCES) {
+        expect(KITCHEN_SINK_BODY).toMatch(new RegExp(`^\`{3,}${name}\\b`, "m"));
+    }
+});
+
+test("the starter notes render: links resolve, the query finds the guide", async () => {
+    const space = await as<{ id: string }>("spaces.create", { name: "Rendered", starter: true });
+    const tree = await as<TreeNote[]>("notes.tree", { spaceId: space.id });
+    const html = async (title: string) => {
+        const id = tree.find((note) => note.title === title)?.id;
+        return (await as<{ html: string }>("notes.get", { noteId: id })).html;
+    };
+    const sink = await html("Kitchen sink");
+    for (const piece of ["md-infobox", "md-columns", "md-tabs", "md-aside", "md-query-table", "<math", "<table"]) {
+        expect(sink).toContain(piece);
+    }
+    expect(sink).toContain(">Start here<");
+    expect(sink).not.toContain("wikilink missing");
+
+    const guide = await html("Start here");
+    expect(guide).toContain("<math");
+    // The one link meant to show a note not written yet.
+    expect(guide.match(/wikilink missing/g)).toHaveLength(1);
+});

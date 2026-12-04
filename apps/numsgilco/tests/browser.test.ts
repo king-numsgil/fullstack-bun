@@ -71,6 +71,9 @@ let spaceId = "";
 test("start a space, write a note with math and a link to a note to come", async () => {
     await waitFor(`!!${q("#space-new")}`);
     await type("#space-new", "Physics");
+    // The guide is on by default; this flow wants an empty space (tests/starter.test.ts covers the guide).
+    expect(await view.evaluate(`${q("#space-starter")}.checked`)).toBe(true);
+    await click("#space-starter");
     await click("#space-create");
     await waitFor("/^\\/spaces\\/[0-9A-Z]{26}$/.test(location.pathname)");
     spaceId = String(await view.evaluate("location.pathname.split('/')[2]"));

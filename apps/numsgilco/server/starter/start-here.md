@@ -1,0 +1,28 @@
+A space is a set of Markdown notes that link to each other. This note shows how they work; delete it whenever you
+like. Everything a note can show is in [[Kitchen sink]], inside this one.
+
+## Notes
+
+- **Write** with the Edit button. The editor's **Insert** menu adds callouts, columns, tabs, boxes, queries, math
+  and tables; **Attach** (or a paste, or a drop) uploads images and files.
+- **Link** to another note with its title in double brackets: `[[Kitchen sink]]`. `[[Kitchen sink|a label]]` shows
+  other text, `[[Kitchen sink#Math]]` goes to a heading. A link to a note that does not exist yet, like
+  [[A note to write later]], creates it when followed. Renaming a note updates the links to it.
+- **Arrange** notes inside each other with the parent field: this space's sidebar shows them as a tree.
+- **Tag** them, and give them **properties** (a name and a value, like `Status: draft`). Queries use both.
+
+## Who sees what
+
+Each note says who may read it: **private** (you), **members** (everyone in the space) or **shared** (members you
+pick). Members are owners, editors (who write) and readers (who only read). Add them from the space's settings.
+
+## History and the trash
+
+Every save is kept: a note's **History** shows and restores its past versions. A deleted note waits 30 days in the
+space's **Trash**.
+
+## Math
+
+Between dollar signs, in LaTeX: $e^{i\pi} + 1 = 0$ in a line, or on its own:
+
+$$\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}$$
