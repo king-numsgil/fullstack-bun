@@ -452,3 +452,27 @@ four; the rest follow from the spike and Claude's connector docs.
   (10 min) are kept in memory.
 - **Our own `authenticate`, not the SDK's resource-server helpers**: the check is one query, and the framework does
   not need the SDK as a dependency until the transport exists.
+
+## MCP: notes as files (2026-12-04)
+
+numsgil.co's MCP tools are filesystem tools, as standard as possible, so a model uses them without being taught
+(user's call). Note titles are already unique in their space regardless of case (`notes_title_key`), which makes
+this fit without slugs.
+
+- **Names and parameters are the user's current server's**, which follow the reference filesystem server and work
+  with claude.ai: `directory_tree`, `list_directory`, `read_file`, `read_multiple_files`, `search_files`,
+  `write_file`, `edit_file` (`edits: [{ oldText, newText }]`), `move_file`, `delete_file`. Extra tools (full-text
+  search, the query language) get names of their own; the standard ones keep their standard behavior.
+  `create_directory` is left out: there are no empty folders.
+- **A note is `/<space>/<parents...>/<title>.md`**, the title as it is. A note with children is also a folder next
+  to it (`Start here.md` and `Start here/`), the "folder note" convention. A renamed note has a new path, like a
+  renamed file; `move_file` renames and moves. Since a title is unique in its space, a path is found by its file
+  name even when its folders are wrong.
+- **Titles cannot contain `/` or `\`** (user's call), like `[ ] | #` already: they would break paths.
+- **Tags, properties and visibility are YAML front matter** above the body, in `read_file` and `write_file` (user's
+  call). Who a note is shared with stays in the app's UI.
+- **Writing under a missing parent creates it**, as an empty note (user's call), like `mkdir -p`.
+- **`delete_file` moves a note to the trash**, which its description says.
+- **The tools are procedures** (a folder of their own under `(authed)/`), calling the same stores as the app: the
+  middleware and `server/policies.ts` apply unchanged, a tool sees only what the user sees, and each tool is also an
+  HTTP call, which the tests use to prove the rules and the logic without an MCP client (user's call).

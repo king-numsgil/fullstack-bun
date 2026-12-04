@@ -141,11 +141,14 @@ Decided and leaning:
 
 - **Use the official SDK** for the transport (decided 2026-12-04): one more dependency, but it is proven with these
   clients and already speaks 2026-07-28 (`server/discover`, `subscriptions/listen`) as well as the older protocol.
-- **Tools are path-shaped**, like the filesystem tools models know, with slugified paths (leaning). To settle: slugs
-  unique within a folder, and what happens to a path when a note is renamed.
+- **Tools are filesystem tools** (decided 2026-12-04, `docs/decisions.md`, "MCP: notes as files"): the names and
+  parameters of the user's current server, a note as `/<space>/<parents...>/<title>.md` (titles, not slugs), front
+  matter for tags, properties and visibility, missing parents created empty. Not built yet.
 - **Tools are opt-in**, with an explicit description on the procedure (`mcp: { description }`): nothing exposed by
-  default, since a mutation as a tool lets an AI act as the user. `edit_file`'s exact replacement deserves its own
-  procedure (notes are only replaced whole today).
+  default, since a mutation as a tool lets an AI act as the user. The filesystem tools are procedures of their own
+  (a folder such as `app/routes/api/(authed)/fs/`) calling the stores, so middleware and policies apply and every
+  tool is also an HTTP call, which the tests use. `edit_file`'s exact replacement is one of them (notes are only
+  replaced whole today).
 - **Input schemas** (decided 2026-12-04): procedures use zod (see `docs/decisions.md`), whose `z.toJSONSchema` gives
   a tool's schema with no options (`io: "input"` is what the SDK asks for). The SDK only publishes that schema: its
   validation is a pass-through, and the call goes through the framework's core (guard, validate, handler) like the
