@@ -307,6 +307,17 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Auth follow-ups
 
+- **Discord login, the only one in production** (decided 2026-12-04, `docs/decisions.md`). The app as an OAuth
+  client of Discord (PKCE, `state`), a framework migration for the linked accounts keyed by Discord's numeric user
+  id (names change), and the callback setting the same session cookie as `/auth/login`. To settle when it is built:
+    - How password login is off in production: by `NODE_ENV`, or an explicit `createAuthRoutes` option (refusing
+      `/auth/signup|login|password` either way, so a stray password row is never a way in).
+    - A first Discord login's username: Discord's name when free, else a choice or a suffix; and whether users can
+      rename.
+    - Who may sign up: anyone with a Discord account, or an allowlist (ids or a guild) while the app is personal.
+    - The first admin: `bun run set-role` by username still works once that user has logged in once.
+    - Tests: a fake Discord (authorize and token endpoints in the test server), like the fake OAuth client.
+
 - **The per-IP attempt limit sees the proxy's IP behind a proxy**, so it would block everyone at once. It needs an
   option to trust `X-Forwarded-For` from a known proxy.
 - **Attempt limits live in memory**, per process, and reset on restart.

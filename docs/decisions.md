@@ -144,6 +144,10 @@ OAuth (Discord first) comes later, as a second way to log in to the same users a
 it hands password storage, recovery and abuse handling to the provider, but needs a registered redirect URL and an
 outside service to try. An app that goes to production would turn password login off and use OAuth instead.
 
+Confirmed on 2026-12-04, after weighing both together: **production logs in through Discord only**. With no email,
+a forgotten password could only be fixed by hand, and a password store is one more thing to keep safe; Discord
+handles recovery, two-factor and abuse. Passwords stay for dev and tests, which need no outside service.
+
 - **Login, signup, logout and password change are HTTP routes** (`/auth/*`), not procedures: procedures never see the
   request, and most calls arrive over the WebSocket, which cannot set a cookie. Afterwards the browser reconnects its
   WebSocket, since a socket's context is built when it opens.
