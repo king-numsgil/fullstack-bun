@@ -154,8 +154,10 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   (`ctx.db.begin`), never automatic. Name the row type on every query (`db<Todo[]>` before the template): Bun
   types rows as `any`. `startServer({ port, db })` takes the pool; production reads `DATABASE_URL` and never
   migrates. In dev and tests, a local Postgres (port 55432, cluster in the app's `.data/`) starts by itself.
-- **Migrations**: `migrate(db, dir)` applies each new file in its own transaction. Forward-only; never edit one
-  that ran.
+- **Migrations**: `migrate(db, dir)` applies the framework's own migrations first (`users`, `passwords`,
+  `sessions`, `oauth_tokens`; recorded as `framework/<file>`), then the app's, each new file in its own
+  transaction. An app's migrations never create the auth tables; they can reference `users` from their first one.
+  Forward-only; never edit one that ran.
 - **Auth**: username and password. `/auth/signup|login|logout|password` are HTTP routes (only HTTP can set the
   cookie), from `createAuthRoutes`; the browser calls them through `app/auth.ts`, which then `rpc.reconnect()`s.
   `createContext` reads the `session` cookie into `ctx.user` and `ctx.sessionId`. A socket keeps the context it
@@ -163,6 +165,14 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   session's sockets when it ends. `(authed)/_middleware.ts` refuses calls without a user; procedures there use
   `authed.query/mutation` so `ctx.user` is non-null. Attempt limits are in memory (`startServer({ limiter })`). Expired sessions are deleted by
   `deleteExpiredSessions(db)`, which each app's `server.ts` runs daily with `Bun.cron` (not in tests).
+- **OAuth** (for MCP clients like Claude): `createOAuthServer({ db })` gives `{ routes, authenticate }`. The routes
+  are the discovery documents and `/oauth/authorize|token|revoke`, plus a JSON API for the app's own consent page
+  (`app/routes/oauth/consent/`, through `createOAuthConsent()` from `/auth/client`). Clients are known by their
+  metadata document URL (no registration); PKCE S256 and `resource` are required; one scope, `mcp`. A grant is a
+  `sessions` row of kind `oauth` (cookies never read one), with hashed tokens in `oauth_tokens`: access tokens last
+  an hour, refresh tokens rotate and a reused one ends the grant. A password change ends grants; a browser logout
+  does not. `authenticate(request)` turns a Bearer token into the session, or the 401 that tells the client where
+  to sign in. `listGrants` / `revokeGrant` are for a "connected apps" page.
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the
   `admin` builder types it. Row rules live in `server/policies.ts` and go inside the SQL as fragments
   (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `@numsgil/framework/auth/roles` and the

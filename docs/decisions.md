@@ -405,3 +405,33 @@ the user is. The user's current MCP server shows the size (about 470 lines) and 
 login, coming later, is also ours: there the app is an OAuth client, but both should end in the same sessions. The
 SDK's resource-server half (bearer verification, challenges, RFC 9728 metadata) is used as it is. What is left to
 design is in `TODO.md`, "MCP transport".
+
+## The OAuth server's design (2026-12-04)
+
+Built after a spike (`.spike-oauth/`) with Claude Code 2.1.336 against a throwaway server. The user chose the first
+four; the rest follow from the spike and Claude's connector docs.
+
+- **The framework owns the auth migrations** (user's choice). `users`, `passwords`, `sessions` and `oauth_tokens`
+  are `packages/framework/db/migrations/`, applied before the app's and recorded as `framework/<file>`, so an app's
+  first migration can reference `users`. `0001_auth.sql` uses `if not exists`, so databases that already had the
+  tables from the apps' own migrations take it without harm. The apps' auth migrations were deleted, and the
+  testbed's `0003_owners_and_roles.sql` lost its `role` column add (now in the framework's): an edit to a migration
+  that ran, allowed only because the testbed has no production database. numsgil.co's deleted `0001_create_auth.sql`
+  stays recorded in its `_migrations`, which is harmless.
+- **The consent page is the app's, the API the framework's** (user's choice): the page looks like the app, the
+  checks stay in one place. `/oauth/authorize` sends the browser to `consentPage?request=<id>`; the page reads it and
+  answers through `createOAuthConsent()`.
+- **Client ID Metadata Documents only, no dynamic registration** (user's choice). Nothing stored, no secret; Claude
+  Code used CIMD when offered. The fetch refuses private addresses and redirects, since anyone chooses its target;
+  `trustedClients` is the real gate when wanted. The consent page names the document's host, not `client_name`.
+- **One scope, `mcp`** (user's choice), plus `offline_access` listed so Claude asks for a refresh token. Refresh
+  tokens are issued whether or not it is asked. Read and write scopes can come later through the 403 step-up.
+- **A grant is a `sessions` row of kind `oauth`**, so it ends like a session (30 days unused, a password change,
+  `revokeGrant`). Cookies only read kind `browser`, and a grant's row id derives from no token, so neither credential
+  works as the other. A browser logout does not end grants (they are other devices' sessions, as it were).
+- **Opaque tokens, hashed**, not signed ones: revoking takes effect at once, and the database lookup is the same one a
+  cookie costs. Access tokens last an hour. Refresh tokens rotate; a spent one is kept a day, and its return ends the
+  grant (no grace period: the spike saw no racing refreshes). Codes (60 s, single attempt) and pending consents
+  (10 min) are kept in memory.
+- **Our own `authenticate`, not the SDK's resource-server helpers**: the check is one query, and the framework does
+  not need the SDK as a dependency until the transport exists.

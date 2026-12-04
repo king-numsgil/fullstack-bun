@@ -155,20 +155,19 @@ Decided and leaning:
   `createAuthRoutes`, with the app's own login and sessions behind the consent page. SDK v2 has no authorization
   server (`mcpAuthRouter` is frozen in `@modelcontextprotocol/server-legacy`, Express-based); from the SDK, use only the
   resource-server half (`verifyBearerToken`, `bearerAuthChallengeResponse`, the RFC 9728 metadata helpers, `authInfo`).
-  The bulk of the work and of the tests (a fake client can drive authorize, token, call, refresh, revoke). Discord
-  login comes after, with the app as an OAuth client. Leaning, to settle:
-    - **A grant is a `sessions` row** (kind, client, scope) with opaque tokens hashed like session tokens: short-lived
-      access tokens, refresh tokens that work once (reuse of a spent one ends the grant). A call builds `ctx.user` as
-      a cookie does, and revoking takes effect at once; Discord logins end in the same table. `/mcp` takes bearer
-      tokens only, the rest cookies only. Codes and pending consents are short-lived and kept in memory.
-    - **CIMD rather than DCR**, which needs no secret and stores nothing: fetch and cache the document, with an
-      allowlist of trusted `client_id` URLs as the real gate. Claude Code uses it when offered (seen above); the
-      hosted apps' `client_id` URL is still to learn, through a tunnel. DCR could stay as an opt-in fallback for
-      clients without CIMD (MCP Inspector).
-    - To settle: who owns the auth migrations (each app, as today, or the framework; Discord needs a table too), a
-      grace period for the previous refresh token (the docs allow an early refresh and a 401 refresh; none raced in
-      the spike, with one client), a consent page from the framework or each app, and one scope or read and write
-      (cheap with the 403 step-up).
+  Discord login comes after, with the app as an OAuth client. **Built** (2026-12-04): `createOAuthServer` in
+  `packages/framework/auth/oauth/`, the testbed's consent page and `/mcp` stand-in, `apps/testbed/tests/oauth.test.ts`;
+  the design is in `docs/decisions.md`. Still open:
+    - **Not tried with a real client yet**: Claude Code against the testbed (`claude mcp add --transport http`, run
+      from a folder outside the repo, as in `.spike-oauth/`), then the hosted apps through a tunnel, which is also how
+      to learn their `client_id` URL for `trustedClients`.
+    - **No grace period** for the previous refresh token: a second refresh with it ends the grant. Fine with one
+      client per grant (none raced in the spike); revisit if a client is seen refreshing twice.
+    - **No DCR**: clients without a metadata document (MCP Inspector) cannot sign in. An opt-in fallback if needed.
+    - **Behind a proxy**, pass `origin`: tokens are bound to the resource URL, built from the request otherwise.
+    - **numsgil.co** does not mount it yet: it has no MCP endpoint, and needs its own consent page and `?next=` on
+      its login.
+    - **Pending consents and codes are in memory**: fine for one process, lost on restart (the sign-in starts again).
 - **Trying it**: Claude Code against localhost for most of the flow; a tunnel or the droplet for the hosted apps,
   which is also how to learn their `client_id` URL.
 - **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`),

@@ -20,6 +20,11 @@ export const routeTree = [
             route({ path: "*", fullPath: "/*", component: lazy(() => import("./routes/[...rest]/page.tsx")) }),
             route({ path: "login", fullPath: "/login", component: lazy(() => import("./routes/login/page.tsx")) }),
             route({
+                path: "oauth/consent",
+                fullPath: "/oauth/consent",
+                component: lazy(() => import("./routes/oauth/consent/page.tsx")),
+            }),
+            route({
                 path: "styleguide",
                 fullPath: "/styleguide",
                 component: lazy(() => import("./routes/styleguide/page.tsx")),

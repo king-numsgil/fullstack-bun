@@ -242,6 +242,43 @@ and every live query refetches.
 There is no email: no verification and no "forgot my password". This is meant for trying things out; an app in
 production would log in through an outside provider (OAuth) instead.
 
+The tables behind accounts (`users`, `passwords`, `sessions`) come with the framework: `bun run migrate` creates them
+before your own migrations run, so yours can reference `users` from the start.
+
+#### Letting Claude in: OAuth
+
+An AI client like Claude (claude.ai, Claude Code) signs in to your app the way you would sign in to a site "with
+Google": it sends you to a page of your app that asks "Allow claude.ai to act as you?", and if you say yes, it gets
+tokens that work as you, on one endpoint (`/mcp` by default), until you revoke them.
+
+```ts
+// server.ts
+const oauth = createOAuthServer({ db });
+Bun.serve({
+    routes: {
+        ...oauth.routes, // discovery documents, /oauth/authorize, /oauth/token, /oauth/revoke...
+        "/mcp": async (request) => {
+            const result = await oauth.authenticate(request);
+            if ("response" in result) return result.response; // the 401 that tells Claude where to sign in
+            // result.session.user is the person who said yes
+        },
+    },
+});
+```
+
+The question page is yours (`app/routes/oauth/consent/page.tsx` in the example app), so it looks like the rest of the
+app: it reads what is asked with `createOAuthConsent()` from `@numsgil/framework/auth/client`, has the person log in
+first if needed, and answers. How it is kept safe:
+
+- Clients are named by the address of a document they publish (Claude Code's is
+  `https://claude.ai/oauth/claude-code-client-metadata`), and the page shows that address's host, never the name the
+  client gives itself. `trustedClients` limits sign-ins to the ones you list.
+- Fetching that document never reaches your own network (private addresses are refused) or follows redirects.
+- Every sign-in proves it is the one that started (PKCE), and tokens only work at the address they were asked for.
+- The database keeps only hashes of tokens. Access tokens last an hour; refresh tokens work once, and one used twice
+  (someone copied it) ends the whole grant.
+- Changing your password ends every grant. `listGrants` and `revokeGrant` let an app show and end them one by one.
+
 #### Who may do what
 
 - **Procedures**, by folder: `(authed)/` needs a logged-in user, `(authed)/(admin)/` an admin. Their builders

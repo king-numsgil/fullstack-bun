@@ -64,7 +64,7 @@ export async function readSession(db: SQL, token: string | null): Promise<Sessio
     const [row] = await db<{ userId: number; username: string; role: Role; expiresAt: Date }[]>`
         select u.id as "userId", u.username, u.role, s.expires_at as "expiresAt"
         from sessions s join users u on u.id = s.user_id
-        where s.id = ${id} and s.expires_at > now()`;
+        where s.id = ${id} and s.kind = 'browser' and s.expires_at > now()`;
     if (!row) {
         return null;
     }
@@ -80,17 +80,18 @@ export async function deleteSession(db: SQL, id: string): Promise<void> {
 }
 
 /**
- * Deletes every expired session, of all users; resolves with how many. Expired sessions
- * already let nobody in, and a user's own are deleted when they log in again: this is for
- * those who never come back. Run it on a schedule (`Bun.cron("@daily", ...)` in the
- * app's `server.ts`).
+ * Deletes every expired session (OAuth grants included) and expired OAuth token, of all
+ * users; resolves with how many sessions. Expired ones already let nobody in, and a user's
+ * own are deleted when they log in again: this is for those who never come back. Run it on
+ * a schedule (`Bun.cron("@daily", ...)` in the app's `server.ts`).
  */
 export async function deleteExpiredSessions(db: SQL): Promise<number> {
     const rows = await db<{ id: string }[]>`delete from sessions where expires_at < now() returning id`;
+    await db`delete from oauth_tokens where expires_at < now()`;
     return rows.length;
 }
 
-/** Ends every session of the user except `keep`; resolves with the ids it ended. */
+/** Ends every session of the user except `keep`, OAuth grants included; resolves with the ids it ended. */
 export async function deleteOtherSessions(db: SQL, userId: number, keep: string): Promise<string[]> {
     const rows = await db<{ id: string }[]>`
         delete from sessions where user_id = ${userId} and id <> ${keep} returning id`;

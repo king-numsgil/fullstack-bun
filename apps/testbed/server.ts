@@ -2,10 +2,12 @@ import { SQL } from "bun";
 import index from "./app/index.html";
 import {
     createAuthRoutes,
+    createOAuthServer,
     createRpcServer,
     deleteExpiredSessions,
     withCacheHeaders,
     type AttemptLimiter,
+    type OAuthServerOptions,
 } from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
@@ -17,6 +19,8 @@ export interface ServerOptions {
     db: SQL;
     /** Counts failed logins and signups. Default: 10 per username or IP per 15 minutes. */
     limiter?: AttemptLimiter;
+    /** OAuth settings tests change: token lifetime, how client metadata documents are fetched. */
+    oauth?: Pick<OAuthServerOptions, "accessTokenSeconds" | "fetchClientMetadata" | "trustedClients">;
 }
 
 export function startServer(options: ServerOptions) {
@@ -32,6 +36,8 @@ export function startServer(options: ServerOptions) {
         onSessionEnded: (sessionId) => rpc.disconnect(`session:${sessionId}`),
         limiter: options.limiter,
     });
+    // Claude signs in here; the consent page is app/routes/oauth/consent/.
+    const oauth = createOAuthServer({ db: options.db, ...options.oauth });
 
     return Bun.serve({
         port: options.port ?? Number(process.env.PORT ?? 3000),
@@ -39,6 +45,13 @@ export function startServer(options: ServerOptions) {
             ...rpc.routes,
             // POST /auth/signup, /auth/login, /auth/logout, /auth/password
             ...auth,
+            // Discovery documents, /oauth/authorize, /oauth/token... (see createOAuthServer)
+            ...oauth.routes,
+            // Where the MCP endpoint will be: for now it only says whose grant the token is.
+            "/mcp": async (request) => {
+                const result = await oauth.authenticate(request);
+                return "response" in result ? result.response : Response.json({ user: result.session.user });
+            },
             // Hand-written routes live alongside the procedures.
             "/api/health": () => Response.json({ ok: true }),
             // SPA: every other path serves the app shell.

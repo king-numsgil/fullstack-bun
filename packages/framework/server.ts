@@ -2,6 +2,9 @@
 // bundle that imports it gets browser-stub.ts instead, and the build fails.
 export { createAuthRoutes, type AuthRoutesOptions } from "./auth/routes.ts";
 export { createAttemptLimiter, type AttemptLimiter, type AttemptLimiterOptions } from "./auth/limiter.ts";
+export { type FetchClientMetadata } from "./auth/oauth/clients.ts";
+export { listGrants, revokeGrant, type Grant } from "./auth/oauth/grants.ts";
+export { createOAuthServer, type OAuthServer, type OAuthServerOptions } from "./auth/oauth/routes.ts";
 export {
     deleteExpiredSessions,
     readSession,

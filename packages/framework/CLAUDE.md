@@ -38,9 +38,13 @@ router/                 Router: router.tsx (createRouter, re-exports the rest), 
                         types), outlet.tsx, preload.ts, paths.ts
 rpc/                    Procedure tree, server (HTTP + WebSocket), client, live queries, seroval codec
 db/                     local.ts (local Postgres: initdb, pg_ctl), migrate.ts (numsgil-migrate), dev.ts (dev
-                        server's database), testing.ts (a database per test file)
+                        server's database), testing.ts (a database per test file), migrations/ (the framework's
+                        own: auth and OAuth tables, applied before the app's as framework/<file>)
 auth/                   routes.ts (/auth/* HTTP routes), sessions.ts, credentials.ts, limiter.ts, roles.ts,
-                        set-role.ts (numsgil-set-role), client.ts (browser)
+                        set-role.ts (numsgil-set-role), client.ts (browser, consent page helper included)
+auth/oauth/             The OAuth 2.1 authorization server: routes.ts (createOAuthServer), grants.ts (grants and
+                        tokens in the database), clients.ts (client metadata documents, SSRF guard),
+                        protocol.ts (errors, canonical URLs, redirect matching, PKCE)
 dev.ts                  numsgil-dev: starts Postgres, builds the design system, starts the app's dev:design and
                         dev:css watchers and the hot server (from the workspace root), stops them all on Ctrl+C
 app-root.ts             appRoot(): the app's folder, for every default app path
@@ -68,7 +72,12 @@ cache.ts                Cache-Control for prebuilt HTML routes
   starts it, builds the design system (the app's `design` script), then starts the Panda watchers and the hot server,
   and on Ctrl+C stops them and then Postgres; the server (which reuses it) creates the `app` database and migrates
   before serving. Every Ctrl+C waits for that clean shutdown: there is no "press again to give up".
-- **Sessions**: the `sessions` row is keyed by the SHA-256 of the cookie's token.
+- **Sessions**: the `sessions` row is keyed by the SHA-256 of the cookie's token. OAuth grants are rows of kind
+  `oauth` whose id is random (no token derives from it); `readSession` only reads kind `browser`, so neither kind of
+  credential works as the other.
+- **OAuth state**: pending consents (10 min) and codes (60 s) are in-memory maps in `createOAuthServer`, swept when
+  a new one is added; a code is deleted on its first exchange attempt, even a failed one. Client documents are cached
+  5 minutes per resolver. A refresh locks its token row (`for update`), so two concurrent refreshes cannot both win.
 - **Migrations** run under an advisory lock, each with its `_migrations` row in the same transaction.
 - **Roles** (`auth/roles.ts`) are shared with the browser: keep that file free of server code.
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router

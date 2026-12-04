@@ -21,7 +21,13 @@ function messageFor(error: unknown): string {
     return "Something went wrong";
 }
 
-/** /login: log in, or create an account with the same two fields. */
+/** `?next=`, where to go after logging in, when it is a path on this site (never another site). */
+function nextPath(): string | null {
+    const next = new URLSearchParams(location.search).get("next") ?? "";
+    return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : null;
+}
+
+/** /login: log in, or create an account with the same two fields. `?next=` says where to go after. */
 export default function LoginPage() {
     const [username, setUsername] = createSignal("");
     const [password, setPassword] = createSignal("");
@@ -35,7 +41,13 @@ export default function LoginPage() {
         setError(null);
         try {
             await auth[action](username(), password());
-            navigate("/todos");
+            const next = nextPath();
+            if (next === null) {
+                navigate("/todos");
+            } else {
+                // Any path, so not a typed route: a full page load.
+                location.assign(next);
+            }
         } catch (failure) {
             setError(messageFor(failure));
         } finally {
