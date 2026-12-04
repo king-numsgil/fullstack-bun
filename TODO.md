@@ -52,32 +52,59 @@ Goal: consolidate side projects onto this framework, one of them a custom MCP se
 the app's data, plus image generation through TAMS). Its tools would be the app's own procedures, served as a third
 transport next to HTTP and the WebSocket, so `(authed)/`, `(admin)/` and `server/policies.ts` apply unchanged.
 
-**Before starting, ask the user for the source of their current MCP server**, which already works with claude.ai.
-Read it first: it shows what claude.ai actually sends (spec version, headers, OAuth flow), how the tools are cut and
-described, and how TAMS image generation is handled. Not linked here on purpose; ask for its location when it is
-needed.
+**The user's current MCP server** works with claude.ai and was read on 2026-12-04 (findings below). Not linked here
+on purpose; ask the user for its location when it is needed again.
 
-What was found (2026-11-30, MCP spec 2026-07-28):
+How it works: a plain `Bun.serve` plus the official SDK (`@modelcontextprotocol/server` v2, `createMcpHandler`, zod
+schemas), stateless, building a fresh `McpServer` per request. Its own OAuth 2.1 authorization server for one user
+(about 470 lines): RFC 9728 and RFC 8414 metadata (also under the `/mcp` suffix and `openid-configuration`, since
+clients probe several paths), dynamic client registration with the `client_id` an HMAC-signed blob (nothing stored),
+redirect URIs from an allowlist (`https://claude.ai/api/mcp/auth_callback`, the same on claude.com, localhost),
+PKCE S256 only, signed stateless access and refresh tokens bound to the `/mcp` audience, login attempts limited in
+memory. Tools copy the reference filesystem server's names, which models know (`directory_tree`, `list_directory`,
+`read_file`, `read_multiple_files`, `search_files`, `write_file`, `edit_file` with exact `oldText`/`newText`
+replacements, `move_file`, `delete_file`), with annotations (`readOnlyHint`, `destructiveHint`...), errors returned as
+`isError` text written for the model, and server `instructions` worth carrying over word for word. Long calls (TAMS
+renders) stay open: the SDK pings every 5 s (`keepAliveMs`), Bun's `idleTimeout` is 255 s.
 
-- **Transport**: small. Both transports already call `runProcedure` (`framework/rpc/core.ts`); MCP would be a third
-  caller. The 2026-07-28 Streamable HTTP transport is stateless: one `POST /mcp` per JSON-RPC message, answered with
-  plain JSON (SSE optional), `MCP-Protocol-Version` and `Mcp-Method` headers, Origin validated. `tools/list` and
-  `tools/call` first; no official SDK needed (a few hundred lines).
-- **Which spec version claude.ai speaks is unknown**: log what it sends first. Older clients use the previous
-  protocol (`initialize` handshake, `Mcp-Session-Id` sessions), which may need supporting too.
+What claude.ai sends, from that server's request log (2026-12-04):
+
+- **Everything speaks protocol 2026-07-28**: no `initialize`, no `Mcp-Session-Id`. Each conversation sends
+  `server/discover`, `tools/list`, `tools/call`, then `subscriptions/listen`. Client info and capabilities come in
+  every message's `_meta` (`io.modelcontextprotocol/clientInfo`, `.../clientCapabilities`, `.../protocolVersion`);
+  the `Mcp-Method` header always matches the method. User agent `Claude-User` on everything: all of it, the local
+  CLI included, arrives through Anthropic.
+- **Every tool call comes from Claude Code**, both from claude.ai in a browser and from the Desktop app, which run a
+  Code session behind the chat: `claude-code` `2.1.337-ccs...`, declaring the `io.modelcontextprotocol/tasks`
+  extension, `io.modelcontextprotocol/ui` (MCP Apps), form and URL elicitation, and `roots`. Its calls carry
+  `progressToken`, `claudecode/toolUseId`, and `com.anthropic/session` (one value per conversation). The local CLI
+  (`2.1.336`) declares the same minus `ui`.
+- **The claude.ai clients only discover and list**: `claude-ai` 0.1.0 (`ui`) and `Anthropic/ClaudeAI` 1.0.0 (`ui`,
+  sometimes `skills`) send `server/discover` and `tools/list`, never `tools/call`.
+
+Decided and leaning:
+
+- **Use the official SDK** for the transport (decided 2026-12-04): one more dependency, but it is proven with these
+  clients and already speaks 2026-07-28 (`server/discover`, `subscriptions/listen`) as well as the older protocol.
+  Open: how its zod schemas meet our valibot ones.
+- **Tools are path-shaped**, like the filesystem tools models know, with slugified paths (leaning). To settle: slugs
+  unique within a folder, and what happens to a path when a note is renamed.
 - **Tools are opt-in**, with an explicit description on the procedure (`mcp: { description }`): nothing exposed by
-  default, since a mutation as a tool lets an AI act as the user.
+  default, since a mutation as a tool lets an AI act as the user. `edit_file`'s exact replacement deserves its own
+  procedure (notes are only replaced whole today).
 - **Input schemas**: tools need JSON Schema; valibot 1.5 has no export. Use `@valibot/to-json-schema` (agreed).
-- **Auth: OAuth 2.1 per the spec**, since claude.ai is the client: the app becomes an authorization server for its MCP
-  endpoint (protected resource metadata, authorization server metadata, a consent page reusing the login, PKCE,
-  audience-bound tokens, refresh, client ID metadata documents). The bulk of the work and of the tests. Not to be
-  confused with Discord login, where the app is an OAuth client; in production the consent page would log in through
-  it. Personal access tokens (`Authorization: Bearer`) would be the smaller option for clients that accept headers
-  (Claude Code), not for claude.ai.
+- **Auth: OAuth 2.1 per the spec**: the app becomes an authorization server for its MCP endpoint, as the current
+  server does, with the app's own login and sessions behind the consent page. Dynamic client registration is what
+  claude.ai uses (client ID metadata documents are not needed for it). The bulk of the work and of the tests. Not to
+  be confused with Discord login, where the app is an OAuth client.
 - **Trying it with claude.ai needs a public HTTPS URL** (a tunnel or the droplet); automated tests can drive the whole
   flow with a fake OAuth client.
-- **Image generation (TAMS)**: decide whether a tool waits or returns a job to poll, and whether images come back
-  inline or as links the app hosts. TAMS credentials stay on the server.
+- **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`),
+  and have the server finish and save the job on its own, so a dropped connection loses nothing. Tasks would spare the
+  open call, and the client declares them, but they are an extension now and the SDK has no runtime for them (it
+  marks the 2025-11-25 tasks API deprecated): later, by hand or once the SDK has them. MCP Apps (`ui`) could show a
+  render as it finishes, but to the user only, not to the model. TAMS credentials stay on the server.
+- **Does not port**: Dataview (numsgil.co has its own query language), the git history (note versions cover it).
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport.
 
 ### Pathfinder rules, not started; notes started in apps/numsgilco

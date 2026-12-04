@@ -371,3 +371,11 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   names render as a plain box rather than as text, so a construct can be written before it exists. Tabs are radio
   buttons and CSS, and folded callouts `<details>`: rendered notes run no script. First constructs: callouts,
   columns, tabs, infobox, aside.
+
+## MCP: the official SDK (2026-12-04)
+
+The MCP transport will use the official SDK (`@modelcontextprotocol/server`) rather than a hand-written protocol
+layer, as the user decided: one more dependency, but one less thing to get right, since the user's current MCP server
+runs on it and works with claude.ai. It already speaks protocol 2026-07-28, which is what every Anthropic client sends
+(see `TODO.md`, "MCP transport", for what was logged). Written by hand, it would have been a few hundred lines, but
+every protocol revision would be ours to follow.
