@@ -14,7 +14,13 @@ export const globalCss = defineGlobalStyles({
         _light: { colorScheme: "light" },
         background: "bg",
         WebkitFontSmoothing: "antialiased",
+        // The scrollbar's room stays when a modal hides it (below): the page does not shift sideways.
+        scrollbarGutter: "stable",
     },
+    // While a modal dialog is open, only it scrolls: the page under it stays put. Its own
+    // scrolling stops at its ends instead of carrying on to the page.
+    "html:has(dialog:modal)": { overflow: "hidden" },
+    dialog: { overscrollBehavior: "contain" },
     body: {
         minHeight: "screen",
         background: "bg",

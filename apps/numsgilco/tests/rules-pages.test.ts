@@ -101,8 +101,9 @@ test("a spell opens over the list and closing returns to it, filters kept", asyn
     await click("#spells tbody a");
     await waitFor(`${q("#spell")}?.open && ${q("#spell")}.textContent.includes("Fireball's text")`);
     expect(await where()).toBe("/pathfinder/spells/spell:fireball?q=fire");
-    // The list stays under it.
+    // The list stays under it, and does not scroll while it is open.
     expect(await view.evaluate(rows("#spells"))).toBe(1);
+    expect(await view.evaluate("getComputedStyle(document.documentElement).overflow")).toBe("hidden");
     await view.evaluate(`(${q("#spell")}.close(), true)`);
     await waitFor(`!${q("#spell")} && location.pathname === "/pathfinder/spells"`);
     expect(await where()).toBe("/pathfinder/spells?q=fire");

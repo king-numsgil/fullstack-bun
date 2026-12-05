@@ -50,6 +50,8 @@ index.ts             The package's entry
 - `_light` / `_dark` mean an explicit `data-theme` on `<html>`, or the OS when no attribute contradicts it.
 - `globalCss` styles plain elements with the same style objects as the `button` recipe and inputs, so recipes only
   add variants.
+- While a modal `<dialog>` is open (`html:has(dialog:modal)`), the page does not scroll, only the dialog does
+  (`overscroll-behavior: contain`). `<html>` keeps `scrollbar-gutter: stable` so hiding the scrollbar shifts nothing.
 
 ## Assets
 
