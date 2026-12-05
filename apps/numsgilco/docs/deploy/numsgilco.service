@@ -1,0 +1,45 @@
+# /etc/systemd/system/numsgilco.service
+#
+# The production server: the build deploy.sh last switched to (/srv/numsgil/current, a
+# symlink to releases/<commit>), run from there: the built server finds its assets relative
+# to the working directory. nginx proxies to it; the port comes from the environment file.
+#
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now numsgilco
+#   journalctl -u numsgilco -f
+#
+# Paths assume the layout in README.md: the user `numsgil`, home /srv/numsgil, Bun installed
+# for that user, the repository cloned to /srv/numsgil/fullstack-bun.
+
+[Unit]
+Description=numsgil.co
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=numsgil
+Group=numsgil
+WorkingDirectory=/srv/numsgil/current
+EnvironmentFile=/etc/numsgilco/env
+# The build is already transpiled: no cache to write (the home folder is read-only below).
+Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+ExecStart=/srv/numsgil/.bun/bin/bun server.js
+Restart=always
+RestartSec=2
+TimeoutStopSec=15
+
+# Hardening: the server writes nothing to disk (uploads go to the bucket, logs to the journal).
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/srv/numsgil
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

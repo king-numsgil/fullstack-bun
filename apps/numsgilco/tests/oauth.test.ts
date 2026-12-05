@@ -171,6 +171,42 @@ test("the consent page, logged out: Discord first, back to the question, then to
     }
 }, 30_000);
 
+test("behind a proxy, `origin` is the public address: OAuth's URLs, the Discord redirect, the origin checks", async () => {
+    const proxied = startServer({
+        port: 0,
+        db: database.db,
+        discord: fakeDiscord.login,
+        origin: "https://notes.example",
+    });
+    try {
+        const at = (path: string) => new URL(path, proxied.url);
+        const metadata = await (await fetch(at("/.well-known/oauth-protected-resource/mcp"))).json();
+        expect(metadata.resource).toBe("https://notes.example/mcp");
+        const unauthorized = await fetch(at("/mcp"), { method: "POST" });
+        expect(unauthorized.headers.get("www-authenticate")).toContain(
+            'resource_metadata="https://notes.example/.well-known/oauth-protected-resource/mcp"',
+        );
+
+        const toDiscord = await fetch(at("/auth/discord"), { redirect: "manual" });
+        const authorize = new URL(toDiscord.headers.get("location") ?? "");
+        expect(authorize.searchParams.get("redirect_uri")).toBe("https://notes.example/auth/discord/callback");
+
+        // The browser's Origin is the public one, not the http:// address the server sees. (The
+        // login goes through the other server: this one's redirect leads to the public address.)
+        const user = await signUp(server.url);
+        const post = (origin: string) =>
+            fetch(at("/api/spaces/create"), {
+                method: "POST",
+                headers: { Cookie: user.cookie, Origin: origin },
+                body: JSON.stringify({ name: "Behind nginx" }),
+            });
+        expect((await post("https://notes.example")).status).toBe(200);
+        expect((await post("https://evil.example")).status).toBe(403);
+    } finally {
+        await proxied.stop(true);
+    }
+});
+
 async function waitFor(view: Bun.WebView, script: string, timeoutMs = 5000): Promise<void> {
     const started = Date.now();
     while (Date.now() - started < timeoutMs) {

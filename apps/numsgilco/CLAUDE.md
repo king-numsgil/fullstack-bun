@@ -9,7 +9,9 @@ document and physics research): keep names and features general.
 ## Where things are
 
 `docs/`: references for the user, about using the app (not how it is built): `queries.md`, the query language.
-Each one changes with what it describes.
+Each one changes with what it describes. `docs/deploy/` is how it runs on the droplet (nginx, systemd, Postgres,
+`deploy.sh`, the steps in its README): keep it in step with any new environment variable or route that needs
+something of the proxy.
 
 - `server/policies.ts`: who sees and changes what. `notesVisibleTo` / `notesEditableBy` are SQL fragments on the
   `notes` table; `requireRole` throws NOT_FOUND for non-members and FORBIDDEN for a role too low. Every query that
@@ -17,7 +19,8 @@ Each one changes with what it describes.
 - `server.ts` logs in through Discord only (`discordFromEnv()`: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and
   `DISCORD_USER_ID`, the admin, in `.env.local`) and is an OAuth server for MCP clients (`createOAuthServer`; the
   consent page is `app/routes/oauth/consent/`). `/mcp` serves the filesystem tools (`createMcpServer`, with
-  `FS_INSTRUCTIONS`).
+  `FS_INSTRUCTIONS`). Behind nginx, `PUBLIC_ORIGIN` (or `origin`) is the public address for the Discord redirect,
+  the OAuth URLs and every origin check, and `HOST=127.0.0.1` keeps the port off the internet.
 - `server/fs/`: notes as files, for the MCP tools. `paths.ts` (a space is a folder, a note `<title>.md`, a note with
   children also a folder; found by file name, whatever the folders say), `frontmatter.ts` (visibility, tags and
   properties as YAML), `tools.ts` (the tools, through the notes store), `tool.ts` (`fsTool()`, each procedure's

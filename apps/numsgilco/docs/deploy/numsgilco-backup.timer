@@ -1,0 +1,16 @@
+# /etc/systemd/system/numsgilco-backup.timer: numsgilco-backup.service once a day.
+#
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now numsgilco-backup.timer
+#   systemctl list-timers numsgilco-backup
+
+[Unit]
+Description=Back up numsgil.co's database daily
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 UTC
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target
