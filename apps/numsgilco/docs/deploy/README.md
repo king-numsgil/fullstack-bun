@@ -122,6 +122,21 @@ set -a; source /etc/numsgilco/env; set +a
 Run it again whenever `codex.json` changes (after a deploy): rows are updated in place by their codex key, and the
 table it prints says how many were added, changed and removed.
 
+### The old spellbooks
+
+Once the rules are in, copy the Worker's characters and spellbooks across, once. Each Worker user with a Discord
+account becomes (or is matched to) the numsgil.co user of that Discord account. Look at the dry run's warnings
+first: anything it cannot map (a spell or class gone from the codex) is left out and listed.
+
+```sh
+set -a; source /etc/numsgilco/env; set +a
+export WORKER_DATABASE_URL='postgres://...'   # the Worker's database
+~/.bun/bin/bun run import-spellbooks --dry-run
+~/.bun/bin/bun run import-spellbooks
+```
+
+A second run leaves characters already copied as they are; `--replace` writes over them with the Worker's.
+
 ### The switch
 
 1. In Cloudflare, remove the Worker's route on numsgil.co (the Worker itself stays, for the Pathfinder data).

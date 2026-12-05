@@ -15,6 +15,7 @@
         "set-role": "numsgil-set-role",
         "seed": "bun scripts/seed.ts",
         "import-rules": "bun scripts/import-rules.ts",
+        "import-spellbooks": "bun scripts/import-spellbooks.ts",
         "test": "bun run codegen && bun test",
         "typecheck": "bun run codegen && bun check"
     },

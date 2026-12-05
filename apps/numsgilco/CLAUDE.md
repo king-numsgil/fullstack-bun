@@ -20,6 +20,13 @@ something of the proxy.
   (`spell:fireball`; lookups without one get `lookupKey()`, `class:wizard`), so a re-import updates rows in place and
   links to rules survive it. Rules tables are only written by the import; `tests/rules-import.test.ts` covers it.
   The old app (a Cloudflare Worker, Hono and React) is the reference for the procedures and pages still to port.
+- `bun run import-spellbooks` (`scripts/import-spellbooks.ts`, logic in `server/rules/worker-import.ts`): the
+  one-off copy of the Worker's spellbooks, after `import-rules`. It reads the Worker's database
+  (`WORKER_DATABASE_URL`, else the Hyperdrive local connection string in `.env.local`), matches users by Discord
+  id (creating those not here yet), and maps rules by name (spells by Archive of Nethys link first). Characters keep
+  their ULIDs, so a rerun keeps what is here (`--replace` writes over it); `--dry-run`, `--discord <id>` for one
+  account. What cannot be mapped is left out and reported. Tests: `tests/worker-import.test.ts`, on a stand-in
+  Worker schema.
 - `app/routes/api/rules/`: public procedures (no `(authed)`), thin over `server/rules/`: `lookups` (everything the
   filters offer, in one answer), `spells/search|get`, `feats/search|get`. Spell search (`spells.ts`) ORs the seven
   sources (class, domain, subdomain, bloodline, patron, mystery, discipline), each an `exists` with the chosen ids

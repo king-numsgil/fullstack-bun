@@ -230,9 +230,10 @@ character lists is not blocked (`source_id` has no foreign key, as on the Worker
 
 Left to port, from the Worker:
 
-- **Import the Worker's spellbooks once** (decided): for each Better Auth user with a Discord account, match or
-  create the numsgil.co user by Discord id, then copy characters, sources, known and prepared spells, mapping the
-  Worker's ULIDs to codex keys through each entry's name and link. A one-off script, run at go-live after the import.
+- **Import the Worker's spellbooks once**: written (2026-12-05), `bun run import-spellbooks` (see
+  `apps/numsgilco/CLAUDE.md`). Tried on the owner's own account into the dev database: one character and its 13
+  spells came across identical. Left: running it on production at go-live, after `import-rules`
+  (`--dry-run` first, then for everyone).
 - **Pages**, on the design system (the Worker's are Mantine): spell and feat lists with filters in the URL, detail
   modals stacking in history, characters and the spellbook. Spells and feats are ported (2026-12-05): lists with
   the old filters in the URL, infinite scroll, entries in a dialog over the list that stacks in history. The
