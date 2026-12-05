@@ -37,6 +37,11 @@ import authed_trash_forget_procedure from "@/app/routes/api/(authed)/trash/forge
 import authed_trash_list_procedure from "@/app/routes/api/(authed)/trash/list.ts";
 import authed_trash_restore_procedure from "@/app/routes/api/(authed)/trash/restore.ts";
 import auth_me_procedure from "@/app/routes/api/auth/me.ts";
+import rules_feats_get_procedure from "@/app/routes/api/rules/feats/get.ts";
+import rules_feats_search_procedure from "@/app/routes/api/rules/feats/search.ts";
+import rules_lookups_procedure from "@/app/routes/api/rules/lookups.ts";
+import rules_spells_get_procedure from "@/app/routes/api/rules/spells/get.ts";
+import rules_spells_search_procedure from "@/app/routes/api/rules/spells/search.ts";
 
 /**
  * Every procedure, by its place in app/routes/api/: `todos.add` is app/routes/api/todos/add.ts.
@@ -90,4 +95,9 @@ export const procedures = {
         restore: guard(authed_middleware, authed_trash_restore_procedure),
     },
     auth: { me: auth_me_procedure },
+    rules: {
+        feats: { get: rules_feats_get_procedure, search: rules_feats_search_procedure },
+        lookups: rules_lookups_procedure,
+        spells: { get: rules_spells_get_procedure, search: rules_spells_search_procedure },
+    },
 } satisfies ProcedureTree;

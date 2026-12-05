@@ -215,16 +215,15 @@ one in a test database only: **the user runs the first import on production at g
 `docs/decisions.md`, "Pathfinder rules". The old app is a Cloudflare Worker (Hono, Drizzle, React with Mantine); ask
 the user for its folder when porting, it is the reference for everything below.
 
+Ported (2026-12-04): the lookups (one procedure instead of the Worker's eleven endpoints; deities left out, the SPA
+never asked for them), spell search and detail, feat search and detail, all public, in `app/routes/api/rules/`.
+Searches take arrays where the Worker took comma-separated strings. Not carried over: the Worker's
+`Cache-Control: public, max-age=3600` on rules answers, since procedures cannot set headers; the WebSocket makes it
+matter less. On the real codex (a probe), sorting every spell by level or reading the last page takes about 0.1 s,
+since each spell's lowest level is computed before paging; other searches stay under 10 ms.
+
 Left to port, from the Worker:
 
-- **Lookups** (classes, schools, subschools, deities, bloodlines, patrons, mysteries, disciplines, domains with their
-  subdomains, descriptors, feat types, counts): public, long-cached.
-- **Spell search**: name, levels, schools, subschools, descriptors, and the seven sources (class, domain, subdomain,
-  bloodline, patron, mystery, discipline) OR'd, each an EXISTS with its level baked in; sort by name or by the lowest
-  matching level. Class levels convert to spell levels per source: sorcerer bloodlines `(cl-1)/2`, bloodrager
-  `(cl-4)/3`, patrons and mysteries `cl/2`, disciplines `greatest(1, cl/2)`. **Spell detail** with every list it is
-  on, both levels shown.
-- **Feat search** (name, types, max BAB, max caster level) and **detail** with what it requires and what requires it.
 - **Characters** (signed in, one casting class each): slots and slots used per spell level, entered by the player;
   sources of any type (a subdomain keeps the domain it came from); spells known with the level cast at; prepared
   slots with a `cast` flag; rest; and the spells the sources grant now (computed, never stored). Their tables are
