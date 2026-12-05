@@ -46,7 +46,20 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 
 ## Future plans
 
-### MCP transport (for claude.ai), not started
+### MCP transport (for claude.ai), built; not tried with Claude yet
+
+**Built** (2026-12-04): `createMcpServer` (`packages/framework/mcp/server.ts`), procedures opt in with a `tool`
+option, mounted in both apps at `/mcp`; tests in `apps/testbed/tests/mcp.test.ts` and
+`apps/numsgilco/tests/mcp.test.ts` (the SDK client, both protocol eras). Next: Claude Code against numsgil.co's dev
+server, then claude.ai through a tunnel or the droplet. Open:
+
+- **Text only**: results are one text block. No `structuredContent`/`outputSchema`, images (TAMS) or resources.
+- **No progress or long calls yet**: a call answers when the procedure returns; TAMS will need progress
+  notifications (`responseMode` "auto" upgrades to SSE when a handler sends one) or tasks.
+- **The tool list is fixed** at startup, the same for every user: tools a user may not use (an admin's) are listed
+  and refused when called. `subscriptions/listen` is answered by the SDK, and nothing is ever published on it.
+- **The procedures' `.describe()`s and descriptions are the model's whole manual**: worth reading again after the
+  first real sessions with Claude.
 
 Goal: consolidate side projects onto this framework, one of them a custom MCP server (mostly reads and writes on
 the app's data, plus image generation through TAMS). Its tools would be the app's own procedures, served as a third
@@ -141,14 +154,15 @@ Decided and leaning:
 
 - **Use the official SDK** for the transport (decided 2026-12-04): one more dependency, but it is proven with these
   clients and already speaks 2026-07-28 (`server/discover`, `subscriptions/listen`) as well as the older protocol.
+  **Built** with `@modelcontextprotocol/server` 2.4.0's `createMcpHandler` and a low-level `Server` per request.
 - **Tools are filesystem tools** (decided 2026-12-04, `docs/decisions.md`, "MCP: notes as files"): the names and
   parameters of the user's current server, a note as `/<space>/<parents...>/<title>.md` (titles, not slugs), front
   matter for tags, properties and visibility, missing parents created empty. **Built as procedures**
-  (`apps/numsgilco/server/fs/`, `app/routes/api/(authed)/fs/`, `tests/fs.test.ts`); not served over MCP yet. Open:
+  (`apps/numsgilco/server/fs/`, `app/routes/api/(authed)/fs/`, `tests/fs.test.ts`), served over MCP. Open:
   a full-text search tool (and one for the query language), and attachments (`![name](address)`) have no file of
   their own.
-- **Tools are opt-in**, with an explicit description on the procedure (`mcp: { description }`): nothing exposed by
-  default, since a mutation as a tool lets an AI act as the user. The filesystem tools are procedures of their own
+- **Tools are opt-in**, with an explicit description on the procedure (built as `tool: { description }`): nothing
+  exposed by default, since a mutation as a tool lets an AI act as the user. The filesystem tools are procedures of their own
   (a folder such as `app/routes/api/(authed)/fs/`) calling the stores, so middleware and policies apply and every
   tool is also an HTTP call, which the tests use. `edit_file`'s exact replacement is one of them (notes are only
   replaced whole today).
@@ -156,13 +170,15 @@ Decided and leaning:
   a tool's schema with no options (`io: "input"` is what the SDK asks for). The SDK only publishes that schema: its
   validation is a pass-through, and the call goes through the framework's core (guard, validate, handler) like the
   other transports, so transforms run once. A field JSON Schema cannot express (`z.date()`) throws when the tool list
-  is built: a test should convert every tool's schema.
+  is built: a test should convert every tool's schema. **Built** through Standard JSON Schema
+  (`~standard.jsonSchema.input`, draft 2020-12), so the framework names no library; the list is built when the
+  server starts, so every app test that starts a server converts every schema.
 - **Auth: our own OAuth 2.1 authorization server** (decided 2026-12-04), in the framework next to
   `createAuthRoutes`, with the app's own login and sessions behind the consent page. SDK v2 has no authorization
   server (`mcpAuthRouter` is frozen in `@modelcontextprotocol/server-legacy`, Express-based); from the SDK, use only the
   resource-server half (`verifyBearerToken`, `bearerAuthChallengeResponse`, the RFC 9728 metadata helpers, `authInfo`).
   Discord login comes after, with the app as an OAuth client. **Built** (2026-12-04): `createOAuthServer` in
-  `packages/framework/auth/oauth/`, the testbed's consent page and `/mcp` stand-in, `apps/testbed/tests/oauth.test.ts`;
+  `packages/framework/auth/oauth/`, the testbed's consent page, `apps/testbed/tests/oauth.test.ts`;
   the design is in `docs/decisions.md`. Still open:
     - **Not tried with a real client yet**: Claude Code against the testbed (`claude mcp add --transport http`, run
       from a folder outside the repo, as in `.spike-oauth/`), then the hosted apps through a tunnel, which is also how
@@ -172,8 +188,7 @@ Decided and leaning:
     - **No DCR**: clients without a metadata document (MCP Inspector) cannot sign in. An opt-in fallback if needed.
     - **Behind a proxy**, pass `origin`: tokens are bound to the resource URL, built from the request otherwise.
     - **numsgil.co mounts it** (2026-12-04): its consent page (`app/routes/oauth/consent/`) logs in through Discord
-      and comes back; `/mcp` is still the stand-in that says whose grant a token is, until the MCP transport exists
-      (`apps/numsgilco/tests/oauth.test.ts`).
+      and comes back; `/mcp` serves the filesystem tools (`apps/numsgilco/tests/oauth.test.ts`, `mcp.test.ts`).
     - **Pending consents and codes are in memory**: fine for one process, lost on restart (the sign-in starts again).
 - **Trying it**: Claude Code against localhost for most of the flow; a tunnel or the droplet for the hosted apps,
   which is also how to learn their `client_id` URL.

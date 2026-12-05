@@ -1,7 +1,8 @@
 # numsgil.co
 
 The user's own app (their domain is numsgil.co): spaces of Markdown notes with `[[links]]`, math and per-note
-sharing. The Pathfinder rules and the MCP server join it later. Why it is shaped this way: `docs/decisions.md`, "The
+sharing, and an MCP server (`/mcp`) whose tools show the notes to Claude as files. The Pathfinder rules join it
+later. Why it is shaped this way: `docs/decisions.md`, "The
 notes app"; what is left: `TODO.md`, "Notes app follow-ups". Notes are not only worldbuilding (also a game design
 document and physics research): keep names and features general.
 
@@ -15,15 +16,19 @@ Each one changes with what it describes.
   returns notes, links included, goes through `notesVisibleTo`.
 - `server.ts` logs in through Discord only (`discordFromEnv()`: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and
   `DISCORD_USER_ID`, the admin, in `.env.local`) and is an OAuth server for MCP clients (`createOAuthServer`; the
-  consent page is `app/routes/oauth/consent/`). `/mcp` is a stand-in until the MCP transport exists.
+  consent page is `app/routes/oauth/consent/`). `/mcp` serves the filesystem tools (`createMcpServer`, with
+  `FS_INSTRUCTIONS`).
 - `server/fs/`: notes as files, for the MCP tools. `paths.ts` (a space is a folder, a note `<title>.md`, a note with
   children also a folder; found by file name, whatever the folders say), `frontmatter.ts` (visibility, tags and
-  properties as YAML), `tools.ts` (the tools, through the notes store). The procedures are
-  `app/routes/api/(authed)/fs/`, named like the reference filesystem server's tools; `tests/fs.test.ts` covers them
-  over HTTP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
+  properties as YAML), `tools.ts` (the tools, through the notes store), `tool.ts` (`fsTool()`, each procedure's
+  `tool` option, and `FS_INSTRUCTIONS`, what the model is told on connecting: keep it true to `paths.ts` and
+  `frontmatter.ts`). The procedures are `app/routes/api/(authed)/fs/`, named like the reference filesystem server's
+  tools, each field `.describe()`d for the model; `tests/fs.test.ts` covers them over HTTP, `tests/mcp.test.ts`
+  over MCP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - `server/markdown.ts`: the renderer (math swapped out, `Bun.markdown.html`, `HTMLRewriter` for links and address
-  checks, Temml). Readers get its HTML, never a note's Markdown.
+  checks, Temml). In the app, readers get its HTML, never a note's Markdown; `read_file` gives them the Markdown with
+  links to notes hidden from them turned to plain text (`hideLinks`).
 - `server/storage.ts`: stored files behind one interface, `s3Storage()` (an S3 bucket, Cloudflare R2, whose keys
   `Bun.s3` reads from `.env`; public files open under `S3_PUBLIC_URL`, https://cdn.numsgil.co) or
   `folderStorage(dir)` (tests, under `.data/test-files/`, served at `/files/*`). `storageFromEnv()` picks: the bucket
@@ -162,6 +167,10 @@ Logging in is Discord only, so every server a test starts takes `discord: fakeDi
 `tests/auth-helpers.ts`: one fake Discord for the whole run), and `signUp(base)` is a first Discord login with a new
 account. There is no attempt limiter to raise. `tests/login.test.ts` covers the login itself; it sets
 `fakeDiscord.account` (who the authorize page logs in) and puts it back after.
+
+MCP tests (`tests/mcp.test.ts`) get a token with `grantAccessToken` (no sign-in) and call through the SDK's client,
+pinned to protocol 2026-07-28 as Claude is. A bare JSON-RPC POST without the 2026 envelope is answered the 2025 way,
+as an SSE stream (`tests/oauth.test.ts` reads it).
 
 `tests/storage.test.ts` runs the same checks on the folder and on the real bucket. `bun test` loads the app's `.env`,
 so the bucket's part runs (over the network, about a second) whenever the keys are there, and is skipped otherwise. It

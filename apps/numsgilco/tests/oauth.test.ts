@@ -1,10 +1,11 @@
 // numsgil.co as an OAuth authorization server, for the MCP endpoint: the wiring only (the
 // framework's tests are the testbed's). The client is a fake with a metadata document served
-// by `fetchClientMetadata`; /mcp stands in for the MCP endpoint and says whose grant a token is.
+// by `fetchClientMetadata`; its tokens are tried with bare JSON-RPC calls to /mcp (the tools
+// themselves are mcp.test.ts's).
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createTestDatabase, newDiscordAccount, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
-import { fakeDiscord, signUp } from "./auth-helpers.ts";
+import { call, fakeDiscord, signUp } from "./auth-helpers.ts";
 
 const CLIENT = "https://client.example/oauth/metadata.json";
 
@@ -75,8 +76,31 @@ async function exchange(code: string, verifier: string): Promise<{ access_token:
     return response.json();
 }
 
-const mcp = (accessToken?: string) =>
-    fetch(url("/mcp"), { headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {} });
+/** A JSON-RPC request to /mcp (by default a tools/list), with this access token if any. */
+const mcp = (accessToken?: string, method = "tools/list", params?: unknown) =>
+    fetch(url("/mcp"), {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, ...(params === undefined ? {} : { params }) }),
+    });
+
+/** What list_directory("/") answers with this token: the grant's user's spaces. */
+async function spacesSeenWith(accessToken: string): Promise<string> {
+    const response = await mcp(accessToken, "tools/call", { name: "list_directory", arguments: { path: "/" } });
+    expect(response.status).toBe(200);
+    // A request without the 2026 envelope gets the SDK's 2025-era answer: an SSE stream
+    // whose one event is the JSON-RPC response.
+    const text = await response.text();
+    const json = text.trimStart().startsWith("{")
+        ? text
+        : (text.split("\n").find((line) => line.startsWith("data: ")) ?? "").slice("data: ".length);
+    const body = JSON.parse(json) as { result: { content: { text: string }[] } };
+    return body.result.content.map((part) => part.text).join("");
+}
 
 test("/mcp without a token answers the 401 that points a client to the sign-in", async () => {
     const response = await mcp();
@@ -91,6 +115,8 @@ test("/mcp without a token answers the 401 that points a client to the sign-in",
 
 test("a Discord-logged-in user allows the client, whose token then acts as them", async () => {
     const user = await signUp(server.url);
+    const name = `Space ${crypto.randomUUID().slice(0, 8)}`;
+    expect((await call(server.url, user, "spaces.create", { name })).status).toBe(200);
     const { href, verifier } = authorizeUrl();
     const consentPage = (await fetch(href, { redirect: "manual" })).headers.get("location") ?? "";
     const request = new URL(consentPage, server.url).searchParams.get("request") ?? "";
@@ -102,9 +128,8 @@ test("a Discord-logged-in user allows the client, whose token then acts as them"
     const { redirect } = (await answered.json()) as { redirect: string };
     const { access_token } = await exchange(new URL(redirect).searchParams.get("code") ?? "", verifier);
 
-    const response = await mcp(access_token);
-    expect(response.status).toBe(200);
-    expect(((await response.json()) as { user: { username: string } }).user.username).toBe(user.username);
+    expect((await mcp(access_token)).status).toBe(200);
+    expect(await spacesSeenWith(access_token)).toBe(`[DIR] ${name}`);
 
     // Logging the browser out leaves the grant alone.
     await fetch(url("/auth/logout"), { method: "POST", headers: { Cookie: user.cookie }, body: "{}" });
@@ -137,8 +162,9 @@ test("the consent page, logged out: Discord first, back to the question, then to
         const landed = new URL(String(await view.evaluate("location.href")));
         expect(landed.searchParams.get("state")).toBe("the-state");
         const { access_token } = await exchange(landed.searchParams.get("code") ?? "", verifier);
-        const response = await mcp(access_token);
-        expect(((await response.json()) as { user: { username: string } }).user.username).toBe(account.username);
+        expect((await mcp(access_token)).status).toBe(200);
+        // The Discord account just made: a new user, without spaces.
+        expect(await spacesSeenWith(access_token)).toBe("You have no spaces yet: create one in the app.");
     } finally {
         fakeDiscord.account = previous;
         view.close();

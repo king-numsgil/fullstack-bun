@@ -11,6 +11,32 @@ export type TagsOption<Input, Output = never, Ctx = never> =
     readonly string[] | ((input: Input, output: Output, ctx: Ctx) => readonly string[]);
 
 /**
+ * Makes a procedure an MCP tool too (see `createMcpServer`): what a model reads to decide
+ * when to call it. The tool runs exactly as the procedure does, middleware and validation
+ * included, as the user who signed the client in.
+ */
+export interface ToolOption<Output> {
+    /** The tool's name. Default: the procedure's own (its file's name: "read_file"). */
+    name?: string;
+    /** A name for people, which clients may show instead. */
+    title?: string;
+    /** What it does and when to use it, for the model. Describe each input with the schema's `.describe()`. */
+    description: string;
+    /**
+     * Hints for the client (it may ask before a destructive call). `readOnlyHint` comes from
+     * the kind: a query is read-only, a mutation is not. `openWorldHint` defaults to false:
+     * a procedure works on the app's own data.
+     */
+    annotations?: { destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
+    /**
+     * The text the model reads, from the result. Default: a string as it is, anything else as JSON.
+     * A method, so a prebuilt option (a helper's return value) is accepted before TypeScript
+     * has inferred the handler's result: as a property it would be checked against `unknown`.
+     */
+    text?(output: Output): string;
+}
+
+/**
  * A backend function callable from the browser (over the WebSocket) and from
  * anywhere else (over HTTP). Made with `query()` or `mutation()` from
  * `createProcedures()`; you rarely need to name this type yourself.
@@ -21,6 +47,8 @@ export interface Procedure<Kind extends ProcedureKind, Ctx, ClientInput, Input, 
     /** Queries: the tags the result depends on. Mutations: the tags they invalidate. */
     readonly tags: TagsOption<Input, Output, Ctx> | undefined;
     readonly handler: (ctx: Ctx, input: Input) => Output | Promise<Output>;
+    /** Set when the procedure is also an MCP tool. */
+    readonly tool: ToolOption<Output> | undefined;
     /** Type-only: what a client sends and receives. Never set at runtime. */
     readonly "~types"?: { kind: Kind; input: ClientInput; output: Output };
 }
@@ -31,6 +59,7 @@ export interface AnyProcedure {
     readonly input: StandardSchemaV1 | undefined;
     readonly tags: readonly string[] | ((input: never, output: never, ctx: never) => readonly string[]) | undefined;
     readonly handler: (ctx: never, input: never) => unknown;
+    readonly tool?: ToolOption<never> | undefined;
     /** The middleware it runs behind, outermost first. Set by `guard()`, which the route generator calls. */
     readonly middleware?: readonly AnyMiddleware[];
 }
@@ -44,7 +73,8 @@ export interface CallInfo {
     /** Dotted, as the client names it: "todos.add". */
     key: string;
     kind: ProcedureKind;
-    transport: "http" | "socket";
+    /** "mcp": called as a tool, through `createMcpServer`. */
+    transport: "http" | "socket" | "mcp";
 }
 
 declare const resultBrand: unique symbol;
@@ -207,6 +237,7 @@ interface LooseDefinition<Ctx> {
     input?: StandardSchemaV1;
     tags?: AnyProcedure["tags"];
     invalidates?: AnyProcedure["tags"];
+    tool?: ToolOption<never>;
     handler: (ctx: Ctx, input: never) => unknown;
 }
 
@@ -216,6 +247,7 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
         input: definition.input,
         tags: kind === "query" ? definition.tags : definition.invalidates,
         handler: definition.handler,
+        tool: definition.tool,
     };
 }
 
@@ -243,6 +275,8 @@ function build<Ctx>(kind: ProcedureKind, definition: LooseDefinition<Ctx>): AnyP
  * to right, and a tags function written first makes the result type `unknown`.
  * - `invalidates` (mutations): what changes, e.g. `["todos"]`. Every live query with a
  *   matching tag refetches, in every open tab, whichever transport ran the mutation.
+ * - `tool`: also serve it as an MCP tool (see `ToolOption` and `createMcpServer`). Write it
+ *   after `handler` too when its `text` function takes the result.
  *
  * Where a procedure lives (its URL and client name) comes from its place in the
  * procedure tree, not from the procedure itself.
@@ -264,11 +298,13 @@ export function createProcedures<Ctx>() {
         input: S;
         // NoInfer: the result type comes from the handler only, not from a tags function's parameter.
         tags?: TagsOption<Out<S>, NoInfer<Awaited<O>>, Ctx>;
+        tool?: ToolOption<NoInfer<Awaited<O>>>;
         handler: (ctx: Ctx, input: Out<S>) => O | Promise<O>;
     }): Procedure<"query", Ctx, In<S>, Out<S>, Awaited<O>>;
     function query<O>(definition: {
         input?: undefined;
         tags?: TagsOption<undefined, NoInfer<Awaited<O>>, Ctx>;
+        tool?: ToolOption<NoInfer<Awaited<O>>>;
         handler: (ctx: Ctx) => O | Promise<O>;
     }): Procedure<"query", Ctx, void, undefined, Awaited<O>>;
     function query(definition: LooseDefinition<Ctx>): AnyProcedure {
@@ -283,11 +319,13 @@ export function createProcedures<Ctx>() {
     function mutation<S extends StandardSchemaV1, O>(definition: {
         input: S;
         invalidates?: TagsOption<Out<S>, NoInfer<Awaited<O>>, Ctx>;
+        tool?: ToolOption<NoInfer<Awaited<O>>>;
         handler: (ctx: Ctx, input: Out<S>) => O | Promise<O>;
     }): Procedure<"mutation", Ctx, In<S>, Out<S>, Awaited<O>>;
     function mutation<O>(definition: {
         input?: undefined;
         invalidates?: TagsOption<undefined, NoInfer<Awaited<O>>, Ctx>;
+        tool?: ToolOption<NoInfer<Awaited<O>>>;
         handler: (ctx: Ctx) => O | Promise<O>;
     }): Procedure<"mutation", Ctx, void, undefined, Awaited<O>>;
     function mutation(definition: LooseDefinition<Ctx>): AnyProcedure {

@@ -17,7 +17,7 @@ export interface Todo {
     ownerId: number | null;
 }
 
-export const todoId = z.object({ id: z.number().int() });
+export const todoId = z.object({ id: z.number().int().describe("The todo's id") });
 
 /** Someone else's todo looks exactly like one that does not exist. */
 const notFound = (id: number) => new RpcError("NOT_FOUND", `No todo ${id}`);

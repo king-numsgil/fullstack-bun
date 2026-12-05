@@ -1,7 +1,7 @@
 // The OAuth 2.1 authorization server (createOAuthServer): discovery, sign-in through the
 // consent page, tokens, refresh with rotation, revocation, and how grants end. The client is
-// a fake with a metadata document served by `fetchClientMetadata`; /mcp stands in for the
-// MCP endpoint and answers whose grant a token is.
+// a fake with a metadata document served by `fetchClientMetadata`. A token is tried on /mcp
+// with a bare tools/list; what the tools do with it is in mcp.test.ts.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createAttemptLimiter, listGrants, revokeGrant } from "@numsgil/framework/server";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
@@ -128,9 +128,17 @@ async function signIn(user: TestUser): Promise<Tokens> {
     return response.json();
 }
 
-/** What /mcp (the stand-in resource) answers with this access token. */
+/** What /mcp answers to a tools/list with this access token: 200 when the token works. */
 function callResource(accessToken: string): Promise<Response> {
-    return fetch(url("/mcp"), { headers: { Authorization: `Bearer ${accessToken}` } });
+    return fetch(url("/mcp"), {
+        method: "POST",
+        headers: {
+            Authorization: `Bearer ${accessToken}`,
+            "Content-Type": "application/json",
+            Accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    });
 }
 
 function refresh(refreshToken: string, clientId = CLIENT): Promise<Response> {
@@ -194,7 +202,6 @@ test("a sign-in gives tokens that act as the user at the resource, stored only a
 
     const response = await callResource(tokens.access_token);
     expect(response.status).toBe(200);
-    expect((await response.json()).user.username).toBe(user.username);
 
     const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex");
     const rows = await database.db<{ hash: string; kind: string; clientHost: string; scope: string }[]>`

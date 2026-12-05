@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { fsTool } from "@/server/fs/tool.ts";
 import { fsTools } from "@/server/fs/tools.ts";
 import { authed } from "@/server/procedures.ts";
 
@@ -9,9 +10,15 @@ import { authed } from "@/server/procedures.ts";
  */
 export default authed.query({
     input: z.object({
-        path: z.string(),
-        pattern: z.string().min(1),
-        excludePatterns: z.array(z.string()).default([]),
+        path: z.string().describe('Where to search: "/" for every space, or a folder'),
+        pattern: z.string().min(1).describe('A glob ("*.md", "Chapter ?.md") or else text the name contains'),
+        excludePatterns: z
+            .array(z.string())
+            .default([])
+            .describe("Glob patterns: entries whose name or relative path matches one are left out"),
     }),
     handler: (ctx, input) => fsTools.searchFiles(ctx.db, ctx.user, input.path, input.pattern, input.excludePatterns),
+    tool: fsTool(
+        "Finds notes and folders by name under a folder, recursively, case ignored: their paths, one per line. Names only: the notes' text is not searched.",
+    ),
 });

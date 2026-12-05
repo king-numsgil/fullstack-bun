@@ -54,7 +54,8 @@ docs/, TODO.md        Decisions and open work, for the whole repo
     | `/errors`, `/auth/roles`                    | both    | RpcError, ROLES, Role                               |
     | `/server`                                   | server  | createRpcServer, createProcedures, guard, chain,    |
     |                                             |         | createAuthRoutes, sessions, limiter, cache headers, |
-    |                                             |         | createOriginCheck (for an app's own routes)         |
+    |                                             |         | createOriginCheck (for an app's own routes),        |
+    |                                             |         | createOAuthServer, createMcpServer                  |
     | `/db`, `/testing`                           | server  | migrate, dev database, setRole; test databases and  |
     |                                             |         | the WebSocket wire format                           |
     | `/routes`, `/build`, `/plugins/*`           | tooling | generator, build, Bun plugins                       |
@@ -178,6 +179,14 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   an hour, refresh tokens rotate and a reused one ends the grant. A password change ends grants; a browser logout
   does not. `authenticate(request)` turns a Bearer token into the session, or the 401 that tells the client where
   to sign in. `listGrants` / `revokeGrant` are for a "connected apps" page.
+- **MCP tools**: a procedure with a `tool: { description, name?, annotations?, text? }` option is also an MCP tool.
+  `createMcpServer({ name, version, instructions, procedures, authenticate: oauth.authenticate, context, invalidate:
+rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-07-28 and the 2025 fallback,
+  stateless). A call runs through the same core as the other transports (`transport: "mcp"` in `CallInfo`):
+  middleware, validation, handler, then the mutation's invalidations. RpcErrors become `isError` text for the model;
+  an unknown tool is a protocol error. The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
+  `.describe()` every field. Setup mistakes (duplicate names, non-object inputs) throw at startup. Tests get tokens
+  from `grantAccessToken` (`/testing`) and use `@modelcontextprotocol/client`, pinned to `2026-07-28`.
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the
   `admin` builder types it. Row rules live in `server/policies.ts` and go inside the SQL as fragments
   (`todosVisibleTo`); what a caller may not see is NOT_FOUND. Roles: `@numsgil/framework/auth/roles` and the

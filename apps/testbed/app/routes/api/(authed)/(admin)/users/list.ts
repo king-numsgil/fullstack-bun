@@ -8,9 +8,10 @@ export interface UserSummary {
     createdAt: Date;
 }
 
-/** `rpc.api.users.list()`: every user, for admins (the "Manage users" page). */
+/** `rpc.api.users.list()`, the MCP tool list_users: every user, for admins (the "Manage users" page). */
 export default admin.query({
     tags: ["users"],
     handler: async (ctx): Promise<UserSummary[]> =>
         await ctx.db<UserSummary[]>`select id, username, role, created_at as "createdAt" from users order by id`,
+    tool: { name: "list_users", description: "Lists every user (admins only)." },
 });

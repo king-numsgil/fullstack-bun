@@ -485,3 +485,29 @@ this fit without slugs.
 - **The tools are procedures** (a folder of their own under `(authed)/`), calling the same stores as the app: the
   middleware and `server/policies.ts` apply unchanged, a tool sees only what the user sees, and each tool is also an
   HTTP call, which the tests use to prove the rules and the logic without an MCP client (user's call).
+
+## MCP: procedures as tools (2026-12-04)
+
+How the framework serves procedures over MCP (`createMcpServer`, `packages/framework/mcp/server.ts`). The user asked
+for the transport; these choices are mine, built and tested in both apps, and open to change.
+
+- **A procedure opts in with a `tool` option** (`description`, and `name`, `title`, `annotations`, `text` if needed)
+  next to its handler, rather than a list of tools elsewhere: what the model is told sits beside what the code does.
+  The name defaults to the procedure's own, the file's name.
+- **Every call goes through the same core as HTTP and the WebSocket** (`runProcedure`): middleware, validation,
+  handler, and a mutation's invalidations, published through the RPC server so open pages refresh. Middleware sees
+  `transport: "mcp"`. The SDK gets a low-level `Server` (not `McpServer`): it never validates arguments, so a
+  procedure's schema runs once and a refused caller learns nothing about the input first, as on the other transports.
+- **Served with `createMcpHandler`**, the SDK's own entry, which answers protocol 2026-07-28 (what Claude's clients
+  send) and falls back to stateless 2025-era serving. A first version wired the 2025 transport by hand, and only
+  worked because the SDK client's default is the 2025 handshake; the tests now pin 2026-07-28 and check 2025 once.
+- **Errors**: an `RpcError` (refused, not found, invalid input with each field) is a tool result with `isError` and
+  its message, which the model reads; anything else is "Internal error" in production and logged. An unknown tool is
+  a protocol error. Authentication stays before the SDK: its 401 is what starts a client's sign-in.
+- **Annotations come from the kind**: a query is `readOnlyHint`, a mutation not. `openWorldHint` defaults to false,
+  since a procedure works on the app's own data; `destructiveHint` and `idempotentHint` are the procedure's to say.
+- **The result is text**: `tool.text(result)`, else a string as it is or JSON. numsgil.co's tools return `{ text }`.
+- **Setup mistakes fail at startup** (two tools with one name, an input that is not an object or has no JSON
+  Schema), so every test that starts a server checks them.
+- **Tests skip the sign-in**: `grantAccessToken` (`/testing`) creates a real grant, and the SDK's client calls the
+  tools. The OAuth tests keep covering the sign-in itself.

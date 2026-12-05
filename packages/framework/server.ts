@@ -15,6 +15,7 @@ export {
     type SessionUser,
 } from "./auth/sessions.ts";
 export { withCacheHeaders } from "./cache.ts";
+export { createMcpServer, type McpServerOptions } from "./mcp/server.ts";
 export {
     chain,
     createProcedures,
@@ -26,6 +27,7 @@ export {
     type Procedure,
     type ProcedureTree,
     type ProcedureTreeFor,
+    type ToolOption,
 } from "./rpc/procedure.ts";
 export { createOriginCheck } from "./rpc/origin.ts";
 export { createRpcServer, type RpcServerOptions } from "./rpc/server.ts";

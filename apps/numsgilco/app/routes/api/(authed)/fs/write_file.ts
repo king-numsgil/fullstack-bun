@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { fsTool } from "@/server/fs/tool.ts";
 import { fsTools } from "@/server/fs/tools.ts";
 import { spaceTag } from "@/server/policies.ts";
 import { authed } from "@/server/procedures.ts";
@@ -9,7 +10,14 @@ import { authed } from "@/server/procedures.ts";
  * it they stay. Missing folders on the way become empty notes.
  */
 export default authed.mutation({
-    input: z.object({ path: z.string(), content: z.string().max(600_000) }),
+    input: z.object({
+        path: z.string().describe('The note\'s file: "/<space>/.../<title>.md"'),
+        content: z.string().max(600_000).describe("The whole note: optional YAML front matter, then the Markdown"),
+    }),
     handler: (ctx, input) => fsTools.writeFile(ctx.db, ctx.user, input.path, input.content),
     invalidates: (_input, result) => [spaceTag(result.spaceId)],
+    tool: fsTool(
+        "Creates a note, or replaces all of an existing one. With front matter, it sets the visibility, tags and properties; without, an existing note keeps its own (a new one is private). An existing note stays where it is, whatever folders the path names: move it with move_file. Missing folders on the way are created as empty notes. For a change to part of a note, use edit_file.",
+        { destructiveHint: true, idempotentHint: true },
+    ),
 });

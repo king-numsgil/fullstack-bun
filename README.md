@@ -289,11 +289,7 @@ const oauth = createOAuthServer({ db });
 Bun.serve({
     routes: {
         ...oauth.routes, // discovery documents, /oauth/authorize, /oauth/token, /oauth/revoke...
-        "/mcp": async (request) => {
-            const result = await oauth.authenticate(request);
-            if ("response" in result) return result.response; // the 401 that tells Claude where to sign in
-            // result.session.user is the person who said yes
-        },
+        ...mcp.routes, // /mcp, behind oauth.authenticate (see "Tools for Claude: MCP" below)
     },
 });
 ```
@@ -310,6 +306,49 @@ first if needed, and answers. How it is kept safe:
 - The database keeps only hashes of tokens. Access tokens last an hour; refresh tokens work once, and one used twice
   (someone copied it) ends the whole grant.
 - Changing your password ends every grant. `listGrants` and `revokeGrant` let an app show and end them one by one.
+
+#### Tools for Claude: MCP
+
+Once signed in, Claude calls your app's tools at `/mcp`. A tool is a procedure you chose to show it: add a `tool`
+option, and it runs exactly as the procedure does, as the person who said yes, with the same folders' middleware,
+input validation and row rules as their own pages.
+
+```ts
+// app/routes/api/(authed)/todos/add.ts
+export default authed.mutation({
+    input: z.object({ title: z.string().trim().min(1).describe("What there is to do") }),
+    handler: (ctx, input) => store.add(ctx.db, ctx.user, input.title),
+    invalidates: (_input, todo) => todoChangeTags(todo),
+    tool: {
+        name: "add_todo", // default: the file's name, "add"
+        description: "Adds a todo to the user's list.", // what the model reads to decide
+        text: (todo) => `Added todo ${todo.id}: ${todo.title}`, // default: the result as JSON
+    },
+});
+
+// server.ts
+const mcp = createMcpServer({
+    name: "todos",
+    version: "1.0.0",
+    instructions: "The user's todo list.", // read by the model before any tool
+    procedures,
+    authenticate: oauth.authenticate,
+    context: (session) => ({ id: crypto.randomUUID(), db, user: session.user, sessionId: session.id }),
+    invalidate: rpc.invalidate, // so pages open in the browser see what Claude changed
+});
+```
+
+- The input schema becomes the tool's JSON Schema, with each field's `.describe()`: describe them for the model.
+  It must be an object (tool arguments always are), and its library must give JSON Schema (zod 4 does).
+- A query is marked read-only for the client, a mutation not; `annotations` adds `destructiveHint` (the client may
+  ask before such a call) and `idempotentHint`.
+- What goes wrong reaches the model as a tool error with the message, which it can read and act on: "Admins only",
+  a NOT_FOUND, each invalid field. Unexpected errors say "Internal error" in production, and are logged.
+- Two tools with one name, or an input that cannot be a tool's, fail when the server starts.
+- It serves both MCP protocol versions Claude's clients use (2026-07-28, and the older one with `initialize`),
+  through the official SDK. Nothing is kept between requests.
+- Tests skip the sign-in with `grantAccessToken(db, userId, resourceUrl)` from `@numsgil/framework/testing`, and call
+  the tools with the SDK's client (`@modelcontextprotocol/client`).
 
 #### Who may do what
 

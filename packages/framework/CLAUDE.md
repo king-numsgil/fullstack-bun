@@ -46,7 +46,10 @@ auth/discord/           Logging in through Discord: login.ts (createDiscordLogin
                         client), fake.ts (startFakeDiscord, for tests; exported from /testing)
 auth/oauth/             The OAuth 2.1 authorization server: routes.ts (createOAuthServer), grants.ts (grants and
                         tokens in the database), clients.ts (client metadata documents, SSRF guard),
-                        protocol.ts (errors, canonical URLs, redirect matching, PKCE)
+                        protocol.ts (errors, canonical URLs, redirect matching, PKCE), testing.ts
+                        (grantAccessToken, exported from /testing)
+mcp/server.ts           createMcpServer: procedures with a `tool` option as MCP tools, through the SDK's
+                        createMcpHandler (a low-level Server per request), behind authenticate()
 dev.ts                  numsgil-dev: starts Postgres, builds the design system, starts the app's dev:design and
                         dev:css watchers and the hot server (from the workspace root), stops them all on Ctrl+C
 app-root.ts             appRoot(): the app's folder, for every default app path
@@ -82,6 +85,10 @@ cache.ts                Cache-Control for prebuilt HTML routes
   5 minutes per resolver. A refresh locks its token row (`for update`), so two concurrent refreshes cannot both win.
 - **Migrations** run under an advisory lock, each with its `_migrations` row in the same transaction.
 - **Roles** (`auth/roles.ts`) are shared with the browser: keep that file free of server code.
+- **MCP**: `createMcpHandler` calls a factory per request with only `authInfo` and the request; the caller
+  `authenticate()` found travels as an id in `authInfo.extra`, looked up in a map that lives for that request. The
+  factory builds a low-level `Server` (not `McpServer`): `tools/list` answers the prebuilt list, and `tools/call`
+  goes through `runProcedure`, so the SDK never validates arguments. The SDK answers 2025-era requests as SSE.
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
   starts the whole matched chain's chunks and loaders at once (no per-level waterfall). The build adds a
   `modulepreload` for the "/" page to the HTML, so the server needs no route manifest.
@@ -126,6 +133,9 @@ cache.ts                Cache-Control for prebuilt HTML routes
   context and every href type collapses to `never`.
 - The procedure builders use `NoInfer` on `tags`/`invalidates`, which is not enough on its own: `handler` must come
   first in the object literal (see the root CLAUDE.md).
+- A prebuilt `tool` value (an app helper's return, not a literal) is checked before the handler's result is
+  inferred, against `unknown`: `ToolOption.text` is a method so it is compared bivariantly. As a property, every
+  such procedure failed to type-check.
 - `createLiveQuery` needs `const K`: its key constraint depends on `R`, inferred in the same call, and without
   `const` the key widens to every query at once.
 - Never let `embedded-postgres` start or stop the server on Windows: its `stop()` runs `taskkill /f /t` and resolves

@@ -2,6 +2,7 @@ import { SQL } from "bun";
 import index from "./app/index.html";
 import {
     createAuthRoutes,
+    createMcpServer,
     createOAuthServer,
     createRpcServer,
     deleteExpiredSessions,
@@ -38,6 +39,21 @@ export function startServer(options: ServerOptions) {
     });
     // Claude signs in here; the consent page is app/routes/oauth/consent/.
     const oauth = createOAuthServer({ db: options.db, ...options.oauth });
+    // The procedures with a `tool` option, for MCP clients, as the user who signed them in.
+    const mcp = createMcpServer({
+        name: "testbed",
+        version: "1.0.0",
+        instructions: "The user's todo list.",
+        procedures,
+        authenticate: oauth.authenticate,
+        context: (session) => ({
+            id: crypto.randomUUID(),
+            db: options.db,
+            user: session.user,
+            sessionId: session.id,
+        }),
+        invalidate: rpc.invalidate,
+    });
 
     return Bun.serve({
         port: options.port ?? Number(process.env.PORT ?? 3000),
@@ -47,11 +63,8 @@ export function startServer(options: ServerOptions) {
             ...auth,
             // Discovery documents, /oauth/authorize, /oauth/token... (see createOAuthServer)
             ...oauth.routes,
-            // Where the MCP endpoint will be: for now it only says whose grant the token is.
-            "/mcp": async (request) => {
-                const result = await oauth.authenticate(request);
-                return "response" in result ? result.response : Response.json({ user: result.session.user });
-            },
+            // POST /mcp: the MCP endpoint, behind the OAuth server's tokens.
+            ...mcp.routes,
             // Hand-written routes live alongside the procedures.
             "/api/health": () => Response.json({ ok: true }),
             // SPA: every other path serves the app shell.

@@ -1,0 +1,21 @@
+// What the filesystem procedures share as MCP tools: the model reads each result's `text`,
+// and is told once, when it connects, how notes map to files.
+import type { ToolOption } from "@numsgil/framework/server";
+
+/** A filesystem procedure's `tool` option: its description, and the result's `text` as what the model reads. */
+export function fsTool(
+    description: string,
+    annotations?: ToolOption<unknown>["annotations"],
+): ToolOption<{ text: string }> {
+    return { description, ...(annotations ? { annotations } : {}), text: (result) => result.text };
+}
+
+/** The MCP server's instructions: the model reads them before any tool. */
+export const FS_INSTRUCTIONS = `The user's notes on numsgil.co, served as Markdown files.
+
+- Each of the user's spaces is a folder at the root: list_directory on "/" lists them.
+- A note is "/<space>/<parents...>/<title>.md". A note with children is also a folder of the same name that holds them ("Start here.md" next to "Start here/").
+- Titles are unique in a space, ignoring case, so a note is found by its file name even when the folders in its path are wrong. Titles cannot contain [ ] | # / or \\.
+- A file starts with YAML front matter: visibility (private: the owner and editors; members: everyone in the space; shared: the readers it is shared with), tags, and every other key is one of the note's properties (a list for a property with several values). Then the note's Markdown.
+- Notes link to each other with [[Title]] or [[Title|label]]; renaming a note with move_file updates the links to it.
+- Readers of a space can read only what is visible to them, and cannot change anything.`;
