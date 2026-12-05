@@ -3,6 +3,8 @@
 
 import { lazy } from "solid-js";
 import { route } from "@numsgil/framework/router";
+import pathfinder_characters_characterId_spells_spellId_error from "./routes/pathfinder/characters/[characterId]/spells/[spellId]/error.tsx";
+import pathfinder_characters_characterId_error from "./routes/pathfinder/characters/[characterId]/error.tsx";
 import pathfinder_feats_featId_error from "./routes/pathfinder/feats/[featId]/error.tsx";
 import pathfinder_spells_spellId_error from "./routes/pathfinder/spells/[spellId]/error.tsx";
 import * as spaces_spaceId_edit_noteId_route from "./routes/spaces/[spaceId]/edit/[noteId]/route.ts";
@@ -36,13 +38,30 @@ export const routeTree = [
             route({
                 path: "pathfinder/characters",
                 fullPath: "/pathfinder/characters",
-                component: lazy(() => import("./routes/pathfinder/characters/page.tsx")),
-                page: true,
+                component: lazy(() => import("./routes/pathfinder/characters/layout.tsx")),
                 children: [
+                    route({
+                        path: "",
+                        fullPath: "/pathfinder/characters",
+                        component: lazy(() => import("./routes/pathfinder/characters/page.tsx")),
+                    }),
                     route({
                         path: ":characterId",
                         fullPath: "/pathfinder/characters/:characterId",
                         component: lazy(() => import("./routes/pathfinder/characters/[characterId]/page.tsx")),
+                        error: pathfinder_characters_characterId_error,
+                        page: true,
+                        children: [
+                            route({
+                                path: "spells/:spellId",
+                                fullPath: "/pathfinder/characters/:characterId/spells/:spellId",
+                                component: lazy(
+                                    () =>
+                                        import("./routes/pathfinder/characters/[characterId]/spells/[spellId]/page.tsx"),
+                                ),
+                                error: pathfinder_characters_characterId_spells_spellId_error,
+                            }),
+                        ],
                     }),
                 ],
             }),

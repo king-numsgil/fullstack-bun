@@ -1,59 +1,101 @@
 import { Title } from "@solidjs/meta";
-import { For, Loading, Show } from "solid-js";
-import { Outlet } from "@numsgil/framework/router";
+import { Plus } from "@lucide/solid";
+import { createSignal, For, Loading, Show } from "solid-js";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
-import { Link } from "@/app/router.ts";
+import { button, panel, tag } from "@/styled-system/recipes";
+import { Link, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { CharacterForm } from "../_parts/character-form.tsx";
 
 const styles = {
-    page: css({ display: "grid", gap: "6", maxWidth: "prose" }),
-    hint: css({ color: "muted", margin: "0" }),
+    page: css({ display: "grid", gap: "5" }),
+    head: css({ display: "flex", flexWrap: "wrap", alignItems: "end", justifyContent: "space-between", gap: "3" }),
+    title: css({ margin: "0" }),
+    count: css({ color: "muted", fontSize: "sm", margin: "0" }),
+    grid: css({
+        display: "grid",
+        gap: "4",
+        gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 16rem), 1fr))",
+        listStyle: "none",
+        padding: "0",
+        margin: "0",
+    }),
+    card: css({
+        textDecoration: "none",
+        color: "fg",
+        transitionProperty: "border-color",
+        transitionDuration: "fast",
+        _hover: { borderColor: "accent", color: "fg" },
+    }),
+    name: css({ textStyle: "title", fontSize: "xl" }),
+    tags: css({ display: "flex", flexWrap: "wrap", gap: "1.5" }),
 };
 
-/** The caller's characters, by name. */
-function Characters() {
+/** The caller's characters, as cards. */
+function CharacterList() {
     const list = createLiveQuery(rpc, "characters.list");
     return (
-        <Show when={list().length > 0} fallback={<p class={styles.hint}>No characters yet.</p>}>
-            <ul id="characters">
-                <For each={list()}>
-                    {(character) => (
-                        <li>
-                            <Link href={`/pathfinder/characters/${character.id}`}>{character.name}</Link> (
-                            {character.className} {character.level})
-                        </li>
-                    )}
-                </For>
-            </ul>
-        </Show>
+        <>
+            <p class={styles.count}>
+                {list().length === 0
+                    ? "No characters yet."
+                    : `${list().length} character${list().length === 1 ? "" : "s"}`}
+            </p>
+            <Show when={list().length > 0}>
+                <ul id="characters" class={styles.grid}>
+                    <For each={list()}>
+                        {(character) => (
+                            <li>
+                                <Link
+                                    href={`/pathfinder/characters/${character.id}`}
+                                    class={`${panel()} ${styles.card}`}
+                                >
+                                    <span class={styles.name}>{character.name}</span>
+                                    <span class={styles.tags}>
+                                        <span class={tag()}>
+                                            {character.className} {character.level}
+                                        </span>
+                                        <span class={tag({ tone: "muted" })}>
+                                            {character.prepared ? "Prepared" : "Spontaneous"}
+                                        </span>
+                                    </span>
+                                </Link>
+                            </li>
+                        )}
+                    </For>
+                </ul>
+            </Show>
+        </>
     );
 }
 
-/**
- * /pathfinder/characters: the caller's characters, with one's spellbook open under it. A
- * stand-in until the spellbook pages are ported from the old app.
- */
+/** /pathfinder/characters: the caller's characters, and a new one. */
 export default function CharactersPage() {
-    const me = createLiveQuery(rpc, "auth.me");
+    const [creating, setCreating] = createSignal(false);
     return (
         <section class={styles.page}>
             <Title>Spellbooks · numsgil.co</Title>
-            <h2>Spellbooks</h2>
-            <Loading fallback={<p>Loading…</p>}>
-                <Show
-                    when={me()}
-                    fallback={
-                        <p class={styles.hint}>
-                            <Link href="/login">Log in</Link> to keep your characters' spellbooks.
-                        </p>
-                    }
+            <div class={styles.head}>
+                <h2 class={styles.title}>Spellbooks</h2>
+                <button
+                    id="new-character"
+                    type="button"
+                    class={button({ tone: "primary" })}
+                    onClick={() => setCreating(true)}
                 >
-                    <p class={styles.hint}>Creating and editing spellbooks comes next.</p>
-                    <Characters />
-                    <Outlet />
-                </Show>
+                    <Plus size={16} aria-hidden="true" /> New character
+                </button>
+            </div>
+            <Loading fallback={<p class={styles.count}>Loading…</p>}>
+                <CharacterList />
             </Loading>
+            <Show when={creating()}>
+                <CharacterForm
+                    onClose={() => setCreating(false)}
+                    onSaved={(id) => navigate(`/pathfinder/characters/${id}`)}
+                />
+            </Show>
         </section>
     );
 }

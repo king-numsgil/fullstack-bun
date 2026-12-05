@@ -235,10 +235,12 @@ Left to port, from the Worker:
   Worker's ULIDs to codex keys through each entry's name and link. A one-off script, run at go-live after the import.
 - **Pages**, on the design system (the Worker's are Mantine): spell and feat lists with filters in the URL, detail
   modals stacking in history, characters and the spellbook. Spells and feats are ported (2026-12-05): lists with
-  the old filters in the URL, infinite scroll, entries in a dialog over the list that stacks in history. Left: the
-  characters list and the spellbook (`/pathfinder/characters/` is still a stand-in), and the spell dialog's "Add
-  to spellbook" (the old `AddToSpellbook`), which needs them. The filters' long lists are a select that adds
-  tags, where the old app had searchable multi-selects: a combobox in the design system would replace them.
+  the old filters in the URL, infinite scroll, entries in a dialog over the list that stacks in history. The
+  characters list, the spellbook and "Add to spellbook" are ported too (2026-12-05). Not carried over: the old
+  app's optimistic updates (a tap waits for the server, then the live query's refetch); worth measuring on a
+  phone under latency if it feels slow at the table. The long lists (filters, the character form's class and
+  sources) are plain selects, where the old app had searchable ones: a combobox in the design system would
+  replace them.
 - **MCP tools** for the rules, and `[[links]]` from notes to rules entries.
 - **Validate the codex on import** with a zod schema (raised 2026-11-30, not done: the import trusts the file's shape,
   as the Worker's seed did, but checks every reference).

@@ -1,12 +1,10 @@
 import { RpcError } from "@numsgil/framework/errors";
 import type { ErrorProps } from "@numsgil/framework/router";
 import { alert, button } from "@/styled-system/recipes";
-import { Link } from "@/app/router.ts";
+import { Link, type navigate } from "@/app/router.ts";
 
-/** A spell or feat that could not be shown, under its list. */
-export function EntryError(
-    props: ErrorProps & { id: string; noun: string; listPath: "/pathfinder/spells" | "/pathfinder/feats" },
-) {
+/** A spell, feat or character that could not be shown, under its list (`listPath`). */
+export function EntryError(props: ErrorProps & { id: string; noun: string; listPath: string; listName?: string }) {
     const missing = () => props.error instanceof RpcError && props.error.code === "NOT_FOUND";
     const a = alert({ tone: "danger" });
     return (
@@ -17,7 +15,9 @@ export function EntryError(
                 <button type="button" class={button({ size: "sm" })} onClick={() => props.retry()}>
                     Retry
                 </button>{" "}
-                <Link href={props.listPath}>Back to the list</Link>
+                <Link href={props.listPath as Parameters<typeof navigate>[0]}>
+                    Back to {props.listName ?? "the list"}
+                </Link>
             </span>
         </div>
     );

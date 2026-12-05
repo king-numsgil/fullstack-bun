@@ -121,7 +121,12 @@ something of the proxy.
   dialog over its list (`_parts/detail.tsx`): each history entry records in `history.state` how many steps it is
   from the list, and closing goes back that many, or replaces the entry with the list when it was reached
   another way. The text is HTML from the server (`server/rules/prose.ts`, the details' `prose` sections). Tests:
-  `tests/rules-pages.test.ts`. `characters/` is still a stand-in.
+  `tests/rules-pages.test.ts`. `characters/` holds the spellbooks: a `layout.tsx` asks visitors to log in,
+  and the list and a spellbook replace each other under it. A spellbook (`[characterId]/`) has three tabs in
+  `?tab=` (Today, the spellbook or spells known, Granted), and opens spells over itself
+  (`[characterId]/spells/[spellId]/`, the same `_parts/spell-entry.tsx` as the spell list). Changes call the
+  procedures and the page follows through the character's live query: no optimistic updates, unlike the old
+  app. Forms are plain modals (`_parts/modal.tsx`, not in history). Tests: `tests/spellbook-pages.test.ts`.
 - `app/routes/spaces/[spaceId]/page.tsx`: the space's front page (`_parts/space-home.tsx`: name, settings,
   description, pinned and top notes as cards, what changed lately), or, when a note, the editor or the members are
   open in its outlet, the breadcrumb bar above them (`_parts/space-bar.tsx`, which finds the note's parents in the
