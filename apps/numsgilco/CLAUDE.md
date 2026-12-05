@@ -2,7 +2,7 @@
 
 The user's own app (their domain is numsgil.co): spaces of Markdown notes with `[[links]]`, math and per-note
 sharing, and an MCP server (`/mcp`) whose tools show the notes to Claude as files. The Pathfinder rules are joining
-it: their tables, import and spell and feat procedures exist; characters and pages not yet. Why it is shaped this way: `docs/decisions.md`,
+it: their tables, import, spell and feat procedures, and characters with their spellbooks exist; pages not yet. Why it is shaped this way: `docs/decisions.md`,
 "The notes app" and "Pathfinder rules"; what is left: `TODO.md`, "Notes app follow-ups" and "Pathfinder rules". Notes are not only worldbuilding (also a game design
 document and physics research): keep names and features general.
 
@@ -26,6 +26,12 @@ something of the proxy.
   and levels inside it, and returns each spell's lowest matching level. Bloodlines, patrons, mysteries and
   disciplines store class levels: `levels.ts` converts in TypeScript, `SOURCE_TABLES` in SQL; keep both in step.
   Tests: `tests/rules.test.ts`, on the small codex in `tests/rules-codex.ts`.
+- `app/routes/api/(authed)/characters/`: characters and spellbooks (migration 0009), over `server/rules/characters.ts`
+  and `character-sources.ts`. A character is one casting class with slots the player enters, sources of any type (a
+  subdomain keeps its domain), spells known and prepared slots. Owner only: everyone else gets NOT_FOUND. Mutations
+  return the detail and invalidate `character:<id>` (and `characters:user:<id>` for the list). `granted` computes the
+  spells sources give now, never stored. Spellbooks reference spells and classes without `on delete`, so an import
+  that would remove one in use fails whole. Tests: `tests/characters.test.ts`.
 - `server/policies.ts`: who sees and changes what. `notesVisibleTo` / `notesEditableBy` are SQL fragments on the
   `notes` table; `requireRole` throws NOT_FOUND for non-members and FORBIDDEN for a role too low. Every query that
   returns notes, links included, goes through `notesVisibleTo`.

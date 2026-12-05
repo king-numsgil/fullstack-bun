@@ -222,13 +222,14 @@ Searches take arrays where the Worker took comma-separated strings. Not carried 
 matter less. On the real codex (a probe), sorting every spell by level or reading the last page takes about 0.1 s,
 since each spell's lowest level is computed before paging; other searches stay under 10 ms.
 
+Ported (2026-12-04): characters and spellbooks (migration 0009, `app/routes/api/(authed)/characters/`), the Worker's
+twelve routes as procedures, owner only. Live updates through `character:<id>` tags, which the Worker did not have.
+A spell or class that a spellbook uses cannot leave the codex: the import fails whole, naming the table (my choice,
+open to change: the alternative is dropping those spellbook rows on import). Deleting a domain, bloodline... that a
+character lists is not blocked (`source_id` has no foreign key, as on the Worker): it shows as "?".
+
 Left to port, from the Worker:
 
-- **Characters** (signed in, one casting class each): slots and slots used per spell level, entered by the player;
-  sources of any type (a subdomain keeps the domain it came from); spells known with the level cast at; prepared
-  slots with a `cast` flag; rest; and the spells the sources grant now (computed, never stored). Their tables are
-  not written yet. Rules may come and go in a re-import: decide what a spellbook row does when its spell leaves the
-  codex (today, the import's delete would fail on the reference).
 - **Import the Worker's spellbooks once** (decided): for each Better Auth user with a Discord account, match or
   create the numsgil.co user by Discord id, then copy characters, sources, known and prepared spells, mapping the
   Worker's ULIDs to codex keys through each entry's name and link. A one-off script, run at go-live after the import.

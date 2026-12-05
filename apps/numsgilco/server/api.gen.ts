@@ -2,8 +2,20 @@
 // it is rewritten when that folder changes (`bun run codegen`, or automatically in dev).
 
 import { guard, type ProcedureTree } from "@numsgil/framework/server";
-import authed_fs_delete_file_procedure from "@/app/routes/api/(authed)/fs/delete_file.ts";
+import authed_characters_create_procedure from "@/app/routes/api/(authed)/characters/create.ts";
 import authed_middleware from "@/app/routes/api/(authed)/_middleware.ts";
+import authed_characters_get_procedure from "@/app/routes/api/(authed)/characters/get.ts";
+import authed_characters_granted_procedure from "@/app/routes/api/(authed)/characters/granted.ts";
+import authed_characters_list_procedure from "@/app/routes/api/(authed)/characters/list.ts";
+import authed_characters_prepared_add_procedure from "@/app/routes/api/(authed)/characters/prepared/add.ts";
+import authed_characters_prepared_cast_procedure from "@/app/routes/api/(authed)/characters/prepared/cast.ts";
+import authed_characters_prepared_remove_procedure from "@/app/routes/api/(authed)/characters/prepared/remove.ts";
+import authed_characters_remove_procedure from "@/app/routes/api/(authed)/characters/remove.ts";
+import authed_characters_rest_procedure from "@/app/routes/api/(authed)/characters/rest.ts";
+import authed_characters_spells_remove_procedure from "@/app/routes/api/(authed)/characters/spells/remove.ts";
+import authed_characters_spells_set_procedure from "@/app/routes/api/(authed)/characters/spells/set.ts";
+import authed_characters_update_procedure from "@/app/routes/api/(authed)/characters/update.ts";
+import authed_fs_delete_file_procedure from "@/app/routes/api/(authed)/fs/delete_file.ts";
 import authed_fs_directory_tree_procedure from "@/app/routes/api/(authed)/fs/directory_tree.ts";
 import authed_fs_edit_file_procedure from "@/app/routes/api/(authed)/fs/edit_file.ts";
 import authed_fs_list_directory_procedure from "@/app/routes/api/(authed)/fs/list_directory.ts";
@@ -49,6 +61,24 @@ import rules_spells_search_procedure from "@/app/routes/api/rules/spells/search.
  * compile if the procedure expects more context than they provide.
  */
 export const procedures = {
+    characters: {
+        create: guard(authed_middleware, authed_characters_create_procedure),
+        get: guard(authed_middleware, authed_characters_get_procedure),
+        granted: guard(authed_middleware, authed_characters_granted_procedure),
+        list: guard(authed_middleware, authed_characters_list_procedure),
+        prepared: {
+            add: guard(authed_middleware, authed_characters_prepared_add_procedure),
+            cast: guard(authed_middleware, authed_characters_prepared_cast_procedure),
+            remove: guard(authed_middleware, authed_characters_prepared_remove_procedure),
+        },
+        remove: guard(authed_middleware, authed_characters_remove_procedure),
+        rest: guard(authed_middleware, authed_characters_rest_procedure),
+        spells: {
+            remove: guard(authed_middleware, authed_characters_spells_remove_procedure),
+            set: guard(authed_middleware, authed_characters_spells_set_procedure),
+        },
+        update: guard(authed_middleware, authed_characters_update_procedure),
+    },
     fs: {
         delete_file: guard(authed_middleware, authed_fs_delete_file_procedure),
         directory_tree: guard(authed_middleware, authed_fs_directory_tree_procedure),
