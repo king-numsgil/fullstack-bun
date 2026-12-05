@@ -46,7 +46,8 @@ reading its internals, and the boundary is clean before the real app moves in.
   testbed using `seroval` through the framework. The framework depends on the `@embedded-postgres/<platform>`
   packages directly, the only part of `embedded-postgres` it ever used.
 - **App paths stay conventions**: every command runs from the app's folder and the framework resolves `app/routes/`,
-  `server/`, `db/migrations/` and `.data/` against it, so no config was needed (see `TODO.md`).
+  `server/`, `db/migrations/` and `.data/` against it (`appRoot()`), so no config was needed. A config is worth it
+  only if an app ever needs a different layout.
 - **The dev server runs from the workspace root** (decided after the design package moved out): Bun 1.4.5 only
   watches files under the folder it runs in, so from the app's folder neither the framework nor the design
   package hot-reloaded. `numsgil-dev` starts the hot server at the root with `NUMSGIL_APP_ROOT` naming the app's
@@ -140,9 +141,9 @@ The first login method is a username and a password, built on what Bun ships (`B
 `crypto.getRandomValues`, `Bun.CookieMap`), with sessions in Postgres. No email: no verification and no password reset.
 It keeps the whole stack local, so it can be built and tested without an outside service.
 
-OAuth (Discord first) comes later, as a second way to log in to the same users and sessions. OAuth was weighed first:
-it hands password storage, recovery and abuse handling to the provider, but needs a registered redirect URL and an
-outside service to try. An app that goes to production would turn password login off and use OAuth instead.
+OAuth (Discord) was weighed first: it hands password storage, recovery and abuse handling to the provider, but needs
+a registered redirect URL and an outside service to try. It came after, as another way to log in to the same users
+and sessions.
 
 Confirmed on 2026-12-04, after weighing both together: **production logs in through Discord only**. With no email,
 a forgotten password could only be fixed by hand, and a password store is one more thing to keep safe; Discord
@@ -166,7 +167,7 @@ password routes are tested. Also decided then:
   WebSocket, since a socket's context is built when it opens.
 - **Logging out closes that session's sockets** in every tab (the RPC server groups sockets by session), rather than
   re-reading the session on every call: no tab stays logged in, at no cost per call.
-- **Tables**: `users`, `passwords` and `sessions`. OAuth will add its own accounts table next to `passwords`.
+- **Tables**: `users`, `passwords` and `sessions`; Discord later added `discord_accounts` next to `passwords`.
 
 ## Authorization (2026-11-30)
 
@@ -253,8 +254,8 @@ browser-only, so link previews see only `app/index.html`'s static head (see `TOD
 
 ## The notes app, numsgil.co (2026-12-02)
 
-`apps/numsgilco` is the user's own app, named after their domain. Notes come first; the Pathfinder rules and the MCP
-server join it later (see `TODO.md`). Its notes hold two worlds, a game design document and physics research, so
+`apps/numsgilco` is the user's own app, named after their domain. Notes came first; the MCP server and the Pathfinder
+rules joined it after (their own sections, below). Its notes hold two worlds, a game design document and physics research, so
 **nothing is specific to worldbuilding**: no entity types, just notes.
 
 - **Spaces of notes.** A space (a world, a project, a topic) has members: one owner, editors, readers. A note has a
@@ -267,7 +268,7 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   Changing a note one can read but not edit is FORBIDDEN.
 - **The server renders Markdown** with `Bun.markdown.html` and sends HTML, so readers never get the source. Raw HTML
   is escaped, link and image addresses are allow-listed (http, https, mailto), and `HTMLRewriter` turns wiki links
-  into the reader's links. The editor is a textarea with the server's rendering as preview; a richer editor is later.
+  into the reader's links. (The editor started as a textarea; it is CodeMirror now, below.)
 - **Math: Temml, with Noto Sans Math.** Temml writes MathML (about 1 KB and 0.2 ms per formula, against KaTeX's 7.7 KB
   and 0.5 ms, measured with physics formulas in a spike), which browsers draw natively with a math font. Libertinus
   Math was dropped: its large delimiters did not stretch. Fontsource's CSS for the font limits it to Latin characters,
@@ -275,7 +276,6 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
 - **Math is swapped out before Markdown**, because Bun 1.4.5's `latexMath` option does nothing and Markdown escaping
   eats TeX backslashes. `$…$` and `$$…$$` outside code become placeholders, Temml renders them after (Pandoc's rule:
   no space inside the dollars, no digit after the closing one, so `$5 and $6` stays text).
-- **Uploads were postponed** at first, then built (2026-12-02, below).
 - **Spaces and notes are identified by ULIDs**, not integers: URLs read `/spaces/01JD…/notes/01JD…`, and the id
   carries the creation time, so there is no `created_at`. The server makes them (`server/ulid.ts`, no dependency);
   Postgres checks their shape through a `ulid` domain with collation "C". Users keep the framework's integer ids.
@@ -285,7 +285,7 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   shows the spaces as cards. A space's front page has its big name and its settings (rename, role, Members); inside
   the space (a note, the editor, members) a breadcrumb bar replaces it: the space, the note's parents, the note, and
   New note. A note reads as text on the page with a rail on the right (properties, tags and who can read it, the
-  notes inside it and mentioning it); the rail will also hold its portrait. Dates read "2 Dec 2026".
+  notes inside it and mentioning it), its portrait at the top. Dates read "2 Dec 2026".
 - **The space's front page is a dashboard** (2026-12-02): under the name, a description (Markdown with links and
   math, rendered like a note's text; the owner writes it in place, like the name), the pinned notes, and the notes at
   the top of the space, as cards (tags, how many notes inside, date), with what changed lately in a rail. Owner and
@@ -295,7 +295,9 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
   the space (its notes, the renamed one included, and the description) to the new one, sections and labels kept,
   code left as written, in the same transaction. Not an edit of those notes: their dates stay. A change of case
   only rewrites nothing (links ignore case). Chosen over linking by id: the Markdown stays what it says.
-- **Stored files: an S3 bucket in dev and production, a folder in tests** (2026-12-02): Cloudflare R2 (bucket
+- **Stored files: an S3 bucket in dev and production, a folder in tests** (2026-12-02). No app folder is the same
+  in dev, tests and production (production runs from `dist/`, which every build empties), so production has
+  nowhere on disk to keep files. Cloudflare R2 (bucket
   `numsgilco-r2`, free up to 10 GB, no egress fees) through `Bun.s3`, its keys in the app's git-ignored `.env`. It
   replaced a DigitalOcean Space the same day; the code only knows S3, so either works. Tests use a folder under
   `.data/` behind the same interface, so they run offline, except one test file that checks the real bucket (write,
@@ -391,10 +393,10 @@ server join it later (see `TODO.md`). Its notes hold two worlds, a game design d
 
 ## MCP: the official SDK (2026-12-04)
 
-The MCP transport will use the official SDK (`@modelcontextprotocol/server`) rather than a hand-written protocol
+The MCP transport uses the official SDK (`@modelcontextprotocol/server`) rather than a hand-written protocol
 layer, as the user decided: one more dependency, but one less thing to get right, since the user's current MCP server
 runs on it and works with claude.ai. It already speaks protocol 2026-07-28, which is what every Anthropic client sends
-(see `TODO.md`, "MCP transport", for what was logged). Written by hand, it would have been a few hundred lines, but
+(see `docs/mcp-clients.md` for what was logged). Written by hand, it would have been a few hundred lines, but
 every protocol revision would be ours to follow.
 
 ## Zod for input schemas (2026-12-04)
@@ -418,10 +420,9 @@ The MCP endpoint's OAuth 2.1 authorization server is written in the framework, a
 library or an external identity provider. SDK v2 dropped its authorization server (frozen, Express-based, in
 `@modelcontextprotocol/server-legacy`) and points to a dedicated provider; but users, passwords, sessions, the attempt
 limiter and the origin check are already the framework's, and a library or provider would add a second idea of who
-the user is. The user's current MCP server shows the size (about 470 lines) and that claude.ai accepts it. Discord
-login, coming later, is also ours: there the app is an OAuth client, but both should end in the same sessions. The
-SDK's resource-server half (bearer verification, challenges, RFC 9728 metadata) is used as it is. What is left to
-design is in `TODO.md`, "MCP transport".
+the user is. The user's previous MCP server shows the size (about 470 lines) and that claude.ai accepts it. Discord
+login, built after, is also ours: there the app is an OAuth client, and both end in the same sessions. What is still
+open is in `TODO.md`, "MCP".
 
 ## The OAuth server's design (2026-12-04)
 
@@ -450,8 +451,8 @@ four; the rest follow from the spike and Claude's connector docs.
   cookie costs. Access tokens last an hour. Refresh tokens rotate; a spent one is kept a day, and its return ends the
   grant (no grace period: the spike saw no racing refreshes). Codes (60 s, single attempt) and pending consents
   (10 min) are kept in memory.
-- **Our own `authenticate`, not the SDK's resource-server helpers**: the check is one query, and the framework does
-  not need the SDK as a dependency until the transport exists.
+- **Our own `authenticate`, not the SDK's resource-server helpers**: the check is one query, the same lookup a
+  cookie costs, and its 401 is ours to shape.
 
 ## MCP: notes as files (2026-12-04)
 
@@ -526,8 +527,11 @@ data and seed and port its API; the interface is redone on the design system.
   table, spellbooks included. The import upserts by key, rewrites only rows that changed, rebuilds the links between
   entries, and deletes entries gone from the codex: notes and spellbooks can point at a rule and survive a re-import.
 - **Rules are public** (user): anyone can browse spells and feats, as on the Worker; characters need an account.
-- **The Worker's spellbooks are imported once** (user), matched to numsgil.co users by Discord id.
-- **The first import on production is the user's**, at go-live; until then it ran on test databases only.
+- **The Worker's spellbooks are imported once** (user), matched to numsgil.co users by Discord id
+  (`bun run import-spellbooks`, 2026-12-05). Characters keep their Worker ids, and rules are matched by name (spells
+  by link first); what cannot be matched is left out and reported rather than failing the run.
+- **The first imports on production are the user's**, at go-live: the rules ran on test databases only, the
+  spellbooks on the user's own account into the dev database.
 
 ## numsgil.co's navigation: a scope in the bar, a palette (2026-12-04)
 
