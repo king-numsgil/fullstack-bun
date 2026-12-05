@@ -54,6 +54,7 @@ import rules_feats_search_procedure from "@/app/routes/api/rules/feats/search.ts
 import rules_lookups_procedure from "@/app/routes/api/rules/lookups.ts";
 import rules_spells_get_procedure from "@/app/routes/api/rules/spells/get.ts";
 import rules_spells_search_procedure from "@/app/routes/api/rules/spells/search.ts";
+import search_procedure from "@/app/routes/api/search.ts";
 
 /**
  * Every procedure, by its place in app/routes/api/: `todos.add` is app/routes/api/todos/add.ts.
@@ -130,4 +131,5 @@ export const procedures = {
         lookups: rules_lookups_procedure,
         spells: { get: rules_spells_get_procedure, search: rules_spells_search_procedure },
     },
+    search: search_procedure,
 } satisfies ProcedureTree;

@@ -1,20 +1,23 @@
+import { ChevronDown, CircleUser, LogIn, LogOut } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
-import { AppShell, Logo, SidebarSection, ThemeToggle } from "@numsgil/design";
+import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
-import { button, sidebarLink } from "@/styled-system/recipes";
+import { button, menu, sidebarLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { Link, location, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { SpaceNotes } from "./_parts/space-notes.tsx";
 
 const styles = {
+    brand: css({ display: "flex", alignItems: "center", gap: "1", minWidth: "0" }),
     wordmark: css({
         display: "inline-flex",
         alignItems: "center",
         gap: "2",
+        flexShrink: "0",
         fontFamily: "serif",
         fontSize: "xl",
         fontWeight: "semibold",
@@ -22,12 +25,25 @@ const styles = {
         textDecoration: "none",
         whiteSpace: "nowrap",
     }),
-    // On a phone the goblin alone: the name would crowd the account's actions.
-    wordmarkText: css({ hideBelow: "sm" }),
-    whoami: css({ fontSize: "sm", color: "muted", hideBelow: "sm" }),
-    nav: css({ paddingInline: "2" }),
-    // The spaces hang under "Spaces", along a guide line like the notes' tree.
-    spaces: css({
+    // On a phone the goblin alone: the name would crowd the scope and the actions.
+    wordmarkText: css({ hideBelow: "md" }),
+    slash: css({ color: "muted", paddingInline: "1", flexShrink: "0" }),
+    // The scope's name gives way (an ellipsis) before the actions do.
+    scope: css({ minWidth: "0", maxWidth: "[22rem]", fontSize: "md" }),
+    scopeName: css({ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }),
+    chevron: css({ flexShrink: "0" }),
+    scopeLabel: css({ fontSize: "md", fontWeight: "semibold", whiteSpace: "nowrap" }),
+    nav: css({ paddingInline: "2", paddingBlock: "3", display: "grid", gap: "0.5" }),
+    heading: css({
+        textStyle: "label",
+        fontSize: "xs",
+        color: "muted",
+        margin: "0",
+        paddingInline: "3",
+        paddingBlockEnd: "1",
+    }),
+    // Entries that hang under another (characters under Spellbooks), along a guide line.
+    children: css({
         display: "grid",
         gap: "0.5",
         marginInlineStart: "3",
@@ -37,77 +53,209 @@ const styles = {
     }),
 };
 
-/** Who is logged in, with a logout button; or a link to log in. */
-function Account() {
+type Area = "notes" | "pathfinder";
+
+/** Which part of the app the page belongs to: it decides the scope and the sidebar. */
+const area = (): Area => (location().pathname.startsWith("/pathfinder") ? "pathfinder" : "notes");
+
+/** The id of the space the page is in, if any. */
+const spaceIdInPath = (): string | null => /^\/spaces\/([0-9A-Z]{26})(\/|$)/.exec(location().pathname)?.[1] ?? null;
+
+/** Literal variants: Panda only generates the CSS of variants it can read. */
+const navClass = (active: boolean) => (active ? sidebarLink({ active: true }) : sidebarLink());
+
+/**
+ * Where the page is, after the logo: the open space, Pathfinder, or Spaces (the home page).
+ * Signed in, it opens a menu of the caller's spaces and Pathfinder; a visitor only ever has
+ * Pathfinder, so it is a plain label there (and nothing on the home page).
+ */
+function Scope() {
     const me = createLiveQuery(rpc, "auth.me");
     return (
         <Loading fallback={null}>
             <Show
                 when={me()}
                 fallback={
-                    <Link href="/login" class={button({ tone: "ghost", size: "sm" })}>
-                        Log in
-                    </Link>
+                    <Show when={area() === "pathfinder"}>
+                        <span class={styles.slash} aria-hidden="true">
+                            /
+                        </span>
+                        <span class={styles.scopeLabel}>Pathfinder</span>
+                    </Show>
                 }
             >
-                <span id="whoami" class={styles.whoami}>
-                    {me()?.username}
+                <span class={styles.slash} aria-hidden="true">
+                    /
                 </span>
-                <button
-                    id="logout"
-                    type="button"
-                    class={button({ tone: "ghost", size: "sm" })}
-                    onClick={async () => {
-                        await auth.logout();
-                        navigate("/");
-                    }}
-                >
-                    Log out
-                </button>
+                <ScopeMenu />
             </Show>
         </Loading>
     );
 }
 
-/** "Spaces" (the home page), the caller's spaces under it, then the open space's notes. */
-function SpaceLinks() {
+function ScopeMenu() {
+    const spaces = createLiveQuery(rpc, "spaces.list");
+    const m = menu();
+    const openSpace = createMemo(() => spaces().find((space) => space.id === spaceIdInPath()) ?? null);
+    const current = () => (area() === "pathfinder" ? "Pathfinder" : (openSpace()?.name ?? "Spaces"));
+    return (
+        <Menu
+            id="scope"
+            label={`${current()}: switch`}
+            class={`${button({ tone: "ghost", size: "sm" })} ${styles.scope}`}
+            trigger={
+                <>
+                    <span id="scope-name" class={styles.scopeName}>
+                        {current()}
+                    </span>
+                    <ChevronDown size={16} class={styles.chevron} aria-hidden="true" />
+                </>
+            }
+        >
+            <div class={m.heading}>Spaces</div>
+            <For each={spaces()}>
+                {(space) => (
+                    <Link href={`/spaces/${space.id}`} class={m.item} current={openSpace()?.id === space.id}>
+                        {space.name}
+                    </Link>
+                )}
+            </For>
+            <Link href="/" class={m.item}>
+                All spaces
+            </Link>
+            <hr class={m.separator} />
+            <Link href="/pathfinder/spells" class={m.item} current={area() === "pathfinder"}>
+                Pathfinder
+            </Link>
+        </Menu>
+    );
+}
+
+/** An icon: a menu with who is logged in and Log out; or a link to log in. */
+function Account() {
     const me = createLiveQuery(rpc, "auth.me");
+    const m = menu();
+    return (
+        <Loading fallback={null}>
+            <Show
+                when={me()}
+                fallback={
+                    <Link
+                        id="login-link"
+                        href="/login"
+                        class={button({ tone: "ghost", size: "icon" })}
+                        aria-label="Log in"
+                        title="Log in"
+                    >
+                        <LogIn size={18} aria-hidden="true" />
+                    </Link>
+                }
+            >
+                <Menu
+                    id="account"
+                    label="Account"
+                    align="end"
+                    class={button({ tone: "ghost", size: "icon" })}
+                    trigger={<CircleUser size={18} aria-hidden="true" />}
+                >
+                    <div class={m.heading}>Signed in as</div>
+                    <div id="whoami" class={css({ paddingInline: "2.5", paddingBlockEnd: "1", fontSize: "sm" })}>
+                        {me()?.username}
+                    </div>
+                    <hr class={m.separator} />
+                    <button
+                        id="logout"
+                        type="button"
+                        class={m.item}
+                        onClick={async () => {
+                            await auth.logout();
+                            navigate("/");
+                        }}
+                    >
+                        <LogOut size={16} aria-hidden="true" /> Log out
+                    </button>
+                </Menu>
+            </Show>
+        </Loading>
+    );
+}
+
+/** The command palette's answers, as links. */
+async function searchEverything(text: string): Promise<PaletteGroup[]> {
+    const found = await rpc.api.search({ text });
+    return [
+        { title: "Spaces", items: found.spaces.map((space) => ({ href: `/spaces/${space.id}`, label: space.name })) },
+        {
+            title: "Notes",
+            items: found.notes.map((note) => ({
+                href: `/spaces/${note.spaceId}/notes/${note.id}`,
+                label: note.title,
+                hint: note.spaceName,
+            })),
+        },
+        {
+            title: "Characters",
+            items: found.characters.map((character) => ({
+                href: `/pathfinder/characters/${character.id}`,
+                label: character.name,
+                hint: `${character.className} ${character.level}`,
+            })),
+        },
+        {
+            title: "Spells",
+            items: found.spells.map((spell) => ({
+                href: `/pathfinder/spells/${spell.id}`,
+                label: spell.name,
+                hint: spell.school ?? undefined,
+            })),
+        },
+        {
+            title: "Feats",
+            items: found.feats.map((feat) => ({
+                href: `/pathfinder/feats/${feat.id}`,
+                label: feat.name,
+                hint: feat.types.join(", "),
+            })),
+        },
+    ];
+}
+
+/** Pathfinder's sidebar: the rules, and the caller's characters under Spellbooks. */
+function PathfinderLinks() {
+    const me = createLiveQuery(rpc, "auth.me");
+    const under = (path: string) => location().pathname.startsWith(path);
     return (
         <>
-            <SidebarSection>
-                <Link href="/" class={sidebarLink()}>
-                    Spaces
-                </Link>
-                <Loading fallback={null}>
-                    <Show when={me()}>
-                        <SpaceList />
-                    </Show>
-                </Loading>
-            </SidebarSection>
+            <Link href="/pathfinder/spells" class={navClass(under("/pathfinder/spells"))}>
+                Spells
+            </Link>
+            <Link href="/pathfinder/feats" class={navClass(under("/pathfinder/feats"))}>
+                Feats
+            </Link>
+            <Link href="/pathfinder/characters" class={navClass(location().pathname === "/pathfinder/characters")}>
+                Spellbooks
+            </Link>
             <Loading fallback={null}>
                 <Show when={me()}>
-                    <OpenSpace />
+                    <CharacterLinks />
                 </Show>
             </Loading>
         </>
     );
 }
 
-/** The caller's spaces; the open one is marked even while one of its notes is. */
-function SpaceList() {
-    const spaces = createLiveQuery(rpc, "spaces.list");
-    const inside = (id: string) => location().pathname.startsWith(`/spaces/${id}/`);
+function CharacterLinks() {
+    const characters = createLiveQuery(rpc, "characters.list");
     return (
-        <Show when={spaces().length > 0}>
-            <div class={styles.spaces}>
-                <For each={spaces()}>
-                    {(space) => (
-                        // Literal variants: Panda only generates the CSS of variants it can read.
+        <Show when={characters().length > 0}>
+            <div class={styles.children}>
+                <For each={characters()}>
+                    {(character) => (
                         <Link
-                            href={`/spaces/${space.id}`}
-                            class={inside(space.id) ? sidebarLink({ active: true }) : sidebarLink()}
+                            href={`/pathfinder/characters/${character.id}`}
+                            class={navClass(location().pathname.startsWith(`/pathfinder/characters/${character.id}`))}
                         >
-                            {space.name}
+                            {character.name}
                         </Link>
                     )}
                 </For>
@@ -116,27 +264,49 @@ function SpaceList() {
     );
 }
 
-/** The open space's notes, under its name. */
-function OpenSpace() {
+/** The notes' sidebar: inside a space, its notes; elsewhere, the caller's spaces. */
+function NotesLinks() {
     const spaces = createLiveQuery(rpc, "spaces.list");
-    /** The space the page is in, if it is one of the caller's. */
-    const openSpace = createMemo(() => {
-        const id = /^\/spaces\/([0-9A-Z]{26})(\/|$)/.exec(location().pathname)?.[1];
-        return spaces().find((space) => space.id === id) ?? null;
-    });
+    const openSpace = createMemo(() => spaces().find((space) => space.id === spaceIdInPath()) ?? null);
     return (
-        <Show when={openSpace()}>
+        <Show
+            when={openSpace()}
+            fallback={
+                <>
+                    <h2 class={styles.heading}>Spaces</h2>
+                    <For each={spaces()}>
+                        {(space) => (
+                            <Link href={`/spaces/${space.id}`} class={sidebarLink()}>
+                                {space.name}
+                            </Link>
+                        )}
+                    </For>
+                </>
+            }
+        >
             {(space) => (
-                <SidebarSection title={space().name}>
-                    {/* A space just left, or a hiccup: the sidebar stays, the page reports it. */}
-                    <Errored fallback={null}>
-                        <Loading fallback={null}>
-                            <SpaceNotes spaceId={space().id} />
-                        </Loading>
-                    </Errored>
-                </SidebarSection>
+                // A space just left, or a hiccup: the sidebar stays, the page reports it.
+                <Errored fallback={null}>
+                    <Loading fallback={null}>
+                        <SpaceNotes spaceId={space().id} />
+                    </Loading>
+                </Errored>
             )}
         </Show>
+    );
+}
+
+/** What the sidebar holds: the area's own content. Visitors only have Pathfinder. */
+function Sidebar() {
+    const me = createLiveQuery(rpc, "auth.me");
+    return (
+        <nav class={styles.nav} aria-label="Main">
+            <Loading fallback={null}>
+                <Show when={me() && area() === "notes"} fallback={<PathfinderLinks />}>
+                    <NotesLinks />
+                </Show>
+            </Loading>
+        </nav>
     );
 }
 
@@ -148,23 +318,28 @@ export default function RootLayout() {
             <Title>numsgil.co</Title>
             <AppShell
                 brand={
-                    <Link href="/" class={styles.wordmark} aria-label="numsgil.co">
-                        {/* The name hides on phones: the label keeps the link named. */}
-                        <Logo height={26} />
-                        <span class={styles.wordmarkText}>numsgil.co</span>
-                    </Link>
+                    <div class={styles.brand}>
+                        <Link href="/" class={styles.wordmark} aria-label="numsgil.co">
+                            {/* The name hides on phones: the label keeps the link named. */}
+                            <Logo height={26} />
+                            <span class={styles.wordmarkText}>numsgil.co</span>
+                        </Link>
+                        <Scope />
+                    </div>
                 }
                 actions={
                     <>
+                        <CommandPalette
+                            search={searchEverything}
+                            // Built from the search's ids in searchEverything, on known routes.
+                            go={(href) => navigate(href as Parameters<typeof navigate>[0])}
+                            placeholder="Spaces, notes, spells, feats…"
+                        />
                         <Account />
                         <ThemeToggle />
                     </>
                 }
-                sidebar={
-                    <nav class={styles.nav} aria-label="Main">
-                        <SpaceLinks />
-                    </nav>
-                }
+                sidebar={<Sidebar />}
             >
                 <Outlet fallback={<p>Loading…</p>} />
             </AppShell>

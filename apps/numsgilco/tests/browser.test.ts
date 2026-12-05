@@ -152,15 +152,20 @@ test("the editor completes [[links]] from the space's titles, and Ctrl+S saves",
 });
 
 test("the owner renames the space from the pencil next to its name", async () => {
-    await clickText("#app-sidebar a", "Physics");
-    await waitFor(`location.pathname === "/spaces/${spaceId}" && !!${q("#space-home")}`);
+    // Through the scope switcher in the bar: the menu opens under it, the space is in it.
+    await click("#scope-button");
+    await waitFor(`${q("#scope")}.matches(":popover-open")`);
+    await clickText("#scope a", "Physics");
+    await waitFor(
+        `location.pathname === "/spaces/${spaceId}" && !!${q("#space-home")} && !${q("#scope")}.matches(":popover-open")`,
+    );
     await click("#space-rename");
     await waitFor(`${q("#space-rename-dialog")}.open && ${q("#space-rename-input")}.value === "Physics"`);
     await type("#space-rename-input", "Physics research");
     await click("#space-rename-save");
-    // The dialog closes; the header, the sidebar and the tab title follow.
+    // The dialog closes; the header, the scope in the bar and the tab title follow.
     await waitFor(
-        `!${q("#space-rename-dialog")}.open && ${q("#space-name")}.textContent === "Physics research" && [...document.querySelectorAll("#app-sidebar a")].some((a) => a.textContent === "Physics research") && document.title.startsWith("Physics research")`,
+        `!${q("#space-rename-dialog")}.open && ${q("#space-name")}.textContent === "Physics research" && ${q("#scope-name")}.textContent === "Physics research" && document.title.startsWith("Physics research")`,
     );
     // An empty name is refused, and the dialog stays open with the error.
     await click("#space-rename");
@@ -424,15 +429,36 @@ test("a reader sees only what is shared with them, without edit controls", async
     await waitFor(`${q("#note-error")}?.textContent.includes("no such note")`);
 });
 
+test("Ctrl+K searches everything the caller may open; Enter goes to the selected result", async () => {
+    await view.navigate(new URL("/", server.url).href);
+    await waitFor(`!!${q("#palette-button")} && !${q("#palette")}.open`);
+    await view.press("k", { modifiers: ["Control"] });
+    await waitFor(`${q("#palette")}.open && document.activeElement === ${q("#palette-input")}`);
+    await type("#palette-input", "hamil");
+    await waitFor(
+        `${q("#palette-option-0")}?.textContent.startsWith("Hamiltonian") && ${q("#palette-option-0")}.getAttribute("aria-selected") === "true"`,
+    );
+    await view.press("Enter");
+    await waitFor(`!${q("#palette")}.open && location.pathname.startsWith("/spaces/${spaceId}/notes/")`);
+    await waitFor(`${q("#scope-name")}?.textContent === "Physics research"`);
+
+    // Nothing found says so; Escape closes it.
+    await click("#palette-button");
+    await type("#palette-input", "zzzz no such thing");
+    await waitFor(`${q("#palette-results")}.textContent.includes("Nothing by that name")`);
+    await view.press("Escape");
+    await waitFor(`!${q("#palette")}.open`);
+});
+
 test("the shell: a sidebar column on wide screens, a drawer behind the menu on phones", async () => {
     const sidebarShown = `getComputedStyle(${q("#app-sidebar")}).visibility === "visible"`;
     const menu = '[aria-controls="app-sidebar"]';
 
     await view.resize(1280, 800);
-    // Inside a space (on one of its notes), its link in the sidebar is marked.
+    // Inside a space (on one of its notes), the bar names it and the sidebar holds its notes.
     await waitFor(`${sidebarShown} && getComputedStyle(${q(menu)}).display === "none"`);
     await waitFor(
-        `[...document.querySelectorAll("#app-sidebar a")].find((a) => a.textContent === "Physics research")?.className.includes("active_true")`,
+        `${q("#scope-name")}.textContent === "Physics research" && !!${q('#app-sidebar a[href*="/notes/"]')}`,
     );
 
     await view.resize(390, 844);
@@ -440,8 +466,8 @@ test("the shell: a sidebar column on wide screens, a drawer behind the menu on p
     await click(menu);
     await waitFor(`${sidebarShown} && ${q(menu)}.getAttribute("aria-expanded") === "true"`);
     // Following a link closes the drawer.
-    await clickText("#app-sidebar a", "Spaces");
-    await waitFor(`location.pathname === "/" && !(${sidebarShown})`);
+    await click(`#app-sidebar a[href*="/notes/"]`);
+    await waitFor(`location.pathname.includes("/notes/") && !(${sidebarShown})`);
     // So does Escape.
     await click(menu);
     await waitFor(sidebarShown);

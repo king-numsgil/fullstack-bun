@@ -65,8 +65,8 @@ docs/, TODO.md        Decisions and open work, for the whole repo
 
 - **The design system** is a Panda design system: `bun run lib` in `packages/design/` (an app's `bun run design`)
   generates its `styled-system/` and `dist/panda/` (both git-ignored), and an app's `panda.config.ts` says
-  `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Logo, ThemeToggle, applyStoredTheme,
-  setTheme...) and `@numsgil/design/fonts`; recipes and `css()` still come from the app's own `@/styled-system/...`.
+  `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Logo, ThemeToggle, AppShell, Menu,
+  CommandPalette, applyStoredTheme, setTheme...) and `@numsgil/design/fonts`; icons come from `@lucide/solid`; recipes and `css()` still come from the app's own `@/styled-system/...`.
   The favicon links in an app's `index.html` name `@numsgil/design/assets/...` directly.
 - **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
   `numsgil-set-role`), called from an app's scripts. They run from the app's folder: `app/routes/`, `server/`,
@@ -200,6 +200,9 @@ rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-
   checks the transpiled page source and fails otherwise (an outlet rendered by another file's component is not seen).
 - **Route params**: `RouteProps<P>` and `LoadArgs<P>` take the page's whole URL pattern (`"/todos/:id"`), parents
   included. A wrong param name fails `bun check` (reported in `app/routes.gen.ts`, at the route).
+- **Links**: `<Link href class id title aria-label current>`, nothing else (other hyphenated attributes type-check
+  but are dropped). It marks itself `aria-current="page"` on its exact URL; `current` overrides that (a space's link
+  while one of its notes is open).
 - **Preloading**: routes with children download when idle, the others on hover/focus; the build preloads the "/"
   page from the HTML.
 - **Scrolling**: a navigation starts at the top; Back, Forward and a reload return to where the page was, once it has

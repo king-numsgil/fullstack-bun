@@ -1,0 +1,53 @@
+import { createSignal } from "solid-js";
+import { CommandPalette, Menu, type PaletteGroup } from "@numsgil/design";
+import { css } from "@/styled-system/css";
+import { menu, panel } from "@/styled-system/recipes";
+
+const styles = {
+    row: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "3" }),
+    hint: css({ color: "muted", fontSize: "sm", margin: "0" }),
+};
+
+const PLACES = ["The Salt Marches", "Hollowmere", "The Ashen Court", "Greywater Keep", "Thornwick"];
+const PEOPLE = ["Aldric the Pale", "Mother Sorrel", "Captain Ines Vey"];
+
+/** What the demo palette finds: names that contain the text. */
+async function searchDemo(text: string): Promise<PaletteGroup[]> {
+    const match = (name: string) => name.toLowerCase().includes(text.toLowerCase());
+    const href = (name: string) => `#${name.toLowerCase().replace(/\W+/g, "-")}`;
+    return [
+        { title: "Places", items: PLACES.filter(match).map((name) => ({ href: href(name), label: name })) },
+        {
+            title: "People",
+            items: PEOPLE.filter(match).map((name) => ({ href: href(name), label: name, hint: "NPC" })),
+        },
+    ];
+}
+
+/** Menu (a dropdown under its button) and CommandPalette (Ctrl+K, search everything). */
+export function Menus() {
+    const m = menu();
+    const [picked, setPicked] = createSignal("nothing yet");
+    return (
+        <section class={panel()}>
+            <h3>Menus</h3>
+            <div class={styles.row}>
+                <Menu id="sg-menu" trigger="The Salt Marches ▾">
+                    <div class={m.heading}>Spaces</div>
+                    <a class={m.item} href="#salt" aria-current="page">
+                        The Salt Marches
+                    </a>
+                    <a class={m.item} href="#hollow">
+                        Hollowmere
+                    </a>
+                    <hr class={m.separator} />
+                    <button type="button" class={m.item} onClick={() => setPicked("New space")}>
+                        New space <span class={m.hint}>N</span>
+                    </button>
+                </Menu>
+                <CommandPalette search={searchDemo} go={(href) => setPicked(href)} placeholder="Places, people…" />
+                <p class={styles.hint}>Picked: {picked()}. The palette also opens with Ctrl+K.</p>
+            </div>
+        </section>
+    );
+}

@@ -107,8 +107,15 @@ something of the proxy.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`
   domain (collation "C", so they sort by creation). A note's `createdAt` comes from its id (`ulidTime`). Users keep
   the framework's integer ids.
-- `app/routes/layout.tsx`: the `AppShell`. Its sidebar lists the caller's spaces and, inside one, that space's notes
-  (`_parts/space-notes.tsx`: filter, tags, tree).
+- `app/routes/layout.tsx`: the `AppShell`. The page's area comes from its URL: `/pathfinder/...` or the notes. The
+  bar holds the goblin, the scope (a `Menu`: the open space, "Pathfinder" or "Spaces", switching between them;
+  signed in only), then icons: the command palette, the account menu, the theme. The sidebar holds the area's
+  content only: inside a space its notes (`_parts/space-notes.tsx`: filter, tags, tree), on the home page the
+  spaces, in Pathfinder its links and the caller's characters. Visitors only ever get Pathfinder's sidebar, and
+  never see Spaces. The palette asks `rpc.api.search` (`server/search.ts`: names only, notes through
+  `notesVisibleTo`) and builds each result's link in `searchEverything`.
+- `app/routes/pathfinder/`: spells, feats and characters. Stand-ins for now (TODO.md, "Pathfinder rules"): each list
+  page renders `<Outlet />`, where its entry opens.
 - `app/routes/spaces/[spaceId]/page.tsx`: the space's front page (`_parts/space-home.tsx`: name, settings,
   description, pinned and top notes as cards, what changed lately), or, when a note, the editor or the members are
   open in its outlet, the breadcrumb bar above them (`_parts/space-bar.tsx`, which finds the note's parents in the

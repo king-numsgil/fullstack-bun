@@ -131,6 +131,14 @@ test("the login page, in a browser: Discord, then back logged in; a refusal says
 
         await view.evaluate("(document.querySelector('#logout').click(), true)");
         await waitFor(view, "!document.querySelector('#whoami')");
+        // A visitor: a login icon, no scope to switch, and Pathfinder in the sidebar, never Spaces.
+        await waitFor(
+            view,
+            `!!document.querySelector('#login-link') && !document.querySelector('#scope-button') && [...document.querySelectorAll('#app-sidebar a')].map((a) => a.textContent).join() === "Spells,Feats,Spellbooks"`,
+        );
+        expect(await view.evaluate("document.querySelector('#app-sidebar').textContent.includes('Spaces')")).toBe(
+            false,
+        );
         fakeDiscord.account = "deny";
         await view.navigate(new URL("/login", server.url).href);
         await waitFor(view, "!!document.querySelector('#login-discord')");

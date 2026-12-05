@@ -295,10 +295,19 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
      * A link to a route. A plain click navigates in place; ctrl/cmd/shift-click and
      * middle-click still open a new tab or window, as with any link. It carries
      * `aria-current="page"` while its page is shown (handy for styling the active
-     * link), and starts downloading the target's code on hover or focus.
+     * link), and starts downloading the target's code on hover or focus. `current` overrides
+     * when it counts as shown (a space's link while one of its notes is open).
      */
-    function Link(props: { href: AppHref; class?: string; children?: SolidElement }) {
-        const isCurrent = () => new URL(props.href, location.href).pathname === current().pathname;
+    function Link(props: {
+        href: AppHref;
+        class?: string;
+        id?: string;
+        title?: string;
+        "aria-label"?: string;
+        current?: boolean;
+        children?: SolidElement;
+    }) {
+        const isCurrent = () => props.current ?? new URL(props.href, location.href).pathname === current().pathname;
 
         function onClick(event: MouseEvent) {
             const plain = event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -313,6 +322,9 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
             <a
                 href={props.href}
                 class={props.class}
+                id={props.id}
+                title={props.title}
+                aria-label={props["aria-label"]}
                 aria-current={isCurrent() ? "page" : undefined}
                 onClick={onClick}
                 onMouseEnter={() => preload(props.href)}

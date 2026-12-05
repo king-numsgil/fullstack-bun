@@ -7,6 +7,7 @@ import type { GrantedSpell } from "@/server/rules/character-sources.ts";
 import type { CharacterDetail, CharacterSummary } from "@/server/rules/characters.ts";
 import { importRules } from "@/server/rules/import.ts";
 import { buildRows } from "@/server/rules/rows.ts";
+import type { SearchResults } from "@/server/search.ts";
 import { startServer } from "../server.ts";
 import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 import { group, smallCodex } from "./rules-codex.ts";
@@ -61,6 +62,34 @@ test("characters need an account", async () => {
     expect(
         await status(null, "characters.create", { name: "X", classId: "class:wizard", level: 1, prepared: true }),
     ).toBe(401);
+});
+
+test("the command palette finds rules for anyone, and characters for their owner only", async () => {
+    await wizard(owner, "Seelah of the Gate");
+    const found = async (user: TestUser | null, text: string) => {
+        const response = await call(server.url, user, "search", { text });
+        expect(response.status).toBe(200);
+        return (await response.json()) as SearchResults;
+    };
+
+    // Rules are public. Names that start with the text come before the rest, shortest first.
+    const visitor = await found(null, "gate");
+    expect(visitor.spells.map((spell) => spell.name)).toEqual(["Gate"]);
+    expect(visitor.characters).toEqual([]);
+    expect((await found(null, "e")).spells.map((spell) => spell.name)).toEqual([
+        "Elemental Body IV",
+        "Gate",
+        "Fireball",
+    ]);
+    expect((await found(null, "focus")).feats).toEqual([
+        { id: "feat:weapon-focus", name: "Weapon Focus", types: expect.any(Array) },
+    ]);
+
+    expect((await found(owner, "gate")).characters).toEqual([
+        expect.objectContaining({ name: "Seelah of the Gate", className: "Wizard", level: 7 }),
+    ]);
+    expect((await found(other, "gate")).characters).toEqual([]);
+    expect(await status(null, "search", { text: "  " })).toBe(400);
 });
 
 test("a character is its owner's alone", async () => {

@@ -173,6 +173,31 @@ test("search finds only what the caller may read", async () => {
     expect(await titles(owner, "%")).toEqual([]);
 });
 
+test("the command palette finds only the spaces and notes the caller may open", async () => {
+    interface Found {
+        spaces: { name: string }[];
+        notes: { title: string; spaceName: string }[];
+        characters: unknown[];
+    }
+    const found = (user: TestUser | null, text: string) => as<Found>(user, "search", { text });
+    const titles = async (user: TestUser | null, text: string) =>
+        (await found(user, text)).notes.map((note) => note.title).sort();
+
+    expect(await titles(owner, "o")).toEqual(["Handout", "Public lore", "Secret plot"]);
+    expect(await titles(reader, "o")).toEqual(["Handout", "Public lore"]);
+    expect(await titles(other, "o")).toEqual(["Public lore"]);
+    expect(await titles(outsider, "o")).toEqual([]);
+    expect((await found(reader, "lore")).notes).toEqual([
+        expect.objectContaining({ title: "Public lore", spaceName: "Aldor" }),
+    ]);
+    // Spaces: members only. Visitors get none of it, and no error (spells and feats are public).
+    expect((await found(reader, "ald")).spaces.map((space) => space.name)).toEqual(["Aldor"]);
+    expect((await found(outsider, "ald")).spaces).toEqual([]);
+    expect(await found(null, "ald")).toMatchObject({ spaces: [], notes: [], characters: [] });
+    // LIKE wildcards are literal.
+    expect(await titles(owner, "%")).toEqual([]);
+});
+
 test("readers cannot write, and only the owner manages members", async () => {
     expect(await outcome(reader, "notes.create", { spaceId, fields: fields("Mine") })).toBe("FORBIDDEN");
     expect(await outcome(reader, "notes.update", { noteId: ids["Public lore"], fields: fields("Public lore") })).toBe(

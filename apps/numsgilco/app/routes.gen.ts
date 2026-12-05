@@ -32,6 +32,45 @@ export const routeTree = [
                 component: lazy(() => import("./routes/oauth/consent/page.tsx")),
             }),
             route({
+                path: "pathfinder/characters",
+                fullPath: "/pathfinder/characters",
+                component: lazy(() => import("./routes/pathfinder/characters/page.tsx")),
+                page: true,
+                children: [
+                    route({
+                        path: ":characterId",
+                        fullPath: "/pathfinder/characters/:characterId",
+                        component: lazy(() => import("./routes/pathfinder/characters/[characterId]/page.tsx")),
+                    }),
+                ],
+            }),
+            route({
+                path: "pathfinder/feats",
+                fullPath: "/pathfinder/feats",
+                component: lazy(() => import("./routes/pathfinder/feats/page.tsx")),
+                page: true,
+                children: [
+                    route({
+                        path: ":featId",
+                        fullPath: "/pathfinder/feats/:featId",
+                        component: lazy(() => import("./routes/pathfinder/feats/[featId]/page.tsx")),
+                    }),
+                ],
+            }),
+            route({
+                path: "pathfinder/spells",
+                fullPath: "/pathfinder/spells",
+                component: lazy(() => import("./routes/pathfinder/spells/page.tsx")),
+                page: true,
+                children: [
+                    route({
+                        path: ":spellId",
+                        fullPath: "/pathfinder/spells/:spellId",
+                        component: lazy(() => import("./routes/pathfinder/spells/[spellId]/page.tsx")),
+                    }),
+                ],
+            }),
+            route({
                 path: "spaces/:spaceId",
                 fullPath: "/spaces/:spaceId",
                 component: lazy(() => import("./routes/spaces/[spaceId]/page.tsx")),

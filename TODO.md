@@ -234,7 +234,11 @@ Left to port, from the Worker:
   create the numsgil.co user by Discord id, then copy characters, sources, known and prepared spells, mapping the
   Worker's ULIDs to codex keys through each entry's name and link. A one-off script, run at go-live after the import.
 - **Pages**, on the design system (the Worker's are Mantine): spell and feat lists with filters in the URL, detail
-  modals stacking in history, characters and the spellbook.
+  modals stacking in history, characters and the spellbook. The shell is ready for them (2026-12-04): Pathfinder is
+  an area under `/pathfinder/` with its own sidebar (Spells, Feats, Spellbooks and the caller's characters), and
+  the command palette finds spells, feats and characters. The pages there now are stand-ins: a spell, feat or
+  character shown plainly under a list page that says the list comes next. Each list page renders `<Outlet />`
+  where its entry opens, ready for the Worker's detail-over-list pattern.
 - **MCP tools** for the rules, and `[[links]]` from notes to rules entries.
 - **Validate the codex on import** with a zod schema (raised 2026-11-30, not done: the import trusts the file's shape,
   as the Worker's seed did, but checks every reference).
@@ -329,9 +333,14 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 - **Numsgil has few interactive components.** It covers tokens, plain elements and CSS-only recipes (`button`,
   `field`, `panel`, `tag`, `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`). The one piece with behavior is
-  `dialog`, a recipe for the platform's modal `<dialog>`. Menus, dropdowns, tooltips, tabs, toasts and comboboxes do
-  not exist yet. Even `toggleSwitch` is only a style; the page handles the click. Components now have a home,
-  `packages/design/components/` (so far `Logo` and `ThemeToggle`).
+  `dialog`, a recipe for the platform's modal `<dialog>`. Since 2026-12-04 there are `Menu` (a dropdown, a
+  `popover` placed under its button by script) and `CommandPalette` (a modal `<dialog>` with a combobox), both on
+  the `menu` recipe. Tooltips, tabs, toasts and general comboboxes do not exist yet. Even `toggleSwitch` is only a
+  style; the page handles the click. Components live in `packages/design/components/`. Icons are `@lucide/solid`
+  (its Solid 2 package); the three hand-drawn ones in `icons.tsx` predate it and could move to Lucide.
+- **`Menu` and `CommandPalette` place and search by script**: CSS anchor positioning would place the menu without
+  measuring; browser support not checked. The palette's ids are fixed (`palette`,
+  `palette-input`...), so a page holds one.
 - **A separate component package** (`@numsgil/ui`, a Panda design system extending `@numsgil/design`) once there are
   enough components to justify it. Panda supports design systems that extend each other; not tried.
 - **Leaning toward platform primitives, built as they are needed** rather than as a full kit up front.

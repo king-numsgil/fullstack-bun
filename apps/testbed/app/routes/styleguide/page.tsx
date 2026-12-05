@@ -5,6 +5,7 @@ import { panel, tag } from "@/styled-system/recipes";
 import { Buttons, Fields, Status } from "./_parts/controls.tsx";
 import { Dialog } from "./_parts/dialog.tsx";
 import { Initiative } from "./_parts/initiative.tsx";
+import { Menus } from "./_parts/menus.tsx";
 import { Palette, Type } from "./_parts/palette.tsx";
 import { Sidebar } from "./_parts/sidebar.tsx";
 
@@ -67,6 +68,7 @@ export default function StyleGuide() {
                 <Fields />
                 <Status />
                 <Dialog />
+                <Menus />
                 <Sidebar />
                 <Type />
             </div>

@@ -53,6 +53,13 @@ export function Buttons() {
                 <button type="button" class={button({ tone: "ghost", size: "sm" })} aria-label="Menu">
                     <MenuIcon />
                 </button>
+                {/* size "icon": square, for an icon alone (the bar's search, account and theme). */}
+                <button type="button" class={button({ tone: "ghost", size: "icon" })} aria-label="Rename">
+                    <PencilIcon size={18} />
+                </button>
+                <button type="button" class={button({ size: "icon" })} aria-label="Menu">
+                    <MenuIcon />
+                </button>
                 <button type="button" class={button({ tone: "ghost", size: "sm" })} aria-label="Expand">
                     <ChevronIcon />
                 </button>

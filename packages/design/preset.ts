@@ -9,6 +9,7 @@ import { button } from "./recipes/button.ts";
 import { dataTable } from "./recipes/data-table.ts";
 import { dialog } from "./recipes/dialog.ts";
 import { field } from "./recipes/field.ts";
+import { menu } from "./recipes/menu.ts";
 import { meter } from "./recipes/meter.ts";
 import { navLink } from "./recipes/nav-link.ts";
 import { panel } from "./recipes/panel.ts";
@@ -28,7 +29,7 @@ import { textStyles } from "./type.ts";
  * defined here can be used, so the palette and scales stay the system's own.
  *
  * Recipes reach apps as `@/styled-system/recipes` (`button`, `bareButton`, `field`, `panel`, `tag`,
- * `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`, `sidebarLink`, `dialog`), and this package's
+ * `alert`, `toggleSwitch`, `dataTable`, `meter`, `navLink`, `sidebarLink`, `dialog`, `menu`), and this package's
  * components as `@numsgil/design/recipes`. The app also needs the fonts
  * (`@numsgil/design/fonts`). The `/styleguide` page shows all of it.
  */
@@ -43,6 +44,6 @@ export const numsgil = definePreset({
         semanticTokens: { colors, shadows },
         textStyles,
         recipes: { button, bareButton, panel, tag, toggleSwitch, dataTable, navLink, sidebarLink },
-        slotRecipes: { field, alert, meter, dialog },
+        slotRecipes: { field, alert, meter, dialog, menu },
     },
 });

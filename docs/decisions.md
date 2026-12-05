@@ -528,3 +528,21 @@ data and seed and port its API; the interface is redone on the design system.
 - **Rules are public** (user): anyone can browse spells and feats, as on the Worker; characters need an account.
 - **The Worker's spellbooks are imported once** (user), matched to numsgil.co users by Discord id.
 - **The first import on production is the user's**, at go-live; until then it ran on test databases only.
+
+## numsgil.co's navigation: a scope in the bar, a palette (2026-12-04)
+
+Spaces filled the sidebar (the list of spaces, then the open space's filter, tags and tree), and Pathfinder needed
+room too. Options weighed with the user: stacking everything, a Notes/Pathfinder switch with one sidebar each, an
+icon rail, Pathfinder as a "place" beside the spaces, a scope switcher in the bar, a command palette, two sites. The
+user chose **the scope switcher with a command palette**:
+
+- **The bar says where you are**: after the goblin, the open space's name, "Pathfinder" or "Spaces", which opens a
+  menu of the caller's spaces, "All spaces" and Pathfinder. The sidebar only holds the area's own content: the open
+  space's notes, the list of spaces on the home page, or Pathfinder's links.
+- **Visitors never see Spaces** (user): no switcher, and their sidebar is Pathfinder's, since the rules are public.
+- **Ctrl+K searches everything the caller may open** by name (`search` procedure: spaces, notes through
+  `notesVisibleTo`, characters, spells, feats; six of each, exact and prefix matches first).
+- **The bar's actions are icons** (user): search, the account (a menu with the name and Log out, or a log-in icon)
+  and the theme. Icons come from `@lucide/solid` (user), Lucide's package for Solid 2.
+- Pathfinder lives under `/pathfinder/`. Menu, palette and the icon button size are the design system's, so every
+  app can use them.

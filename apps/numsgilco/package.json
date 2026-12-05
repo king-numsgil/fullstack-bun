@@ -39,6 +39,7 @@
         "@lezer/rust": "^1.0.3",
         "@lezer/xml": "^1.0.6",
         "@lezer/yaml": "^1.0.4",
+        "@lucide/solid": "^1.87.0",
         "@numsgil/design": "workspace:*",
         "@numsgil/framework": "workspace:*",
         "@solidjs/meta": "^2.0.0",

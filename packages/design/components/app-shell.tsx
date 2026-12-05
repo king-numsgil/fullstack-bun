@@ -19,7 +19,7 @@ const styles = {
         borderBottomColor: "line",
         md: { paddingInline: "4" },
     }),
-    menu: css({ md: { display: "none" } }),
+    menu: css({ flexShrink: "0", md: { display: "none" } }),
     // On a narrow bar the brand gives way (clipped) rather than running under the actions.
     brand: css({ display: "flex", alignItems: "center", minWidth: "0", overflow: "hidden" }),
     actions: css({

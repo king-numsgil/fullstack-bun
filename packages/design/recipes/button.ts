@@ -109,7 +109,7 @@ export const buttonBase = defineStyles({
 /**
  * `button({ tone, size })`. `secondary` is what a plain `<button>` already looks like;
  * use `primary` for the one main action on a screen, `danger` for destroying things,
- * `ghost` for quiet actions (Cancel, Log out).
+ * `ghost` for quiet actions (Cancel, Log out). `size: "icon"` is a square button around an icon.
  */
 export const button = defineRecipe({
     className: "button",
@@ -141,6 +141,8 @@ export const button = defineRecipe({
         size: {
             sm: { paddingBlock: "1", paddingInline: "2.5" },
             md: {},
+            // Square, for an icon alone (an 18 px icon makes it 30 px): give it an aria-label.
+            icon: { padding: "1.5" },
         },
     },
     defaultVariants: { tone: "secondary", size: "md" },
