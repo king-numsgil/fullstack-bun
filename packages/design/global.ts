@@ -14,8 +14,10 @@ export const globalCss = defineGlobalStyles({
         _light: { colorScheme: "light" },
         background: "bg",
         WebkitFontSmoothing: "antialiased",
-        // The scrollbar's room stays when a modal hides it (below): the page does not shift sideways.
-        scrollbarGutter: "stable",
+        // A thin scrollbar in the theme's colors. No reserved gutter: a page that does not scroll
+        // shows no empty strip, and the page shifts by the scrollbar's width when a modal hides it.
+        scrollbarWidth: "thin",
+        scrollbarColor: "{colors.line} transparent",
     },
     // While a modal dialog is open, only it scrolls: the page under it stays put. Its own
     // scrolling stops at its ends instead of carrying on to the page.

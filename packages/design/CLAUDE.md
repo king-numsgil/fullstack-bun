@@ -51,7 +51,8 @@ index.ts             The package's entry
 - `globalCss` styles plain elements with the same style objects as the `button` recipe and inputs, so recipes only
   add variants.
 - While a modal `<dialog>` is open (`html:has(dialog:modal)`), the page does not scroll, only the dialog does
-  (`overscroll-behavior: contain`). `<html>` keeps `scrollbar-gutter: stable` so hiding the scrollbar shifts nothing.
+  (`overscroll-behavior: contain`). The page's scrollbar is thin, in the theme's colors, with no reserved gutter
+  (the owner's choice, 2026-12-05): opening a modal shifts the page by that thin width.
 
 ## Assets
 
