@@ -1,9 +1,9 @@
 # numsgil.co
 
 The user's own app (their domain is numsgil.co): spaces of Markdown notes with `[[links]]`, math and per-note
-sharing, and an MCP server (`/mcp`) whose tools show the notes to Claude as files. The Pathfinder rules join it
-later. Why it is shaped this way: `docs/decisions.md`, "The
-notes app"; what is left: `TODO.md`, "Notes app follow-ups". Notes are not only worldbuilding (also a game design
+sharing, and an MCP server (`/mcp`) whose tools show the notes to Claude as files. The Pathfinder rules are joining
+it: their tables and import exist, their procedures and pages not yet. Why it is shaped this way: `docs/decisions.md`,
+"The notes app" and "Pathfinder rules"; what is left: `TODO.md`, "Notes app follow-ups" and "Pathfinder rules". Notes are not only worldbuilding (also a game design
 document and physics research): keep names and features general.
 
 ## Where things are
@@ -13,6 +13,13 @@ Each one changes with what it describes. `docs/deploy/` is how it runs on the dr
 `deploy.sh`, the steps in its README): keep it in step with any new environment variable or route that needs
 something of the proxy.
 
+- `data/codex.json`: the Pathfinder 1E rules, scraped from Archive of Nethys by the user's own pipeline (outside this
+  repo). The source of the rules tables: never edit or regenerate it here. `server/rules/` turns it into rows
+  (`codex.ts` its shapes, `rows.ts` the old Worker's seed logic, `import.ts` the writing) and `bun run import-rules`
+  (`scripts/import-rules.ts`, `--dry-run` to check without a database) writes them. Ids are codex keys
+  (`spell:fireball`; lookups without one get `lookupKey()`, `class:wizard`), so a re-import updates rows in place and
+  links to rules survive it. Rules tables are only written by the import; `tests/rules-import.test.ts` covers it.
+  The old app (a Cloudflare Worker, Hono and React) is the reference for the procedures and pages still to port.
 - `server/policies.ts`: who sees and changes what. `notesVisibleTo` / `notesEditableBy` are SQL fragments on the
   `notes` table; `requireRole` throws NOT_FOUND for non-members and FORBIDDEN for a role too low. Every query that
   returns notes, links included, goes through `notesVisibleTo`.

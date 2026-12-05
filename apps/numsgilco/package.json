@@ -14,6 +14,7 @@
         "migrate": "numsgil-migrate",
         "set-role": "numsgil-set-role",
         "seed": "bun scripts/seed.ts",
+        "import-rules": "bun scripts/import-rules.ts",
         "test": "bun run codegen && bun test",
         "typecheck": "bun run codegen && bun check"
     },

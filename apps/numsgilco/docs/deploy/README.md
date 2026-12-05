@@ -107,6 +107,21 @@ It builds, migrates the empty database, starts the server and checks `/api/healt
 moves, try the site from your machine by pointing numsgil.co at the droplet in your `hosts` file. Log in with
 Discord: your account (`DISCORD_USER_ID`) becomes the admin.
 
+### The Pathfinder rules
+
+The migrations make the rules tables empty. Fill them from `data/codex.json`, checking it first:
+
+```sh
+sudo -iu numsgil
+cd ~/fullstack-bun/apps/numsgilco
+~/.bun/bin/bun run import-rules --dry-run
+set -a; source /etc/numsgilco/env; set +a
+~/.bun/bin/bun run import-rules
+```
+
+Run it again whenever `codex.json` changes (after a deploy): rows are updated in place by their codex key, and the
+table it prints says how many were added, changed and removed.
+
 ### The switch
 
 1. In Cloudflare, remove the Worker's route on numsgil.co (the Worker itself stays, for the Pathfinder data).

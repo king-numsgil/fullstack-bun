@@ -511,3 +511,20 @@ for the transport; these choices are mine, built and tested in both apps, and op
   Schema), so every test that starts a server checks them.
 - **Tests skip the sign-in**: `grantAccessToken` (`/testing`) creates a real grant, and the SDK's client calls the
   tools. The OAuth tests keep covering the sign-in itself.
+
+## Pathfinder rules (2026-12-04)
+
+The rules come from the user's old app, a Cloudflare Worker reading the droplet's Postgres. The user chose to keep its
+data and seed and port its API; the interface is redone on the design system.
+
+- **`data/codex.json` is copied as is** (the Archive of Nethys scrape, from the user's own pipeline) and stays the
+  source: the tables are derived from it by `bun run import-rules`, never edited by hand or by a migration.
+- **The Worker's schema and seed logic, ported** (migration 0008, `server/rules/rows.ts`): same tables and columns,
+  same handling of the scrape's quirks (list-entry notes, bloodrager bloodlines, class levels for bloodlines and the
+  like, feat prerequisite edges). Drizzle gives way to SQL and `Bun.SQL`.
+- **Ids are codex keys** (user, 2026-12-04), where the Worker made fresh ULIDs on each seed and truncated every
+  table, spellbooks included. The import upserts by key, rewrites only rows that changed, rebuilds the links between
+  entries, and deletes entries gone from the codex: notes and spellbooks can point at a rule and survive a re-import.
+- **Rules are public** (user): anyone can browse spells and feats, as on the Worker; characters need an account.
+- **The Worker's spellbooks are imported once** (user), matched to numsgil.co users by Discord id.
+- **The first import on production is the user's**, at go-live; until then it ran on test databases only.

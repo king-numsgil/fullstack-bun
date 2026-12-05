@@ -202,28 +202,42 @@ Decided and leaning:
 - **Does not port**: Dataview (numsgil.co has its own query language), the git history (note versions cover it).
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport.
 
-### Pathfinder rules, not started; notes started in apps/numsgilco
+### Pathfinder rules: tables and import done, procedures and pages to port
 
 Goal: the user's three personal apps become one app on this framework, `apps/numsgilco`: Pathfinder 1E rules (feats
 and spells, from the books), notes that refer to the rules (started: see `docs/decisions.md`, "The notes app"), and
 the MCP server (see above) reading both. They share their data on purpose; folders by domain are for readability, not
 isolation. Rules are the bottom layer and never import from notes.
 
-**Before starting, ask the user for their existing app's code**, plus the rules pipeline that already exists: a polite
-scraper of Archive of Nethys (feats and spells), Markdown cleaned up by an LLM, then JSON for a database import. Read
-it first, with samples of the JSON (an awkward feat and spell included), and design the tables from what is really
-there. Not linked here on purpose; ask for its location when it is needed.
+Done (2026-12-04): `data/codex.json` copied from the old app, the tables (migration 0008, the Worker's schema), and
+`bun run import-rules` (the Worker's seed, keyed by codex key, upserting). Tested on a small codex and on the real
+one in a test database only: **the user runs the first import on production at go-live**. Decisions:
+`docs/decisions.md`, "Pathfinder rules". The old app is a Cloudflare Worker (Hono, Drizzle, React with Mantine); ask
+the user for its folder when porting, it is the reference for everything below.
 
-Points raised so far (2026-11-30), not yet decided:
+Left to port, from the Worker:
 
-- **A stable ID per entry** (AoN's ID or a slug from it): notes link to it, and the import updates rows in place, so
-  re-running it after a fix keeps every link.
-- **Validate the JSON on import** with a zod schema: an LLM step can drop a field or mangle a prerequisite list.
-- **Keep each entry's source URL**, to tell scrape, LLM and book errors apart.
-- **Columns for what gets filtered or joined** (spell level per class, school, prerequisites, feat types), Markdown
-  for the rest.
-- **The JSON is the source, the tables are derived from it**: a re-runnable command (`bun run import-rules`), not a
-  migration.
+- **Lookups** (classes, schools, subschools, deities, bloodlines, patrons, mysteries, disciplines, domains with their
+  subdomains, descriptors, feat types, counts): public, long-cached.
+- **Spell search**: name, levels, schools, subschools, descriptors, and the seven sources (class, domain, subdomain,
+  bloodline, patron, mystery, discipline) OR'd, each an EXISTS with its level baked in; sort by name or by the lowest
+  matching level. Class levels convert to spell levels per source: sorcerer bloodlines `(cl-1)/2`, bloodrager
+  `(cl-4)/3`, patrons and mysteries `cl/2`, disciplines `greatest(1, cl/2)`. **Spell detail** with every list it is
+  on, both levels shown.
+- **Feat search** (name, types, max BAB, max caster level) and **detail** with what it requires and what requires it.
+- **Characters** (signed in, one casting class each): slots and slots used per spell level, entered by the player;
+  sources of any type (a subdomain keeps the domain it came from); spells known with the level cast at; prepared
+  slots with a `cast` flag; rest; and the spells the sources grant now (computed, never stored). Their tables are
+  not written yet. Rules may come and go in a re-import: decide what a spellbook row does when its spell leaves the
+  codex (today, the import's delete would fail on the reference).
+- **Import the Worker's spellbooks once** (decided): for each Better Auth user with a Discord account, match or
+  create the numsgil.co user by Discord id, then copy characters, sources, known and prepared spells, mapping the
+  Worker's ULIDs to codex keys through each entry's name and link. A one-off script, run at go-live after the import.
+- **Pages**, on the design system (the Worker's are Mantine): spell and feat lists with filters in the URL, detail
+  modals stacking in history, characters and the spellbook.
+- **MCP tools** for the rules, and `[[links]]` from notes to rules entries.
+- **Validate the codex on import** with a zod schema (raised 2026-11-30, not done: the import trusts the file's shape,
+  as the Worker's seed did, but checks every reference).
 - Rules text on AoN is OGL: fine for a private app; leave out Paizo's product identity if it ever goes public.
 - **Where stored files go** (uploads, images, generated art): nothing in app code points at the same folder in dev,
   tests and production, so a relative path or one built from `import.meta.dir` lands somewhere different in each.
