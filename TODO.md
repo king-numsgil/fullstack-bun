@@ -46,12 +46,14 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 
 ## Future plans
 
-### MCP transport (for claude.ai), built; not tried with Claude yet
+### MCP transport (for claude.ai), built; works with Claude Code, claude.ai not tried
 
 **Built** (2026-12-04): `createMcpServer` (`packages/framework/mcp/server.ts`), procedures opt in with a `tool`
 option, mounted in both apps at `/mcp`; tests in `apps/testbed/tests/mcp.test.ts` and
-`apps/numsgilco/tests/mcp.test.ts` (the SDK client, both protocol eras). Next: Claude Code against numsgil.co's dev
-server, then claude.ai through a tunnel or the droplet. Open:
+`apps/numsgilco/tests/mcp.test.ts` (the SDK client, both protocol eras). **Tried** (2026-12-04) by the user with
+Claude Code against numsgil.co's dev server: sign-in through the consent page and Discord, then Claude listed the
+spaces, created a note, renamed it and added front matter, and the open app updated live. Next: claude.ai through a
+tunnel or the droplet. Open:
 
 - **Text only**: results are one text block. No `structuredContent`/`outputSchema`, images (TAMS) or resources.
 - **No progress or long calls yet**: a call answers when the procedure returns; TAMS will need progress
@@ -180,9 +182,8 @@ Decided and leaning:
   Discord login comes after, with the app as an OAuth client. **Built** (2026-12-04): `createOAuthServer` in
   `packages/framework/auth/oauth/`, the testbed's consent page, `apps/testbed/tests/oauth.test.ts`;
   the design is in `docs/decisions.md`. Still open:
-    - **Not tried with a real client yet**: Claude Code against the testbed (`claude mcp add --transport http`, run
-      from a folder outside the repo, as in `.spike-oauth/`), then the hosted apps through a tunnel, which is also how
-      to learn their `client_id` URL for `trustedClients`.
+    - **Works with Claude Code** (numsgil.co in dev, 2026-12-04). The hosted apps are not tried yet: through a
+      tunnel, which is also how to learn their `client_id` URL for `trustedClients`.
     - **No grace period** for the previous refresh token: a second refresh with it ends the grant. Fine with one
       client per grant (none raced in the spike); revisit if a client is seen refreshing twice.
     - **No DCR**: clients without a metadata document (MCP Inspector) cannot sign in. An opt-in fallback if needed.
