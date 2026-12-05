@@ -37,7 +37,9 @@ const styles = {
         paddingInline: "4",
         fontSize: "md",
         background: "transparent",
-        _focusVisible: { outline: "none", borderBottomColor: "accent" },
+        // Focus never leaves it while the palette is open: the inputs' focus marker (a green bar,
+        // a green border) would only make the frame look lopsided.
+        _focus: { outline: "none", boxShadow: "[none]", borderBottomColor: "line" },
     }),
     list: css({ display: "grid", alignContent: "start", gap: "0.5", padding: "1", overflowY: "auto" }),
     empty: css({ color: "muted", fontSize: "sm", margin: "0", padding: "3" }),
