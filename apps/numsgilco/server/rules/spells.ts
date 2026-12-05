@@ -4,6 +4,7 @@ import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { ExtraSection, SourceRef } from "./codex.ts";
 import { bloodlineLevel, disciplineLevel, evenClassLevel } from "./levels.ts";
+import { type ProseSection, proseSections } from "./prose.ts";
 
 /** What grants spells: a spell can be searched by any of them. */
 export const SPELL_SOURCES = ["class", "domain", "subdomain", "bloodline", "patron", "mystery", "discipline"] as const;
@@ -179,6 +180,8 @@ export interface SpellDetail {
     patrons: ClassListing[];
     mysteries: ClassListing[];
     disciplines: ClassListing[];
+    /** The description, the mythic text and the extra sections, as HTML for the page. */
+    prose: ProseSection[];
 }
 
 interface Listing {
@@ -349,6 +352,11 @@ export const spells = {
             patrons: byClassLevel(patrons, (row) => evenClassLevel(row.level)),
             mysteries: byClassLevel(mysteries, (row) => evenClassLevel(row.level)),
             disciplines: byClassLevel(disciplines, (row) => disciplineLevel(row.level)),
+            prose: proseSections([
+                [null, spell.description],
+                ["Mythic", spell.mythic_text],
+                ...spell.extra.map((section): [string, string] => [section.label, section.value]),
+            ]),
         };
     },
 };

@@ -448,6 +448,15 @@ test("Ctrl+K searches everything the caller may open; Enter goes to the selected
     await waitFor(`${q("#palette-results")}.textContent.includes("Nothing by that name")`);
     await view.press("Escape");
     await waitFor(`!${q("#palette")}.open`);
+
+    // It opens empty again.
+    await click("#palette-button");
+    await waitFor(`${q("#palette")}.open`);
+    expect(
+        await view.evaluate(`${q("#palette-input")}.value === "" && ${q("#palette-results")}.textContent === ""`),
+    ).toBe(true);
+    await view.press("Escape");
+    await waitFor(`!${q("#palette")}.open`);
 });
 
 test("the shell: a sidebar column on wide screens, a drawer behind the menu on phones", async () => {

@@ -46,7 +46,7 @@ const styles = {
 };
 
 /**
- * Search everything from one box. Ctrl+K (⌘K on a Mac) or its button opens it; typing asks
+ * Search everything from one box. Ctrl+K (⌘K on a Mac) or its button opens it, empty; typing asks
  * `search` (after a short pause; an answer to an older text is dropped); Up and Down move
  * through the results and Enter opens one through `go`, which a click does too. Escape or a
  * click outside closes it.
@@ -107,10 +107,17 @@ export function CommandPalette(props: {
         }, DEBOUNCE_MS);
     }
 
+    /** Opens empty: the last search, and any answer still on its way, are dropped. */
     function open() {
         if (!box || box.open) return;
+        clearTimeout(timer);
+        asked++;
+        setText("");
+        setGroups([]);
+        setSelected(0);
+        setSearched(false);
         box.showModal();
-        input?.select();
+        input?.focus();
     }
 
     function pick(item: PaletteItem | undefined) {

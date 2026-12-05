@@ -3,6 +3,7 @@ import type { SQL } from "bun";
 import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { ExtraSection, FeatMythic, SourceRef } from "./codex.ts";
+import { type ProseSection, proseSections } from "./prose.ts";
 
 /** The search's input: every filter is optional, and filters combine with AND. */
 export const featSearchInput = z.object({
@@ -59,6 +60,8 @@ export interface FeatDetail extends FeatListItem {
     requires: { id: string; name: string; types: string[]; note: string | null }[];
     /** The feats that require it. */
     requiredBy: { id: string; name: string; types: string[] }[];
+    /** Its text as HTML for the page, in the old app's order: Prerequisites... Mythic. */
+    prose: ProseSection[];
 }
 
 const escapeLike = (text: string): string => text.replace(/[\\%_]/g, "\\$&");
@@ -134,6 +137,19 @@ export const feats = {
         if (!feat) {
             throw new RpcError("NOT_FOUND", `No feat ${id}`);
         }
-        return { ...feat, requires: [...requires], requiredBy: [...requiredBy] };
+        const prose = proseSections([
+            ["Prerequisites", feat.prerequisites],
+            ["Benefit", feat.benefit],
+            ["Normal", feat.normal],
+            ["Special", feat.special],
+            ...feat.extra.map((section): [string, string] => [section.label, section.value]),
+            ["Goal", feat.goal],
+            ["Completion benefit", feat.completionBenefit],
+            ["Combat trick", feat.combatTrick],
+            ["Mythic prerequisites", feat.mythic?.prerequisites],
+            [feat.mythic?.name ?? "Mythic", feat.mythic?.benefit],
+            ["Mythic special", feat.mythic?.special],
+        ]);
+        return { ...feat, requires: [...requires], requiredBy: [...requiredBy], prose };
     },
 };

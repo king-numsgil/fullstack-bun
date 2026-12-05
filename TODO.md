@@ -234,11 +234,11 @@ Left to port, from the Worker:
   create the numsgil.co user by Discord id, then copy characters, sources, known and prepared spells, mapping the
   Worker's ULIDs to codex keys through each entry's name and link. A one-off script, run at go-live after the import.
 - **Pages**, on the design system (the Worker's are Mantine): spell and feat lists with filters in the URL, detail
-  modals stacking in history, characters and the spellbook. The shell is ready for them (2026-12-04): Pathfinder is
-  an area under `/pathfinder/` with its own sidebar (Spells, Feats, Spellbooks and the caller's characters), and
-  the command palette finds spells, feats and characters. The pages there now are stand-ins: a spell, feat or
-  character shown plainly under a list page that says the list comes next. Each list page renders `<Outlet />`
-  where its entry opens, ready for the Worker's detail-over-list pattern.
+  modals stacking in history, characters and the spellbook. Spells and feats are ported (2026-12-05): lists with
+  the old filters in the URL, infinite scroll, entries in a dialog over the list that stacks in history. Left: the
+  characters list and the spellbook (`/pathfinder/characters/` is still a stand-in), and the spell dialog's "Add
+  to spellbook" (the old `AddToSpellbook`), which needs them. The filters' long lists are a select that adds
+  tags, where the old app had searchable multi-selects: a combobox in the design system would replace them.
 - **MCP tools** for the rules, and `[[links]]` from notes to rules entries.
 - **Validate the codex on import** with a zod schema (raised 2026-11-30, not done: the import trusts the file's shape,
   as the Worker's seed did, but checks every reference).

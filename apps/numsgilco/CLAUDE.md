@@ -114,8 +114,14 @@ something of the proxy.
   spaces, in Pathfinder its links and the caller's characters. Visitors only ever get Pathfinder's sidebar, and
   never see Spaces. The palette asks `rpc.api.search` (`server/search.ts`: names only, notes through
   `notesVisibleTo`) and builds each result's link in `searchEverything`.
-- `app/routes/pathfinder/`: spells, feats and characters. Stand-ins for now (TODO.md, "Pathfinder rules"): each list
-  page renders `<Outlet />`, where its entry opens.
+- `app/routes/pathfinder/`: spells, feats and characters, ported from the old app's pages. `spells/` and `feats/`
+  are lists whose state is the URL (`_parts/url-state.ts`: `?q=`, and the old app's parameter names, lists
+  comma-separated), loaded 50 rows at a time as they scroll (`_parts/paged-list.ts`, plain calls: the rules only
+  change on import), filtered in a panel (`_parts/filters.tsx`). An entry (`[spellId]/`, `[featId]/`) opens in a
+  dialog over its list (`_parts/detail.tsx`): each history entry records in `history.state` how many steps it is
+  from the list, and closing goes back that many, or replaces the entry with the list when it was reached
+  another way. The text is HTML from the server (`server/rules/prose.ts`, the details' `prose` sections). Tests:
+  `tests/rules-pages.test.ts`. `characters/` is still a stand-in.
 - `app/routes/spaces/[spaceId]/page.tsx`: the space's front page (`_parts/space-home.tsx`: name, settings,
   description, pinned and top notes as cards, what changed lately), or, when a note, the editor or the members are
   open in its outlet, the breadcrumb bar above them (`_parts/space-bar.tsx`, which finds the note's parents in the
@@ -217,5 +223,10 @@ writes under `_test/<run id>/` and deletes what it wrote. Every other test that 
   Choose a completion with a click: Enter right after the list opens is ignored (`interactionDelay`).
 - **Solid 2 batches signal writes**: setting a signal twice in one handler reads the old value the second time.
   Build the new value first, then set it once (`tag-input.tsx`).
+- `Bun.markdown`'s `hardSoftBreaks` does nothing in Bun 1.4.5 (nor does `latexMath`): `server/rules/prose.ts`
+  turns a paragraph's newlines into `<br />` itself.
+- Chrome ignores `autofocus` on a `<dialog>`: `showModal()` focuses its first button, ringed from the start, and a
+  dialog may not take a `tabindex` (Solid's types refuse it). Give its title `tabindex={-1}` and `focus()` it after
+  `showModal()` (`pathfinder/_parts/detail.tsx`).
 - CodeMirror's `EditorView.theme` names the design system's CSS variables by hand (`var(--colors-fg)`); Panda
   does not check them. Grep `styled-system/styles.css` after renaming a token.

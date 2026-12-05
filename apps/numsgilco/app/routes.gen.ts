@@ -3,6 +3,8 @@
 
 import { lazy } from "solid-js";
 import { route } from "@numsgil/framework/router";
+import pathfinder_feats_featId_error from "./routes/pathfinder/feats/[featId]/error.tsx";
+import pathfinder_spells_spellId_error from "./routes/pathfinder/spells/[spellId]/error.tsx";
 import * as spaces_spaceId_edit_noteId_route from "./routes/spaces/[spaceId]/edit/[noteId]/route.ts";
 import spaces_spaceId_edit_noteId_error from "./routes/spaces/[spaceId]/edit/[noteId]/error.tsx";
 import * as spaces_spaceId_history_noteId_route from "./routes/spaces/[spaceId]/history/[noteId]/route.ts";
@@ -54,6 +56,7 @@ export const routeTree = [
                         path: ":featId",
                         fullPath: "/pathfinder/feats/:featId",
                         component: lazy(() => import("./routes/pathfinder/feats/[featId]/page.tsx")),
+                        error: pathfinder_feats_featId_error,
                     }),
                 ],
             }),
@@ -67,6 +70,7 @@ export const routeTree = [
                         path: ":spellId",
                         fullPath: "/pathfinder/spells/:spellId",
                         component: lazy(() => import("./routes/pathfinder/spells/[spellId]/page.tsx")),
+                        error: pathfinder_spells_spellId_error,
                     }),
                 ],
             }),

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { importRules } from "@/server/rules/import.ts";
 import type { RuleLookups } from "@/server/rules/lookups.ts";
+import { proseHtml } from "@/server/rules/prose.ts";
 import { buildRows } from "@/server/rules/rows.ts";
 import type { FeatDetail, FeatListItem } from "@/server/rules/feats.ts";
 import type { SpellDetail, SpellListItem } from "@/server/rules/spells.ts";
@@ -149,6 +150,25 @@ test("feat search and detail: types, prerequisites both ways", async () => {
     expect(focus.requiredBy).toEqual([{ id: "feat:thunder-and-fang", name: "Thunder and Fang", types: ["Combat"] }]);
 
     expect((await call(server.url, null, "rules.feats.get", { id: "feat:nothing" })).status).toBe(404);
+});
+
+test("the rules' Markdown becomes HTML: line breaks kept, raw HTML shown as text, only web links", () => {
+    expect(proseHtml("A *fireball* spell.\nNext line.")).toBe("<p>A <em>fireball</em> spell.<br />\nNext line.</p>\n");
+    expect(proseHtml("<script>alert(1)</script> and <b>bold</b>")).not.toContain("<script>");
+    expect(proseHtml("<b>bold</b>")).toContain("&lt;b&gt;");
+    expect(proseHtml("[AoN](https://aonprd.com/x)")).toContain(
+        'href="https://aonprd.com/x" target="_blank" rel="noreferrer"',
+    );
+    expect(proseHtml("[bad](javascript:alert(1))")).not.toContain("href");
+    expect(proseHtml("| a | b |\n| - | - |\n| 1 | 2 |")).toContain("<table>");
+});
+
+test("details carry their text as HTML sections, in reading order", async () => {
+    const fireball = await get<SpellDetail>("rules.spells.get", { id: "spell:fireball" });
+    expect(fireball.prose[0]).toEqual({ label: null, html: expect.stringContaining("Fireball") });
+    const focus = await get<FeatDetail>("rules.feats.get", { id: "feat:weapon-focus" });
+    expect(focus.prose.map((section) => section.label)).toEqual(["Benefit", "Special"]);
+    expect(focus.prose[1]?.html).toContain("multiple times");
 });
 
 test("bad input is refused", async () => {
