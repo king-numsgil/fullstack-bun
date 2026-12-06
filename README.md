@@ -443,6 +443,12 @@ import { Link } from "@/app/router.ts";
 - **Code downloads in parallel**: opening `/todos/12` fetches the todos page and the todo page at the same time,
   and the data alongside them. Routes with children are downloaded in the background once the first page has
   loaded; the others when a link to them is hovered. `route.ts` can change that with `export const preload = "eager" | "intent" | "none"`.
+- **A page stays mounted while only its params change**: going from `/todos/12` to `/todos/13` updates
+  `props.params`, it does not rebuild the page. Key what depends on the param (`<Show when={...} keyed>`) when it
+  must start over.
+- **A page can refuse to be left**, for unsaved changes: `beforeLeave(() => !dirty() || confirm("Leave?"))` (one more of
+  `createRouter`'s results to export from `app/router.ts`) is asked before every navigation while the page is mounted, Back and Forward included. Closing
+  the tab is the browser's: add a `beforeunload` listener for that.
 
 ### 6. Set the page title (and other head tags)
 

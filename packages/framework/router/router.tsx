@@ -88,6 +88,7 @@ const readLocation = (): CurrentLocation => ({
  * - `navigate(href)`: the same, from code.
  * - `preload(href)`: download a route's chunks ahead of time (links do it on hover).
  * - `location`: the current URL as a signal.
+ * - `beforeLeave(allow)`: let a page refuse to be left (unsaved changes).
  *
  * Hrefs are checked against your routes when you type-check: `navigate("/todos/12")`
  * compiles, `navigate("/todoz")` does not.
@@ -137,7 +138,19 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
         setCurrent(next);
     };
     const scroll = createScrollKeeper();
+
+    /** Pages that may refuse to be left (`beforeLeave`), asked in order. */
+    const leaveChecks = new Set<() => boolean>();
+    const mayLeave = () => [...leaveChecks].every((allow) => allow());
+
     window.addEventListener("popstate", (event) => {
+        if (!mayLeave()) {
+            // The browser has already moved: put the page being kept back on top. The entry
+            // left behind stays in the history (Back then Forward reaches it again).
+            const kept = untrack(current);
+            history.pushState(scroll.newEntry(), "", kept.pathname + kept.search + kept.hash);
+            return;
+        }
         // The window still shows the page being left: popstate fires before rendering.
         scroll.leave();
         goTo(readLocation());
@@ -155,6 +168,9 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
      */
     function navigate(href: AppHref, navigateOptions: { replace?: boolean } = {}): void {
         const url = new URL(href, location.href);
+        if (!mayLeave()) {
+            return;
+        }
         if (url.origin !== location.origin) {
             location.assign(url);
             return;
@@ -181,6 +197,18 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
                 preloadComponent(definition);
             }
         }
+    }
+
+    /**
+     * Lets the calling component refuse to be left, while it is mounted: before any
+     * navigation (a link, `navigate`, Back and Forward), `allow` is called, and returning
+     * false cancels it. Ask the reader there (`confirm`) when something would be lost. Closing
+     * or reloading the tab is the browser's: use a `beforeunload` listener for that. To leave
+     * on purpose (after saving), make `allow` return true first.
+     */
+    function beforeLeave(allow: () => boolean): void {
+        leaveChecks.add(allow);
+        onCleanup(() => leaveChecks.delete(allow));
     }
 
     /** Renders whatever the current URL matches. Mount it once, at the root of the app. */
@@ -335,5 +363,5 @@ export function createRouter<const R extends readonly AnyRoute[]>(routes: R, opt
         );
     }
 
-    return { Router, Link, navigate, preload, location: current };
+    return { Router, Link, navigate, preload, beforeLeave, location: current };
 }

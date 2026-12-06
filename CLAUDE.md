@@ -203,6 +203,11 @@ rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-
 - **Links**: `<Link href class id title aria-label current>`, nothing else (other hyphenated attributes type-check
   but are dropped). It marks itself `aria-current="page"` on its exact URL; `current` overrides that (a space's link
   while one of its notes is open).
+- **Leaving a page**: `beforeLeave(allow)` (from `createRouter`) registers a check for the calling component's
+  lifetime, asked before every navigation (links, `navigate`, Back and Forward; a refused popstate pushes the page
+  back). The editor uses it for unsaved changes, with a `beforeunload` listener for the tab. Tested through
+  numsgil.co's editor (`apps/numsgilco/tests/browser.test.ts`). A page stays mounted when only its params change:
+  key what must start over.
 - **Preloading**: routes with children download when idle, the others on hover/focus; the build preloads the "/"
   page from the HTML.
 - **Scrolling**: a navigation starts at the top; Back, Forward and a reload return to where the page was, once it has
