@@ -86,13 +86,23 @@ test("the name search and the filters live in the URL", async () => {
     await waitFor(`location.search === "?school=school%3Aconjuration" && ${rows("#spells")} === 1`);
     expect(await view.evaluate(`${q("#spell-filters-button")}.textContent`)).toContain("1");
     expect(await view.evaluate(`document.querySelector("#spells tbody a").textContent`)).toBe("Gate");
+    // Beside the list, the filter shows by name, and removing it there needs no panel.
+    await view.evaluate(`(${q("#spell-filters")}.close(), true)`);
+    await waitFor(`${q("#active-filters")}?.textContent.includes("Conjuration")`);
+    await click("#active-filters button");
+    await waitFor(`location.search === "" && !${q("#active-filters")} && ${rows("#spells")} >= 50`);
 
-    // A filtered URL opened as is: sorted by level, from the wizard's list.
+    // A filtered URL opened as is: sorted by level, from the wizard's list; both filters show
+    // beside the list.
     await open("/pathfinder/spells?class=class:wizard&level=3&sort=level");
     await waitFor(
         `document.querySelector("main [aria-live]").textContent.startsWith("Showing") && ${rows("#spells")} > 0`,
     );
     expect(await view.evaluate(`${q("#spells th[aria-sort]")}.textContent`)).toBe("Level");
+    expect(await view.evaluate(`${q("[aria-label=Level] button[aria-pressed=true]")}?.textContent`)).toBe("3");
+    await waitFor(
+        `[...document.querySelectorAll("#active-filters button")].map((b) => b.textContent.trim()).join("|") === "Level 3|Class: Wizard"`,
+    );
 });
 
 test("a spell opens over the list and closing returns to it, filters kept", async () => {

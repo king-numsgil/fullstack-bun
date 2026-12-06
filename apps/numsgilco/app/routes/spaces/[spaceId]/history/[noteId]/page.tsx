@@ -99,7 +99,7 @@ export default function HistoryPage(props: RouteProps<"/spaces/:spaceId/history/
                 <h2 class={styles.title}>History of {data().versions[0]?.title}</h2>
                 <div class={styles.actions}>
                     <Link href={noteHref()} class={button({ size: "sm" })}>
-                        Back to the note
+                        Back
                     </Link>
                     <Show when={data().versions.length > 1}>
                         <button

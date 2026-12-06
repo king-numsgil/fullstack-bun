@@ -17,8 +17,7 @@ const VISIBILITY_OPTIONS: { value: Visibility; label: string }[] = [
 export const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp,image/avif";
 
 const styles = {
-    buttons: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
-    // The file input stays in the page (tests reach it) but its label is the button; the
+    buttons: css({ display: "flex", flexWrap: "wrap", gap: "2" }), // The file input stays in the page (tests reach it) but its label is the button; the
     // label shows the input's focus (inset: buttons clip their outline).
     file: css({ srOnly: true }),
     fileButton: css({
@@ -101,7 +100,8 @@ export function EditorRail(props: {
             <Show when={props.portrait}>
                 {(image) => <img id="note-portrait-preview" class={railStyles.portrait} src={image().url} alt="" />}
             </Show>
-            <section>
+            {/* Without a portrait, one line: the label and its button side by side. */}
+            <section data-inline={props.portrait ? undefined : ""}>
                 <h3 class={f.label}>Portrait</h3>
                 <div class={styles.buttons}>
                     <FileButton
@@ -186,7 +186,7 @@ export function EditorRail(props: {
             </section>
             <section>
                 <label class={f.label} for="note-parent">
-                    Inside
+                    Parent
                 </label>
                 <select
                     id="note-parent"

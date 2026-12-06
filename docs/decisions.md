@@ -550,3 +550,29 @@ user chose **the scope switcher with a command palette**:
   and the theme. Icons come from `@lucide/solid` (user), Lucide's package for Solid 2.
 - Pathfinder lives under `/pathfinder/`. Menu, palette and the icon button size are the design system's, so every
   app can use them.
+
+## numsgil.co's flow audit (2026-12-06)
+
+A UI/UX pass over every page with the user, for flow and fewer clicks; the look, colors, fonts and motion stay.
+
+- **Ctrl+S saves and stays in the editor** (user); the Save button saves and closes. A "Saved 14:05" note in the
+  bar says it worked.
+- **New and edit are one page** (user): `/spaces/<id>/edit/new`, and a first Ctrl+S changes the address to the
+  note's own without rebuilding the editor (`navigate(..., { replace: true })`). The old `/spaces/<id>/new` is gone;
+  links to missing notes point at `edit/new?title=`.
+- **Unsaved changes are asked about before leaving**: a router-level `beforeLeave` (new in the framework, since no
+  in-app navigation could be stopped before) and `beforeunload` for the tab.
+- **A note's page keeps Edit and New child note in view; Pin, History and Delete go in a "⋯" menu** (user). Delete
+  is there as well as in the editor, and returns to the parent note. Pin and History cost one more click.
+- **Deleting asks with the browser's `confirm()` for now** (user); undo through a toast is for later (`TODO.md`).
+- **Still no keyboard shortcuts** beyond Ctrl+S and Ctrl+K (user).
+- Smaller changes: History and Trash in the breadcrumb; New note hidden while editing; focus on the title of a new
+  note, else the text; tags on a note's page filter the sidebar (Escape in the filter clears it); the palette opens
+  on suggestions; the filters that are on show beside the list.
+- Second round (user's nitpicks): the open note's branch unrolls in the sidebar; Split shows raw Markdown beside
+  the Preview (live preview stays in Write); the scope menu lists Pathfinder, then the spaces; the nine schools
+  get nine colors, with colors outside the design system where its four tones run out (user: fine there), and
+  feat types a color per family; the level chips went back in the panel, the level filter itself to be rethought
+  (`TODO.md`); the home page shows the Pathfinder cards to everyone, Spaces below for members.
+- **A space is created in a dialog** (user), from "Create a space" beside the home page's heading or the green "+"
+  beside Spaces in the scope menu; no form card among the spaces.

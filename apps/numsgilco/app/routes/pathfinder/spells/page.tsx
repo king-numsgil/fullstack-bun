@@ -8,7 +8,7 @@ import { bareButton, dataTable, tag } from "@/styled-system/recipes";
 import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { openFromList } from "../_parts/detail.tsx";
-import { Chips, FilterSection, FiltersPanel, PickList } from "../_parts/filters.tsx";
+import { type ActiveFilter, ActiveFilters, Chips, FilterSection, FiltersPanel, PickList } from "../_parts/filters.tsx";
 import { ListError, ListFooter, ListHead, listStyles, SearchBox } from "../_parts/list-page.tsx";
 import { createPagedList, PAGE_SIZE } from "../_parts/paged-list.ts";
 import { schoolTag } from "../_parts/tones.ts";
@@ -123,6 +123,46 @@ function SpellFilters() {
     );
 }
 
+/** The panel's filters that are on, by name, each removable from beside the list. */
+function SpellActiveFilters() {
+    const lookups = createLiveQuery(rpc, "rules.lookups");
+    const names = createMemo(() => {
+        const all = lookups();
+        const map = new Map<string, string>();
+        for (const list of [
+            all.schools,
+            all.subschools,
+            all.classes,
+            all.domains,
+            all.bloodlines,
+            all.patrons,
+            all.mysteries,
+            all.disciplines,
+        ]) {
+            for (const entry of list) map.set(entry.id, entry.name);
+        }
+        for (const domain of all.domains) {
+            for (const subdomain of domain.subdomains) map.set(subdomain.id, subdomain.name);
+        }
+        return map;
+    });
+    const label = (key: FilterKey, value: string) => {
+        const name = names().get(value) ?? value;
+        if (key === "levels") return `Level ${value}`;
+        const source = SOURCES.find(([sourceKey]) => sourceKey === key);
+        return source ? `${source[1]}: ${name}` : name;
+    };
+    const filters = (): ActiveFilter[] =>
+        FILTER_KEYS.flatMap((key) =>
+            filterValue(key).map((value) => ({
+                key: `${key}:${value}`,
+                label: label(key, value),
+                remove: () => setParams({ [PARAMS[key]]: filterValue(key).filter((v) => v !== value) }),
+            })),
+        );
+    return <ActiveFilters filters={filters()} />;
+}
+
 /** A column header that sorts by it. */
 function SortHeader(props: { label: string; column: "name" | "level"; title?: string }) {
     return (
@@ -190,6 +230,9 @@ export default function SpellsPage() {
                     </Loading>
                 </FiltersPanel>
             </div>
+            <Loading fallback={null}>
+                <SpellActiveFilters />
+            </Loading>
             <Show when={list.failed()}>
                 <ListError message="Couldn't load the spells." onRetry={list.retry} />
             </Show>

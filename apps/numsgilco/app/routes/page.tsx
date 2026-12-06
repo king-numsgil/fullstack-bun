@@ -1,15 +1,17 @@
+import { Plus } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
-import { createSignal, For, Loading, Show } from "solid-js";
+import { For, Loading, Show } from "solid-js";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
-import { alert, button, panel, tag } from "@/styled-system/recipes";
-import { messageFor } from "@/app/errors.ts";
-import { Link, navigate } from "@/app/router.ts";
+import { button, panel, tag } from "@/styled-system/recipes";
+import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { openNewSpace } from "./_parts/new-space.tsx";
 
 const styles = {
-    box: css({ maxWidth: "prose", display: "grid", gap: "4" }),
+    home: css({ display: "grid", gap: "10" }),
     page: css({ display: "grid", gap: "6" }),
+    blurb: css({ color: "muted", fontSize: "sm" }),
     heading: css({ margin: "0" }),
     intro: css({ textStyle: "prose", margin: "0" }),
     // As many columns as fit: a few spaces fill a row instead of a corner.
@@ -30,35 +32,29 @@ const styles = {
         _hover: { color: "fg", borderColor: "accent", background: "raised" },
     }),
     name: css({ textStyle: "title", fontSize: "xl", overflowWrap: "anywhere" }),
-    start: css({ alignContent: "space-between", minHeight: "24" }),
-    form: css({ display: "flex", gap: "2" }),
+    headRow: css({
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "3",
+    }),
 };
 
-/** The caller's spaces as cards, and a card to start one. */
+/** The caller's spaces as cards, and the button to create one. */
 function Spaces() {
     const list = createLiveQuery(rpc, "spaces.list");
-    const [name, setName] = createSignal("");
-    const [starter, setStarter] = createSignal(true);
-    const [error, setError] = createSignal<string | null>(null);
-
-    async function create(event: SubmitEvent) {
-        event.preventDefault();
-        setError(null);
-        try {
-            const space = await rpc.api.spaces.create({ name: name(), starter: starter() });
-            setName("");
-            navigate(`/spaces/${space.id}`);
-        } catch (failure) {
-            setError(messageFor(failure));
-        }
-    }
-
     return (
         <section class={styles.page}>
-            <h2 class={styles.heading}>Your spaces</h2>
+            <div class={styles.headRow}>
+                <h2 class={styles.heading}>Your spaces</h2>
+                <button id="space-open-create" type="button" class={button()} onClick={openNewSpace}>
+                    <Plus size={16} aria-hidden="true" /> Create a space
+                </button>
+            </div>
             <Show when={list().length === 0}>
                 <p id="no-spaces" class={styles.intro}>
-                    No spaces yet: start one below.
+                    No spaces yet: create one to start writing.
                 </p>
             </Show>
             <ul id="spaces" class={styles.grid}>
@@ -76,63 +72,64 @@ function Spaces() {
                         </li>
                     )}
                 </For>
+            </ul>
+        </section>
+    );
+}
+
+/** Pathfinder's three places, for everyone; visitors are asked to log in for the spellbooks. */
+function Pathfinder(props: { member: boolean }) {
+    const card = `${panel({ marker: "none" })} ${styles.card}`;
+    return (
+        <section id="home-pathfinder" class={styles.page}>
+            <h2 class={styles.heading}>Pathfinder</h2>
+            <ul class={styles.grid}>
                 <li>
-                    <form class={`${panel()} ${styles.start}`} onSubmit={create}>
-                        <h3>Start a space</h3>
-                        <div class={styles.form}>
-                            <input
-                                id="space-new"
-                                aria-label="New space"
-                                placeholder="A world, a design document…"
-                                value={name()}
-                                onInput={(event) => setName(event.currentTarget.value)}
-                            />
-                            <button id="space-create" type="submit" class={button({ tone: "primary" })}>
-                                Start
-                            </button>
-                        </div>
-                        <label>
-                            <input
-                                id="space-starter"
-                                type="checkbox"
-                                checked={starter()}
-                                onChange={(event) => setStarter(event.currentTarget.checked)}
-                            />{" "}
-                            Start with the guide
-                        </label>
-                        <Show when={error()}>
-                            <p class={alert().root} role="alert">
-                                {error()}
-                            </p>
-                        </Show>
-                    </form>
+                    <Link href="/pathfinder/spells" class={card}>
+                        <span class={styles.name}>Spells</span>
+                        <span class={styles.blurb}>Every spell, by class, school and level.</span>
+                    </Link>
+                </li>
+                <li>
+                    <Link href="/pathfinder/feats" class={card}>
+                        <span class={styles.name}>Feats</span>
+                        <span class={styles.blurb}>Every feat, by type and prerequisites.</span>
+                    </Link>
+                </li>
+                <li>
+                    <Show
+                        when={props.member}
+                        fallback={
+                            <Link href="/login" class={card}>
+                                <span class={styles.name}>Spellbooks</span>
+                                <span class={styles.blurb}>Log in to open your characters' spellbooks.</span>
+                            </Link>
+                        }
+                    >
+                        <Link href="/pathfinder/characters" class={card}>
+                            <span class={styles.name}>Spellbooks</span>
+                            <span class={styles.blurb}>Your characters' spells, prepared and cast.</span>
+                        </Link>
+                    </Show>
                 </li>
             </ul>
         </section>
     );
 }
 
-/** /: your spaces once logged in. */
+/** /: Pathfinder for everyone, then your spaces once logged in. */
 export default function HomePage() {
     const me = createLiveQuery(rpc, "auth.me");
     return (
         <>
-            <Title>Spaces · numsgil.co</Title>
+            <Title>numsgil.co</Title>
             <Loading fallback={<p>Loading…</p>}>
-                <Show
-                    when={me()}
-                    fallback={
-                        <section class={styles.box}>
-                            <h2>Notes, worlds, research</h2>
-                            <p class={styles.intro}>
-                                Spaces of Markdown notes that link to each other, with math, shared with whoever you
-                                choose. <Link href="/login">Log in</Link> to open yours.
-                            </p>
-                        </section>
-                    }
-                >
-                    <Spaces />
-                </Show>
+                <div class={styles.home}>
+                    <Pathfinder member={!!me()} />
+                    <Show when={me()}>
+                        <Spaces />
+                    </Show>
+                </div>
             </Loading>
         </>
     );

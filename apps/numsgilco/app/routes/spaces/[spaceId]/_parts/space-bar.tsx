@@ -11,21 +11,30 @@ interface TreeNote {
 
 /** Where in the space the page is, from its address. */
 type Where =
-    | { kind: "note" | "edit"; id: string }
+    | { kind: "note" | "edit" | "history"; id: string }
     | { kind: "new"; parentId: string | null }
-    | { kind: "members" }
-    | { kind: "other" };
+    | { kind: "members" | "trash" | "other" };
 
 function where(pathname: string, search: string): Where {
-    const note = /\/(notes|edit)\/([0-9A-Z]{26})$/.exec(pathname);
+    const note = /\/(notes|edit|history)\/([0-9A-Z]{26})$/.exec(pathname);
     if (note) {
-        return { kind: note[1] === "edit" ? "edit" : "note", id: note[2] as string };
+        return { kind: note[1] as "note" | "edit" | "history", id: note[2] as string };
     }
     if (pathname.endsWith("/new")) {
         return { kind: "new", parentId: new URLSearchParams(search).get("parent") || null };
     }
-    return pathname.endsWith("/members") ? { kind: "members" } : { kind: "other" };
+    if (pathname.endsWith("/members")) return { kind: "members" };
+    return pathname.endsWith("/trash") ? { kind: "trash" } : { kind: "other" };
 }
+
+/** The last crumb's words, on a page about the note (or the space) rather than the note itself. */
+const LAST: Partial<Record<Where["kind"], string>> = {
+    edit: "Edit",
+    history: "History",
+    new: "New note",
+    members: "Members",
+    trash: "Trash",
+};
 
 const styles = {
     bar: css({
@@ -61,7 +70,8 @@ const styles = {
 
 /**
  * The line across the top of a space's pages (all but its own front page): the space,
- * the open note's parents and the note, with New note on the right. A deep note shows its
+ * the open note's parents and the note, then the page (Edit, History, Trash...), with
+ * New note on the right (not in the editor). A deep note shows its
  * first parent, "…" and the last two, until "…" is clicked. The space's settings (rename,
  * members) are on its front page, which its name links to.
  */
@@ -82,7 +92,7 @@ export function SpaceBar(props: { spaceId: string; name: string; tree: TreeNote[
 
     const current = (): TreeNote | null => {
         const here = at();
-        return here.kind === "note" || here.kind === "edit" ? (byId().get(here.id) ?? null) : null;
+        return "id" in here ? (byId().get(here.id) ?? null) : null;
     };
     const parents = (): TreeNote[] => {
         const here = at();
@@ -91,16 +101,7 @@ export function SpaceBar(props: { spaceId: string; name: string; tree: TreeNote[
         }
         return current() ? lineage(current()?.id ?? null).slice(0, -1) : [];
     };
-    const last = (): string | null => {
-        const here = at();
-        return here.kind === "edit"
-            ? "Edit"
-            : here.kind === "new"
-              ? "New note"
-              : here.kind === "members"
-                ? "Members"
-                : null;
-    };
+    const last = (): string | null => LAST[at().kind] ?? null;
 
     // "…" opens the whole line for the note it was clicked on.
     const [expandedFor, setExpandedFor] = createSignal<string | null>(null);
@@ -162,8 +163,9 @@ export function SpaceBar(props: { spaceId: string; name: string; tree: TreeNote[
                     )}
                 </Show>
             </ol>
-            <Show when={props.canEdit && at().kind !== "new"}>
-                <Link href={`${base()}/new`} class={button({ tone: "primary", size: "sm" })}>
+            {/* Not while writing one: it would leave the editor. */}
+            <Show when={props.canEdit && at().kind !== "new" && at().kind !== "edit"}>
+                <Link href={`${base()}/edit/new`} class={button({ tone: "primary", size: "sm" })}>
                     New note
                 </Link>
             </Show>

@@ -7,7 +7,7 @@ import { dataTable, field } from "@/styled-system/recipes";
 import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { openFromList } from "../_parts/detail.tsx";
-import { Chips, FilterSection, FiltersPanel } from "../_parts/filters.tsx";
+import { type ActiveFilter, ActiveFilters, Chips, FilterSection, FiltersPanel } from "../_parts/filters.tsx";
 import { ListError, ListFooter, ListHead, listStyles, SearchBox } from "../_parts/list-page.tsx";
 import { createPagedList, PAGE_SIZE } from "../_parts/paged-list.ts";
 import { featTypeTag } from "../_parts/tones.ts";
@@ -104,6 +104,25 @@ export default function FeatsPage() {
         (numberParam("maxBab") !== undefined ? 1 : 0) +
         (numberParam("maxCl") !== undefined ? 1 : 0);
     const href = (id: string) => `/pathfinder/feats/${id}${currentSearch()}`;
+    /** The filters that are on, each removable from beside the list. */
+    const activeFilters = (): ActiveFilter[] => {
+        const types = listParam("type");
+        const bab = numberParam("maxBab");
+        const cl = numberParam("maxCl");
+        return [
+            ...types.map((type) => ({
+                key: `type:${type}`,
+                label: type,
+                remove: () => setParams({ type: types.filter((t) => t !== type) }),
+            })),
+            ...(bab === undefined
+                ? []
+                : [{ key: "maxBab", label: `BAB ≤ ${bab}`, remove: () => setParams({ maxBab: "" }) }]),
+            ...(cl === undefined
+                ? []
+                : [{ key: "maxCl", label: `CL ≤ ${cl}`, remove: () => setParams({ maxCl: "" }) }]),
+        ];
+    };
 
     return (
         <section class={listStyles.page}>
@@ -127,6 +146,7 @@ export default function FeatsPage() {
                     </Loading>
                 </FiltersPanel>
             </div>
+            <ActiveFilters filters={activeFilters()} />
             <Show when={list.failed()}>
                 <ListError message="Couldn't load the feats." onRetry={list.retry} />
             </Show>

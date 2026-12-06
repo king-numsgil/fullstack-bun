@@ -5,9 +5,9 @@ import { autocompletion, completionKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { EditorState } from "@codemirror/state";
+import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from "@codemirror/view";
-import { createEffect, onCleanup } from "solid-js";
+import { createEffect, onCleanup, untrack } from "solid-js";
 import type { Snippet } from "@/app/markdown/snippets.ts";
 import { blockLines } from "./blocks.ts";
 import { completeConstructs, completeLinks, completeQuery } from "./complete.ts";
@@ -37,8 +37,11 @@ export function MarkdownEditor(props: {
     /** How many files are uploading, after each change. */
     onUploading: (count: number) => void;
     onError: (failure: unknown) => void;
+    /** Live preview (math, images, links drawn in place); off, the Markdown shows as written. */
+    livePreview: boolean;
     api?: (api: MarkdownEditorApi) => void;
 }) {
+    const preview = new Compartment();
     // A plain copy for CodeMirror's callbacks: a live query read outside tracking throws while it refetches.
     let titles: readonly string[] = [];
     let tags: readonly string[] = [];
@@ -68,7 +71,7 @@ export function MarkdownEditor(props: {
                     markdown({ base: markdownLanguage }),
                     editorHighlighting,
                     editorTheme,
-                    livePreview,
+                    preview.of(untrack(() => props.livePreview) ? livePreview : []),
                     blockLines,
                     search({ top: true }),
                     highlightSelectionMatches(),
@@ -108,6 +111,15 @@ export function MarkdownEditor(props: {
         (list) => {
             titles = list;
             view?.dispatch({ effects: setNoteTitles.of(new Set(list.map((title) => title.toLowerCase()))) });
+        },
+    );
+    createEffect(
+        () => props.livePreview,
+        (on) => {
+            view?.dispatch({ effects: preview.reconfigure(on ? livePreview : []) });
+            // Turned back on, its state starts over: it needs the titles again (in a transaction
+            // of their own: a field added by a reconfiguration does not see that one's effects).
+            if (on) view?.dispatch({ effects: setNoteTitles.of(new Set(titles.map((title) => title.toLowerCase()))) });
         },
     );
     createEffect(

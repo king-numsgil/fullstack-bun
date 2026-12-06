@@ -101,6 +101,11 @@ something of the proxy.
   `complete.ts` completes `[[`, `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
   in their tone), `uploads.ts` pastes and drops files (`fileMarkdown` in `app/upload.ts` writes each kind's
   Markdown), `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
+  One route edits both new and existing notes: `edit/[noteId]/`, with `new` as the id (`?title=`, `?parent=`).
+  Ctrl+S saves and stays (a new note's address then becomes `edit/<id>`, the same editor kept: the page keys its
+  editor on the id, except the one it just created); the Save button saves and closes. Unsaved changes are asked
+  about before leaving (`beforeLeave` and `beforeunload`); `leave()` is for leaving on purpose. The page fetches
+  its note itself (no loader), so each opening starts from the note as it is.
 - **History, conflicts and the trash**: `server/versions.ts` writes `note_versions` (a full copy after each create,
   save, rename rewrite, restore and untrash; `notes.version` is the latest). Anything that changes a note's content
   bumps `version` in the same statement and calls `recordVersion` in the same transaction. `notes.update` takes a
@@ -120,11 +125,18 @@ something of the proxy.
   content only: inside a space its notes (`_parts/space-notes.tsx`: filter, tags, tree), on the home page the
   spaces, in Pathfinder its links and the caller's characters. Visitors only ever get Pathfinder's sidebar, and
   never see Spaces. The palette asks `rpc.api.search` (`server/search.ts`: names only, notes through
-  `notesVisibleTo`) and builds each result's link in `searchEverything`.
+  `notesVisibleTo`) and builds each result's link in `searchEverything`; opened empty, it offers `suggestions()`
+  (the space's recent notes and New note, the spaces or characters, places to go), from plain calls since it runs
+  outside rendering. The sidebar's tag filter is shared (`_parts/note-filter.ts`): a tag clicked on a note's page
+  sets it, and `revealSidebar()` opens the drawer on phones. A space is created in one dialog
+  (`_parts/new-space.tsx`, rendered by the layout), opened by `openNewSpace()` from the home page's "Create a space"
+  and the scope menu's "+".
 - `app/routes/pathfinder/`: spells, feats and characters, ported from the old app's pages. `spells/` and `feats/`
   are lists whose state is the URL (`_parts/url-state.ts`: `?q=`, and the old app's parameter names, lists
   comma-separated), loaded 50 rows at a time as they scroll (`_parts/paged-list.ts`, plain calls: the rules only
-  change on import), filtered in a panel (`_parts/filters.tsx`). An entry (`[spellId]/`, `[featId]/`) opens in a
+  change on import), filtered in a panel (`_parts/filters.tsx`); the filters that are on show beside the list as tags
+  that remove themselves (`ActiveFilters`). Schools and feat types have colors of their own beyond the design
+  system's (`_parts/tones.ts`). An entry (`[spellId]/`, `[featId]/`) opens in a
   dialog over its list (`_parts/detail.tsx`): each history entry records in `history.state` how many steps it is
   from the list, and closing goes back that many, or replaces the entry with the list when it was reached
   another way. The text is HTML from the server (`server/rules/prose.ts`, the details' `prose` sections). Tests:
@@ -133,11 +145,13 @@ something of the proxy.
   `?tab=` (Today, the spellbook or spells known, Granted), and opens spells over itself
   (`[characterId]/spells/[spellId]/`, the same `_parts/spell-entry.tsx` as the spell list). Changes call the
   procedures and the page follows through the character's live query: no optimistic updates, unlike the old
-  app. Forms are plain modals (`_parts/modal.tsx`, not in history). Tests: `tests/spellbook-pages.test.ts`.
+  app. Forms are plain modals (`app/routes/_parts/modal.tsx`, not in history). Tests: `tests/spellbook-pages.test.ts`.
 - `app/routes/spaces/[spaceId]/page.tsx`: the space's front page (`_parts/space-home.tsx`: name, settings,
   description, pinned and top notes as cards, what changed lately), or, when a note, the editor or the members are
   open in its outlet, the breadcrumb bar above them (`_parts/space-bar.tsx`, which finds the note's parents in the
-  space's tree). The editor is in its `_parts/` too.
+  space's tree, and names the page last: Edit, History, New note, Members, Trash). The editor is in its `_parts/`
+  too. A note's page shows Edit and New child note; Pin, History and Delete are in its "⋯" menu (deleting returns
+  to the parent, or the space).
 
 ## Adding to the notes
 

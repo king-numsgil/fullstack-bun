@@ -1,14 +1,15 @@
-import { ChevronDown, CircleUser, LogIn, LogOut } from "@lucide/solid";
+import { ChevronDown, CircleUser, LogIn, LogOut, Plus } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
 import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
-import { button, menu, sidebarLink } from "@/styled-system/recipes";
+import { bareButton, button, menu, sidebarLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { Link, location, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { NewSpaceDialog, openNewSpace } from "./_parts/new-space.tsx";
 import { SpaceNotes } from "./_parts/space-notes.tsx";
 
 const styles = {
@@ -41,6 +42,19 @@ const styles = {
         margin: "0",
         paddingInline: "3",
         paddingBlockEnd: "1",
+    }),
+    // The menu's Spaces heading, with its "+" at the end of the line.
+    spacesHead: css({ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "2" }),
+    add: css({
+        display: "inline-grid",
+        placeItems: "center",
+        width: "5",
+        height: "5",
+        color: "accent.ink",
+        background: "accent",
+        transitionProperty: "background",
+        transitionDuration: "fast",
+        _hover: { background: "accent.deep" },
     }),
     // Entries that hang under another (characters under Spellbooks), along a guide line.
     children: css({
@@ -88,6 +102,7 @@ function Scope() {
                     /
                 </span>
                 <ScopeMenu />
+                <NewSpaceDialog />
             </Show>
         </Loading>
     );
@@ -112,7 +127,24 @@ function ScopeMenu() {
                 </>
             }
         >
-            <div class={m.heading}>Spaces</div>
+            {/* Always in this order: Pathfinder, then the spaces. */}
+            <Link href="/pathfinder/spells" class={m.item} current={area() === "pathfinder"}>
+                Pathfinder
+            </Link>
+            <hr class={m.separator} />
+            <div class={`${m.heading} ${styles.spacesHead}`}>
+                Spaces
+                <button
+                    id="scope-new-space"
+                    type="button"
+                    class={`${bareButton()} ${styles.add}`}
+                    aria-label="Create a space"
+                    title="Create a space"
+                    onClick={openNewSpace}
+                >
+                    <Plus size={14} aria-hidden="true" />
+                </button>
+            </div>
             <For each={spaces()}>
                 {(space) => (
                     <Link href={`/spaces/${space.id}`} class={m.item} current={openSpace()?.id === space.id}>
@@ -120,12 +152,8 @@ function ScopeMenu() {
                     </Link>
                 )}
             </For>
-            <Link href="/" class={m.item}>
+            <Link href="/" class={m.item} current={area() === "notes" && spaceIdInPath() === null}>
                 All spaces
-            </Link>
-            <hr class={m.separator} />
-            <Link href="/pathfinder/spells" class={m.item} current={area() === "pathfinder"}>
-                Pathfinder
             </Link>
         </Menu>
     );
@@ -217,6 +245,64 @@ async function searchEverything(text: string): Promise<PaletteGroup[]> {
                 hint: feat.types.join(", "),
             })),
         },
+    ];
+}
+
+/** How many recent notes the palette offers before anything is typed. */
+const RECENT_NOTES = 6;
+
+/**
+ * What the palette offers before anything is typed, for the page's area: inside a space its
+ * recent notes and New note there; then the caller's spaces (or characters, in Pathfinder) and
+ * the places to go. Plain calls, not live queries: it runs on opening, outside rendering.
+ */
+async function suggestions(): Promise<PaletteGroup[]> {
+    const me = await rpc.api.auth.me();
+    const places: PaletteGroup = {
+        title: "Go to",
+        items: [
+            { href: "/pathfinder/spells", label: "Spells" },
+            { href: "/pathfinder/feats", label: "Feats" },
+            ...(me ? [{ href: "/pathfinder/characters", label: "Spellbooks" }] : []),
+            ...(me ? [{ href: "/", label: "All spaces" }] : []),
+        ],
+    };
+    if (!me) return [places];
+    if (area() === "pathfinder") {
+        const characters = await rpc.api.characters.list();
+        return [
+            {
+                title: "Characters",
+                items: characters.map((character) => ({
+                    href: `/pathfinder/characters/${character.id}`,
+                    label: character.name,
+                    hint: `${character.className} ${character.level}`,
+                })),
+            },
+            places,
+        ];
+    }
+    const spaces = await rpc.api.spaces.list();
+    const spaceGroup: PaletteGroup = {
+        title: "Spaces",
+        items: spaces.map((space) => ({ href: `/spaces/${space.id}`, label: space.name })),
+    };
+    const open = spaces.find((space) => space.id === spaceIdInPath());
+    if (!open) return [spaceGroup, places];
+    const tree = await rpc.api.notes.tree({ spaceId: open.id });
+    const recent = [...tree]
+        .sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())
+        .slice(0, RECENT_NOTES);
+    return [
+        {
+            title: `Recent in ${open.name}`,
+            items: [
+                ...recent.map((note) => ({ href: `/spaces/${open.id}/notes/${note.id}`, label: note.title })),
+                ...(open.role === "reader" ? [] : [{ href: `/spaces/${open.id}/edit/new`, label: "New note" }]),
+            ],
+        },
+        { ...spaceGroup, items: spaceGroup.items.filter((item) => item.href !== `/spaces/${open.id}`) },
+        places,
     ];
 }
 
@@ -331,6 +417,7 @@ export default function RootLayout() {
                     <>
                         <CommandPalette
                             search={searchEverything}
+                            suggest={suggestions}
                             // Built from the search's ids in searchEverything, on known routes.
                             go={(href) => navigate(href as Parameters<typeof navigate>[0])}
                             placeholder="Spaces, notes, spells, feats…"

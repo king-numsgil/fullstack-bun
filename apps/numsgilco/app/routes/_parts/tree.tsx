@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { ChevronIcon } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { bareButton, sidebarLink } from "@/styled-system/recipes";
@@ -56,11 +56,11 @@ export function NoteTree(props: { spaceId: string; notes: TreeNote[]; flat?: boo
         }
         return map;
     });
-    /** The open note's parents, open by default. */
+    /** The open note and its parents, open by default: its branch unrolls, down to its own children. */
     const onPath = createMemo(() => {
         const parentOf = new Map(props.notes.map((note) => [note.id, note.parentId]));
         const path = new Set<string>();
-        let id = props.currentId ? parentOf.get(props.currentId) : null;
+        let id = props.currentId && parentOf.has(props.currentId) ? props.currentId : null;
         while (id && !path.has(id)) {
             path.add(id);
             id = parentOf.get(id) ?? null;
@@ -80,10 +80,24 @@ export function NoteTree(props: { spaceId: string; notes: TreeNote[]; flat?: boo
         },
     );
 
-    // What the reader opened or closed themselves wins over the default.
+    // What the reader opened or closed themselves wins over the default, until a note on that
+    // branch is opened: the way to it unrolls again.
     const [toggled, setToggled] = createSignal(new Map<string, boolean>());
     const isOpen = (id: string) => toggled().get(id) ?? onPath().has(id);
     const toggle = (id: string) => setToggled((map) => new Map(map).set(id, !isOpen(id)));
+    // On opening a note only: a refetch of the tree must not undo what the reader just closed.
+    createEffect(
+        () => props.currentId,
+        () => {
+            const path = untrack(onPath);
+            setToggled((map) => {
+                if (![...path].some((id) => map.get(id) === false)) return map;
+                const next = new Map(map);
+                for (const id of path) next.delete(id);
+                return next;
+            });
+        },
+    );
 
     function Branch(branchProps: { parentId: string | null; depth: number }) {
         const listClass = () =>

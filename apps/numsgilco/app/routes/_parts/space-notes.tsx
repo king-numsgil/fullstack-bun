@@ -4,6 +4,7 @@ import { css } from "@/styled-system/css";
 import { bareButton, sidebarLink, tag } from "@/styled-system/recipes";
 import { Link, location } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { activeTag as sharedTag, setActiveTag as setSharedTag } from "./note-filter.ts";
 import { NoteTree } from "./tree.tsx";
 
 const styles = {
@@ -25,7 +26,8 @@ const TAG_LIMIT = 12;
 export function SpaceNotes(props: { spaceId: string }) {
     const tree = createLiveQuery(rpc, "notes.tree", () => ({ spaceId: props.spaceId }));
     const [filter, setFilter] = createSignal("");
-    const [activeTag, setActiveTag] = createSignal<string | null>(null);
+    const activeTag = () => sharedTag(props.spaceId);
+    const setActiveTag = (name: string | null) => setSharedTag(props.spaceId, name);
     const [results, setResults] = createSignal<{ id: string; title: string }[] | null>(null);
 
     const [allTags, setAllTags] = createSignal(false);
@@ -78,8 +80,22 @@ export function SpaceNotes(props: { spaceId: string }) {
                         setFilter(event.currentTarget.value);
                         setResults(null);
                     }}
+                    onKeyDown={(event) => {
+                        // Escape empties the filter (and the tag), the whole tree back.
+                        if (event.key === "Escape" && (filter() !== "" || activeTag() !== null)) {
+                            event.preventDefault();
+                            setFilter("");
+                            setResults(null);
+                            setActiveTag(null);
+                        }
+                    }}
                 />
             </form>
+            <Show when={filter().trim() !== "" && results() === null}>
+                <p id="note-filter-hint" class={styles.hint}>
+                    Enter searches the text too.
+                </p>
+            </Show>
             <Show when={results()}>
                 {(found) => (
                     <div id="search-results">

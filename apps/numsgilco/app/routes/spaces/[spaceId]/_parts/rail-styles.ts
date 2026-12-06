@@ -18,6 +18,13 @@ export const railStyles = {
         padding: "0",
         lg: { position: "sticky" },
         "& > section": { display: "grid", gap: "2", padding: "4" },
+        // A section that is one line: its label and its control side by side.
+        "& > section[data-inline]": {
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+        },
         "& > :is(section, img) + section": { borderTopWidth: "thin", borderTopStyle: "solid", borderTopColor: "line" },
         "& h3": { margin: "0", color: "muted" },
         "& ul": { display: "grid", gap: "1" },

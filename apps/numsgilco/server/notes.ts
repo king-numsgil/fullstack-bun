@@ -172,7 +172,9 @@ export async function linkResolver(
             return { href: `/spaces/${spaceId}/notes/${id}`, missing: false };
         }
         // Editors see every note, so this one does not exist yet.
-        return editor ? { href: `/spaces/${spaceId}/new?title=${encodeURIComponent(linked)}`, missing: true } : null;
+        return editor
+            ? { href: `/spaces/${spaceId}/edit/new?title=${encodeURIComponent(linked)}`, missing: true }
+            : null;
     };
 }
 
@@ -381,18 +383,18 @@ export const notes = {
         viewer: SessionUser,
         spaceId: Ulid,
         fields: NoteFields,
-    ): Promise<NoteRef & { spaceId: Ulid }> {
+    ): Promise<NoteRef & { spaceId: Ulid; version: number }> {
         await requireRole(db, spaceId, viewer, ["owner", "editor"]);
         try {
             return await db.begin(async (tx) => {
                 await checkParent(tx, spaceId, fields.parentId, null);
                 await checkPortrait(tx, spaceId, fields.portraitId);
-                const [note] = await tx<NoteRef[]>`
+                const [note] = await tx<(NoteRef & { version: number })[]>`
                     insert into notes (id, space_id, parent_id, title, body, tags, properties, visibility, portrait_id,
                         created_by)
                     values (${ulid()}, ${spaceId}, ${fields.parentId}, ${fields.title}, ${fields.body}, ${fields.tags},
                         ${fields.properties}, ${fields.visibility}, ${fields.portraitId}, ${viewer.id})
-                    returning id, title`;
+                    returning id, title, version`;
                 if (!note) {
                     throw new RpcError("INTERNAL", "The insert returned no row");
                 }

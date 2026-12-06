@@ -19,7 +19,8 @@ const styles = {
         marginBlockStart: "1.5",
         "&:empty": { display: "none" },
     }),
-    removable: css({ gap: "1" }),
+    removable: css({ gap: "1", cursor: "pointer" }),
+    active: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "1.5" }),
     panel: css({
         position: "fixed",
         insetBlock: "0",
@@ -157,6 +158,39 @@ export function PickList(props: {
                 </For>
             </div>
         </>
+    );
+}
+
+/** One filter that is on, as the list shows it outside the panel. */
+export interface ActiveFilter {
+    /** Unique among the chips (a parameter and a value). */
+    key: string;
+    label: string;
+    remove: () => void;
+}
+
+/**
+ * The filters that are on, beside the list: each a tag that removes itself, so changing one
+ * needs no trip into the panel. Nothing when none is on.
+ */
+export function ActiveFilters(props: { filters: ActiveFilter[] }) {
+    return (
+        <Show when={props.filters.length > 0}>
+            <div id="active-filters" class={styles.active} role="group" aria-label="Filters on">
+                <For each={props.filters}>
+                    {(filter) => (
+                        <button
+                            type="button"
+                            class={`${tag()} ${styles.removable}`}
+                            aria-label={`Remove the filter ${filter.label}`}
+                            onClick={() => filter.remove()}
+                        >
+                            {filter.label} <X size={12} aria-hidden="true" />
+                        </button>
+                    )}
+                </For>
+            </div>
+        </Show>
     );
 }
 

@@ -70,7 +70,7 @@ function NoteCard(props: { spaceId: string; note: NoteSummary; inside: number })
                     {(name) => <span class={tag({ tone: "sky" })}>{name}</span>}
                 </For>
                 <Show when={props.inside > 0}>
-                    <span>{props.inside === 1 ? "1 note inside" : `${props.inside} notes inside`}</span>
+                    <span>{props.inside === 1 ? "1 child" : `${props.inside} children`}</span>
                     <span aria-hidden="true">·</span>
                 </Show>
                 <span>{formatDate(props.note.updatedAt)}</span>
@@ -139,7 +139,7 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
                 </div>
                 <Show when={editor()}>
                     <Link
-                        href={`/spaces/${props.spaceId}/new`}
+                        href={`/spaces/${props.spaceId}/edit/new`}
                         class={`${button({ tone: "primary", size: "sm" })} ${styles.newNote}`}
                     >
                         New note
@@ -173,6 +173,10 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
                             fallback={
                                 <p id="space-empty" class={styles.hint}>
                                     No notes here yet.
+                                    <Show when={editor()}>
+                                        {" "}
+                                        <Link href={`/spaces/${props.spaceId}/edit/new`}>Write the first one.</Link>
+                                    </Show>
                                 </p>
                             }
                         >

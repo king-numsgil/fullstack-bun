@@ -1,10 +1,11 @@
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { alert, bareButton, button } from "@/styled-system/recipes";
 import { RpcError } from "@numsgil/framework/errors";
 import { messageFor } from "@/app/errors.ts";
-import { navigate } from "@/app/router.ts";
+import { formatTime } from "@/app/format.ts";
+import { beforeLeave, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { uploadFile, type Portrait } from "@/app/upload.ts";
 import { EditorRail, FileButton, type Property, type Visibility } from "./editor-rail.tsx";
@@ -76,6 +77,7 @@ const styles = {
         "&[data-mode=preview] > [data-pane=source]": { display: "none" },
     }),
     preview: css({ minHeight: "24", minWidth: "0" }),
+    status: css({ color: "muted", fontSize: "sm", whiteSpace: "nowrap" }),
 };
 
 function storedMode(): Mode {
@@ -83,12 +85,23 @@ function storedMode(): Mode {
     return stored === "write" || stored === "preview" ? stored : "split";
 }
 
+/** The editor's address for a note not saved yet: `/spaces/<id>/edit/new`. */
+export const NEW_NOTE = "new";
+
 /**
  * The note editor, for a new note (no `noteId`) or an existing one: laid out like the note's
  * page, the text on the left and the rail on the right. The text is a CodeMirror editor
  * with live preview; the Preview pane is the server's rendering, exactly what readers see.
+ * A new note saved with Ctrl+S stays open as that note's editor (`onCreated` says which).
  */
-export function NoteEditor(props: { spaceId: string; noteId?: string; initial: EditorFields }) {
+export function NoteEditor(props: {
+    spaceId: string;
+    noteId?: string;
+    initial: EditorFields;
+    onCreated?: (noteId: string) => void;
+}) {
+    // Set once a new note is created: the editor then saves to it.
+    const [noteId, setNoteId] = createSignal(props.noteId);
     const tree = createLiveQuery(rpc, "notes.tree", () => ({ spaceId: props.spaceId }));
     const members = createLiveQuery(rpc, "spaces.members.list", () => ({ spaceId: props.spaceId }));
 
@@ -110,12 +123,20 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
     // The version this edit started from; moved forward only when saving over someone else's on purpose.
     const [baseVersion, setBaseVersion] = createSignal(props.initial.version);
     const [conflict, setConflict] = createSignal<Conflict | null>(null);
+    // The title as last saved: the rename hint compares against it.
+    const [savedTitle, setSavedTitle] = createSignal(props.initial.title);
+    const [savedAt, setSavedAt] = createSignal<Date | null>(null);
     let editor: MarkdownEditorApi | undefined;
+    let titleInput: HTMLInputElement | undefined;
     let form: HTMLFormElement | undefined;
+    // Ctrl+S saves and stays, the Save button saves and closes; a conflict's "save mine" repeats it.
+    let stayAfterSave = false;
+    // Set just before leaving on purpose (saved, deleted, discarded): the guard lets it through.
+    let leaving = false;
 
     const titles = createMemo(() => tree().map((note) => note.title));
     const tagSuggestions = createMemo(() => [...new Set(tree().flatMap((note) => note.tags))].sort());
-    const places = createMemo(() => placesFor(tree(), props.noteId));
+    const places = createMemo(() => placesFor(tree(), noteId()));
     const readers = () => members().filter((member) => member.role === "reader");
     const uploading = () => uploadingPortrait() || uploadingText() > 0;
 
@@ -159,7 +180,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                 const html = await rpc.api.notes.preview({
                     spaceId: props.spaceId,
                     body: body(),
-                    noteId: props.noteId ?? null,
+                    noteId: noteId() ?? null,
                 });
                 if (call === latest) setPreview(html);
             } catch {
@@ -183,23 +204,73 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
         };
     }
 
+    // Unsaved changes: the fields differ from what was opened or last saved.
+    const [savedFields, setSavedFields] = createSignal(JSON.stringify(fields()));
+    const dirty = () => JSON.stringify(fields()) !== savedFields();
+
+    beforeLeave(() => leaving || !dirty() || confirm("Leave without saving? Your changes to this note will be lost."));
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+        if (!leaving && dirty()) event.preventDefault();
+    }
+    window.addEventListener("beforeunload", onBeforeUnload);
+    onCleanup(() => window.removeEventListener("beforeunload", onBeforeUnload));
+
+    /** Leaves the editor on purpose: nothing to ask. */
+    function leave(href: Parameters<typeof navigate>[0], options?: { replace?: boolean }) {
+        leaving = true;
+        navigate(href, options);
+    }
+
+    // Where typing starts: the title of a new note without one, else the text.
+    onSettled(() => {
+        requestAnimationFrame(() => {
+            if (noteId() === undefined && props.initial.title === "") titleInput?.focus();
+            else editor?.focus();
+        });
+    });
+
     /**
-     * Saves. `from`: the version to save over, when it is not the one the edit started from
-     * (saving over someone else's on purpose). Passed in rather than read back from the
-     * signal just set: Solid batches writes, so a read in the same moment sees the old value.
+     * Saves, then closes the editor (`stay` false) or keeps it open. `from`: the version to
+     * save over, when it is not the one the edit started from (saving over someone else's on
+     * purpose). Passed in rather than read back from the signal just set: Solid batches
+     * writes, so a read in the same moment sees the old value.
      */
-    async function save(from = baseVersion()) {
+    async function save(stay: boolean, from = baseVersion()) {
         if (busy() || uploading()) return;
+        stayAfterSave = stay;
         setBusy(true);
         setError(null);
         try {
+            const sent = fields();
+            const id = noteId();
             const saved =
-                props.noteId === undefined
-                    ? await rpc.api.notes.create({ spaceId: props.spaceId, fields: fields() })
-                    : await rpc.api.notes.update({ noteId: props.noteId, fields: fields(), baseVersion: from });
-            navigate(`/spaces/${props.spaceId}/notes/${saved.id}`);
+                id === undefined
+                    ? await rpc.api.notes.create({ spaceId: props.spaceId, fields: sent })
+                    : await rpc.api.notes.update({ noteId: id, fields: sent, baseVersion: from });
+            if (!stay) {
+                leave(`/spaces/${props.spaceId}/notes/${saved.id}`);
+                return;
+            }
+            if (id === undefined) {
+                // A new note kept open: this editor goes on as the note's, under the note's own address.
+                setNoteId(saved.id);
+                props.onCreated?.(saved.id);
+                leaving = true;
+                navigate(`/spaces/${props.spaceId}/edit/${saved.id}`, { replace: true });
+                leaving = false;
+            }
+            // A tag still being typed was saved with the others: it joins them.
+            const pending = pendingTag().trim();
+            const nextTags = pending !== "" && !tags().includes(pending) ? [...tags(), pending] : tags();
+            setTags(nextTags);
+            setPendingTag("");
+            setBaseVersion(saved.version);
+            setSavedTitle(sent.title);
+            setSavedAt(new Date());
+            setSavedFields(JSON.stringify({ ...sent, tags: [...nextTags, ""] }));
         } catch (failure) {
-            const found = props.noteId === undefined ? null : await someoneElsesSave(props.noteId, failure, from);
+            const id = noteId();
+            const found = id === undefined ? null : await someoneElsesSave(id, failure, from);
             if (found) setConflict(found);
             else setError(messageFor(failure));
         } finally {
@@ -235,26 +306,29 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
     }
 
     async function remove() {
+        const id = noteId();
         if (
-            props.noteId === undefined ||
+            id === undefined ||
             !confirm(
-                `Delete "${props.initial.title}"? It goes to the space's trash for 30 days; the notes inside it move to the top.`,
+                `Delete "${savedTitle()}"? It goes to the space's trash for 30 days; the notes inside it move to the top.`,
             )
         ) {
             return;
         }
         try {
-            await rpc.api.notes.remove({ noteId: props.noteId });
-            navigate(`/spaces/${props.spaceId}`);
+            await rpc.api.notes.remove({ noteId: id });
+            // Back where the note was: its parent, or the space.
+            const parent = props.initial.parentId;
+            leave(parent === null ? `/spaces/${props.spaceId}` : `/spaces/${props.spaceId}/notes/${parent}`);
         } catch (failure) {
             setError(messageFor(failure));
         }
     }
 
+    /** Closes the editor; the guard asks first when there are unsaved changes. */
     function cancel() {
-        navigate(
-            props.noteId === undefined ? `/spaces/${props.spaceId}` : `/spaces/${props.spaceId}/notes/${props.noteId}`,
-        );
+        const id = noteId();
+        navigate(id === undefined ? `/spaces/${props.spaceId}` : `/spaces/${props.spaceId}/notes/${id}`);
     }
 
     return (
@@ -264,17 +338,18 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
             class={styles.form}
             onSubmit={(event) => {
                 event.preventDefault();
-                void save();
+                void save(false);
             }}
             onKeyDown={(event) => {
-                // Ctrl+S / Cmd+S saves, from anywhere in the form, the text included.
+                // Ctrl+S / Cmd+S saves and keeps the editor open, from anywhere in the form.
                 if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)) {
                     event.preventDefault();
-                    form?.requestSubmit();
+                    if (form?.reportValidity()) void save(true);
                 }
             }}
         >
             <input
+                ref={(element) => (titleInput = element)}
                 id="note-title-input"
                 class={styles.title}
                 aria-label="Title"
@@ -307,6 +382,13 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     onFile={insertChosen}
                 />
                 <span class={styles.spacer} />
+                <Show when={savedAt()}>
+                    {(at) => (
+                        <span id="note-saved" class={styles.status} role="status">
+                            {dirty() ? "Unsaved changes" : `Saved ${formatTime(at())}`}
+                        </span>
+                    )}
+                </Show>
                 <button type="button" class={button({ tone: "ghost", size: "sm" })} onClick={cancel}>
                     Cancel
                 </button>
@@ -315,20 +397,20 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     type="submit"
                     class={button({ tone: "primary", size: "sm" })}
                     disabled={busy() || uploading()}
-                    title="Ctrl+S"
+                    title="Save and close (Ctrl+S saves and keeps editing)"
                 >
                     {uploading() ? "Uploading…" : "Save"}
                 </button>
             </div>
             <Show
                 when={
-                    props.noteId !== undefined &&
+                    noteId() !== undefined &&
                     title().trim() !== "" &&
-                    title().trim().toLowerCase() !== props.initial.title.toLowerCase()
+                    title().trim().toLowerCase() !== savedTitle().toLowerCase()
                 }
             >
                 <p id="note-rename-hint" class={styles.hint}>
-                    Links to “{props.initial.title}” in this space will follow the new title.
+                    Links to “{savedTitle()}” in this space will follow the new title.
                 </p>
             </Show>
             <Show when={error()}>
@@ -352,6 +434,8 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                                 upload={(file) => uploadFile(props.spaceId, file)}
                                 onUploading={setUploadingText}
                                 onError={(failure) => setError(messageFor(failure))}
+                                // Beside the Preview pane, the text shows as written.
+                                livePreview={mode() !== "split"}
                                 api={(api) => (editor = api)}
                             />
                             {/* The text as it stands, for the form and for tests. */}
@@ -382,7 +466,7 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                     sharedWith={sharedWith()}
                     setSharedWith={setSharedWith}
                     readers={readers()}
-                    onDelete={props.noteId === undefined ? undefined : () => void remove()}
+                    onDelete={noteId() === undefined ? undefined : () => void remove()}
                 />
             </div>
             <ConflictDialog
@@ -391,13 +475,14 @@ export function NoteEditor(props: { spaceId: string; noteId?: string; initial: E
                 onKeepEditing={() => setConflict(null)}
                 onOpenTheirs={() => {
                     setConflict(null);
-                    cancel();
+                    // Chosen knowingly: what was typed here is dropped without asking again.
+                    leave(`/spaces/${props.spaceId}/notes/${noteId() ?? ""}`);
                 }}
                 onOverwrite={(version) => {
                     // Saving over theirs, knowingly: from the version they left.
                     setBaseVersion(version);
                     setConflict(null);
-                    void save(version);
+                    void save(stayAfterSave, version);
                 }}
             />
         </form>

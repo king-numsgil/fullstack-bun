@@ -7,7 +7,6 @@ import pathfinder_characters_characterId_spells_spellId_error from "./routes/pat
 import pathfinder_characters_characterId_error from "./routes/pathfinder/characters/[characterId]/error.tsx";
 import pathfinder_feats_featId_error from "./routes/pathfinder/feats/[featId]/error.tsx";
 import pathfinder_spells_spellId_error from "./routes/pathfinder/spells/[spellId]/error.tsx";
-import * as spaces_spaceId_edit_noteId_route from "./routes/spaces/[spaceId]/edit/[noteId]/route.ts";
 import spaces_spaceId_edit_noteId_error from "./routes/spaces/[spaceId]/edit/[noteId]/error.tsx";
 import * as spaces_spaceId_history_noteId_route from "./routes/spaces/[spaceId]/history/[noteId]/route.ts";
 import spaces_spaceId_history_noteId_error from "./routes/spaces/[spaceId]/history/[noteId]/error.tsx";
@@ -105,7 +104,6 @@ export const routeTree = [
                         path: "edit/:noteId",
                         fullPath: "/spaces/:spaceId/edit/:noteId",
                         component: lazy(() => import("./routes/spaces/[spaceId]/edit/[noteId]/page.tsx")),
-                        load: spaces_spaceId_edit_noteId_route.load,
                         error: spaces_spaceId_edit_noteId_error,
                     }),
                     route({
@@ -121,11 +119,6 @@ export const routeTree = [
                         component: lazy(() => import("./routes/spaces/[spaceId]/members/page.tsx")),
                         load: spaces_spaceId_members_route.load,
                         error: spaces_spaceId_members_error,
-                    }),
-                    route({
-                        path: "new",
-                        fullPath: "/spaces/:spaceId/new",
-                        component: lazy(() => import("./routes/spaces/[spaceId]/new/page.tsx")),
                     }),
                     route({
                         path: "notes/:noteId",

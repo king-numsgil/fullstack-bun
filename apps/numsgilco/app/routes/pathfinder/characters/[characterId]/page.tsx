@@ -43,11 +43,13 @@ const styles = {
         borderBottomColor: "line",
         overflowX: "auto",
     }),
+    // Side by side, every card is as tall as the tallest, so rows line up and gaps stay even;
+    // one per row on phones, at their own height.
     levels: css({
         display: "grid",
         gap: "3",
         alignItems: "start",
-        md: { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" },
+        md: { gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gridAutoRows: "[1fr]", alignItems: "stretch" },
     }),
     granted: css({
         display: "grid",
@@ -282,7 +284,8 @@ function SpontaneousToday(props: { character: CharacterDetail; act: Act }) {
             when={levels().length > 0}
             fallback={
                 <p class={styles.empty}>
-                    Set your spells per day (Edit) and add spells known from the Spells known tab.
+                    Set your spells per day with the pencil, then add spells in the{" "}
+                    {props.character.prepared ? "Spellbook" : "Spells known"} tab.
                 </p>
             }
         >
@@ -377,7 +380,10 @@ function KnownSpells(props: { character: CharacterDetail; act: Act }) {
                     <Plus size={16} aria-hidden="true" /> Add spells
                 </button>
             </div>
-            <Show when={levels().length > 0} fallback={<p class={styles.empty}>No spells yet.</p>}>
+            <Show
+                when={levels().length > 0}
+                fallback={<p class={styles.empty}>No spells yet: Add spells puts them here.</p>}
+            >
                 <div class={styles.levels}>
                     <For each={levels()}>
                         {(level) => {

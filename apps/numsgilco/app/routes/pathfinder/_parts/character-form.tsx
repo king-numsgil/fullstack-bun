@@ -15,7 +15,7 @@ import {
     sourceLabel,
     SPELL_LEVELS,
 } from "./characters.ts";
-import { Modal } from "./modal.tsx";
+import { Modal } from "../../_parts/modal.tsx";
 
 // Creating or editing a character, as the old app's CharacterForm: name, class and level, how it
 // casts, what grants it spells (domains, bloodlines...), and its spells per day.

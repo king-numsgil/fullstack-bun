@@ -8,9 +8,9 @@ import { NoteBody } from "./note-body.tsx";
 
 type Mode = "changes" | "current" | "rendered";
 const MODES: { value: Mode; label: string }[] = [
-    { value: "changes", label: "What it changed" },
-    { value: "current", label: "Compared with now" },
-    { value: "rendered", label: "As it reads" },
+    { value: "changes", label: "Changes" },
+    { value: "current", label: "Compare" },
+    { value: "rendered", label: "Preview" },
 ];
 
 const styles = {

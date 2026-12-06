@@ -1,14 +1,78 @@
 import { Title } from "@solidjs/meta";
-import { Show, untrack } from "solid-js";
+import { createEffect, createSignal, Loading, Show, untrack } from "solid-js";
 import type { RouteProps } from "@numsgil/framework/router";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { alert } from "@/styled-system/recipes";
-import { NoteEditor } from "../../_parts/note-editor.tsx";
-import type { load } from "./route.ts";
+import { location } from "@/app/router.ts";
+import { rpc } from "@/app/rpc.ts";
+import { NEW_NOTE, NoteEditor } from "../../_parts/note-editor.tsx";
 
-/** /spaces/:spaceId/edit/:noteId: the editor, filled with the note as it was when opened. */
-export default function EditNotePage(props: RouteProps<"/spaces/:spaceId/edit/:noteId", ReturnType<typeof load>>) {
-    // The form starts from the note once; later changes by others do not overwrite typing.
-    const note = untrack(() => props.data());
+/**
+ * /spaces/:spaceId/edit/:noteId: the editor. `new` as the id is a new note (`?title=` from a
+ * [[link]] to a note that does not exist yet, `?parent=` from "New child note"); its first
+ * save changes the address to the note's own, and the editor stays as it is.
+ */
+export default function EditNotePage(props: RouteProps<"/spaces/:spaceId/edit/:noteId">) {
+    // Each opening of the editor, as a key: a new one whenever the address names another note,
+    // except the note this editor just created.
+    let created: string | null = null;
+    const [opening, setOpening] = createSignal({ noteId: props.params.noteId });
+    createEffect(
+        () => props.params.noteId,
+        (noteId) => {
+            if (noteId !== created && noteId !== untrack(opening).noteId) setOpening({ noteId });
+        },
+    );
+    return (
+        <Show when={opening()} keyed>
+            {(open) =>
+                open.noteId === NEW_NOTE ? (
+                    <NewNote spaceId={props.params.spaceId} onCreated={(id) => (created = id)} />
+                ) : (
+                    <Loading fallback={<p>Loading…</p>}>
+                        <ExistingNote noteId={open.noteId} />
+                    </Loading>
+                )
+            }
+        </Show>
+    );
+}
+
+function NewNote(props: { spaceId: string; onCreated: (id: string) => void }) {
+    // Read once: the form keeps what was typed even if the address changes.
+    const search = new URLSearchParams(location().search);
+    // Checked by the server on save: a wrong one is refused there.
+    const parent = search.get("parent");
+    return (
+        <>
+            <Title>New note · numsgil.co</Title>
+            <NoteEditor
+                spaceId={props.spaceId}
+                onCreated={props.onCreated}
+                initial={{
+                    title: search.get("title") ?? "",
+                    body: "",
+                    parentId: parent === "" ? null : parent,
+                    tags: [],
+                    properties: [],
+                    visibility: "private",
+                    sharedWith: [],
+                    portrait: null,
+                }}
+            />
+        </>
+    );
+}
+
+function ExistingNote(props: { noteId: string }) {
+    const note = createLiveQuery(rpc, "notes.get", () => ({ noteId: props.noteId }));
+    // Read in the JSX (a live query read elsewhere throws while it loads); the form starts
+    // from it once, and later changes by others do not overwrite typing.
+    return <Form note={note()} />;
+}
+
+function Form(props: { note: Awaited<ReturnType<typeof rpc.api.notes.get>> }) {
+    const note = untrack(() => props.note);
     return (
         <Show
             when={note.canEdit && note.body !== null}

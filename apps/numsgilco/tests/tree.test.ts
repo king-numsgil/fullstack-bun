@@ -113,6 +113,13 @@ test("branches open and close on demand", async () => {
     // Closing a branch on the way to the open note works too.
     await view.evaluate(`(document.querySelector('#note-tree [aria-label="Collapse Deep 1"]').click(), true)`);
     await waitFor(`document.querySelectorAll("#note-tree a").length === ${before - (CHAIN - 1)}`);
+    // Opening a note unrolls its own branch, even one the reader closed: Deep 1 shows Deep 2.
+    await view.evaluate(
+        `([...document.querySelectorAll("#note-tree a")].find((a) => a.textContent === "Deep 1").click(), true)`,
+    );
+    await waitFor(
+        `document.querySelector('#note-tree [aria-label="Collapse Deep 1"]')?.getAttribute("aria-expanded") === "true" && [...document.querySelectorAll("#note-tree a")].some((a) => a.textContent === "Deep 2")`,
+    );
 });
 
 test("a big space shows its most used tags first, the rest on request", async () => {

@@ -86,6 +86,12 @@ spellbook import. Left:
   refetch. Worth measuring on a phone under latency if it feels slow at the table.
 - **Searchable selects**: the long lists (filters, the character form's class and sources) are plain selects, where
   the old app had searchable ones. A combobox in the design system would replace them.
+- **Rethink the spell level filter** (user, 2026-12-06: "I really dislike the level filter"): a spell's level depends
+  on the list it comes from (Fireball is wizard 3, other lists differ), so ten bare level chips mean "any list at
+  that level". Perhaps level only once a class or another source is chosen, or a level per chosen source.
+- **Fewer trips on the spellbook** (from the 2026-12-06 audit, the user's "later"): an "Add to a spellbook" menu
+  in a spell's dialog, and a "Prepare…" menu on each level of the Today tab (today, preparing means switching to
+  the Spellbook tab).
 - **Validate the codex on import** with a zod schema (raised 2026-11-30): the import trusts the file's shape, as the
   Worker's seed did, but checks every reference.
 - **A spell or class that a spellbook uses cannot leave the codex**: the import fails whole, naming the table (my
@@ -151,6 +157,9 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 - **Few interactive components**: `dialog` (a recipe for the modal `<dialog>`), `Menu` and `CommandPalette`. No
   tooltips, tabs, toasts or general comboboxes yet (the Pathfinder pages want a combobox). `toggleSwitch` is only a
   style; the page handles the click. The three hand-drawn icons in `icons.tsx` predate Lucide and could move to it.
+- **Toasts, for undo** (user, 2026-12-06): deleting a note asks with the browser's `confirm()` today, though the note
+  only goes to the trash. A toast component ("Deleted. Undo", restoring from the trash) would replace the question;
+  the same could confirm other quiet actions (pinned, saved).
 - **Leaning toward platform primitives, built as they are needed** rather than a full kit up front: `<dialog>` with
   `showModal()` (focus trapping, Escape, a backdrop), the `popover` attribute (light dismiss, the top layer), CSS
   anchor positioning. Each piece a small Solid component with a recipe for its look. A headless library skinned with

@@ -7,7 +7,7 @@ import type { SpellListItem } from "@/server/rules/spells.ts";
 import { rpc } from "@/app/rpc.ts";
 import { levelLabel, messageOf, SPELL_LEVELS } from "./characters.ts";
 import { listStyles } from "./list-page.tsx";
-import { Modal } from "./modal.tsx";
+import { Modal } from "../../_parts/modal.tsx";
 import { schoolTag } from "./tones.ts";
 
 // Finding spells to add to a spellbook, as the old app's AddSpellsModal: by name, from the
@@ -105,7 +105,7 @@ export function AddSpells(props: {
     const f = field();
 
     return (
-        <Modal id="add-spells" title={`Add spells — ${props.character.name}`} onClose={props.onClose}>
+        <Modal id="add-spells" title={`Add spells to ${props.character.name}`} onClose={props.onClose}>
             <div class={styles.search}>
                 <Search size={16} class={listStyles.searchIcon} aria-hidden="true" />
                 <input

@@ -1,11 +1,14 @@
+import { Ellipsis, History, Pin, PinOff, Trash2 } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
 import { createEffect, createSignal, For, Show } from "solid-js";
+import { Menu, revealSidebar } from "@numsgil/design";
 import type { RouteProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
-import { alert, button, panel, tag } from "@/styled-system/recipes";
+import { alert, button, menu, panel, tag } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
-import { Link, preload } from "@/app/router.ts";
+import { Link, navigate, preload } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { setActiveTag } from "@/app/routes/_parts/note-filter.ts";
 import { NoteBody } from "../../_parts/note-body.tsx";
 import { railStyles } from "../../_parts/rail-styles.ts";
 import type { load } from "./route.ts";
@@ -14,18 +17,22 @@ const styles = {
     article: css({ display: "grid", gap: "6" }),
     head: css({ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "3" }),
     title: css({ margin: "0", fontSize: "4xl", overflowWrap: "anywhere" }),
-    actions: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
+    actions: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
+    danger: css({ color: "danger", _hover: { color: "danger" } }),
     ...railStyles,
     properties: css({
         display: "grid",
         gridTemplateColumns: "max-content minmax(0, 1fr)",
         columnGap: "4",
         rowGap: "1.5",
+        // Key and value in different fonts and sizes: line them up on their text, not their boxes.
+        alignItems: "baseline",
         margin: "0",
-        "& dt": { textStyle: "label", color: "muted", paddingBlockStart: "0.5" },
+        "& dt": { textStyle: "label", color: "muted" },
         "& dd": { margin: "0", overflowWrap: "anywhere" },
     }),
     tags: css({ display: "flex", flexWrap: "wrap", gap: "1.5" }),
+    tagButton: css({ cursor: "pointer" }),
     hint: css({ color: "muted", margin: "0" }),
 };
 
@@ -57,13 +64,33 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
         },
     );
 
-    const [pinError, setPinError] = createSignal<string | null>(null);
+    const m = menu();
+    const [actionError, setActionError] = createSignal<string | null>(null);
     async function pin(pinned: boolean) {
-        setPinError(null);
+        setActionError(null);
         try {
             await rpc.api.notes.pin({ noteId: props.params.noteId, pinned });
         } catch (failure) {
-            setPinError(messageFor(failure));
+            setActionError(messageFor(failure));
+        }
+    }
+
+    /** To the trash, then back where the note was: its parent, or the space. */
+    async function remove(title: string, parentId: string) {
+        if (
+            !confirm(
+                `Delete "${title}"? It goes to the space's trash for 30 days; the notes inside it move to the top.`,
+            )
+        ) {
+            return;
+        }
+        setActionError(null);
+        const space = `/spaces/${props.params.spaceId}` as const;
+        try {
+            await rpc.api.notes.remove({ noteId: props.params.noteId });
+            navigate(parentId === "" ? space : `${space}/notes/${parentId}`, { replace: true });
+        } catch (failure) {
+            setActionError(messageFor(failure));
         }
     }
 
@@ -76,47 +103,68 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                 </h2>
                 <Show when={note().canEdit}>
                     <div class={styles.actions}>
-                        <Link href={`${base()}/edit/${note().id}`} class={button({ size: "sm" })}>
+                        <Link id="note-edit" href={`${base()}/edit/${note().id}`} class={button({ size: "sm" })}>
                             Edit
                         </Link>
-                        <Link href={`${base()}/new?parent=${note().id}`} class={button({ tone: "ghost", size: "sm" })}>
-                            New note inside
+                        <Link
+                            href={`${base()}/edit/new?parent=${note().id}`}
+                            class={button({ tone: "ghost", size: "sm" })}
+                        >
+                            New child note
                         </Link>
-                        <Link href={`${base()}/history/${note().id}`} class={button({ tone: "ghost", size: "sm" })}>
-                            History
-                        </Link>
-                        {/* Two buttons, so the click handler never reads the live note. */}
-                        <Show
-                            when={note().pinnedAt}
-                            fallback={
+                        <Menu
+                            id="note-more"
+                            label="More actions"
+                            align="end"
+                            class={button({ tone: "ghost", size: "icon" })}
+                            trigger={<Ellipsis size={18} aria-hidden="true" />}
+                        >
+                            {/* Two buttons, so the click handler never reads the live note. */}
+                            <Show
+                                when={note().pinnedAt}
+                                fallback={
+                                    <button id="note-pin" type="button" class={m.item} onClick={() => void pin(true)}>
+                                        <Pin size={16} aria-hidden="true" /> Pin to the front page
+                                    </button>
+                                }
+                            >
                                 <button
                                     id="note-pin"
                                     type="button"
-                                    class={button({ tone: "ghost", size: "sm" })}
-                                    title="Show it on the space's front page"
-                                    onClick={() => void pin(true)}
+                                    class={m.item}
+                                    aria-pressed="true"
+                                    onClick={() => void pin(false)}
                                 >
-                                    Pin
+                                    <PinOff size={16} aria-hidden="true" /> Unpin from the front page
                                 </button>
-                            }
-                        >
+                            </Show>
+                            <Link id="note-history-link" href={`${base()}/history/${note().id}`} class={m.item}>
+                                <History size={16} aria-hidden="true" /> History
+                            </Link>
+                            <hr class={m.separator} />
                             <button
-                                id="note-pin"
+                                id="note-delete"
                                 type="button"
-                                class={button({ tone: "ghost", size: "sm" })}
-                                aria-pressed="true"
-                                title="Take it off the space's front page"
-                                onClick={() => void pin(false)}
+                                class={`${m.item} ${styles.danger}`}
+                                // From the button: a live query read in a handler throws while it refetches.
+                                data-title={note().title}
+                                data-parent={note().parentId ?? ""}
+                                onClick={(event) =>
+                                    void remove(
+                                        event.currentTarget.dataset.title ?? "",
+                                        event.currentTarget.dataset.parent ?? "",
+                                    )
+                                }
                             >
-                                Unpin
+                                <Trash2 size={16} aria-hidden="true" /> Delete
                             </button>
-                        </Show>
+                        </Menu>
                     </div>
                 </Show>
             </header>
-            <Show when={pinError()}>
+            <Show when={actionError()}>
                 <p class={alert().root} role="alert">
-                    {pinError()}
+                    {actionError()}
                 </p>
             </Show>
             <div class={styles.columns}>
@@ -152,8 +200,25 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                         <Show when={note().tags.length > 0 || note().canEdit}>
                             <section>
                                 <div class={styles.tags}>
+                                    {/* Each filters the sidebar's notes by itself. */}
                                     <For each={note().tags}>
-                                        {(name) => <span class={tag({ tone: "sky" })}>{name}</span>}
+                                        {(name) => (
+                                            <button
+                                                type="button"
+                                                class={`${tag({ tone: "sky" })} ${styles.tagButton}`}
+                                                title={`Show the notes tagged ${name}`}
+                                                data-tag={name}
+                                                onClick={(event) => {
+                                                    setActiveTag(
+                                                        props.params.spaceId,
+                                                        event.currentTarget.dataset.tag ?? null,
+                                                    );
+                                                    revealSidebar();
+                                                }}
+                                            >
+                                                {name}
+                                            </button>
+                                        )}
                                     </For>
                                     <Show when={note().canEdit}>
                                         <span
@@ -179,7 +244,7 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                         </Show>
                         <Show when={note().children.length > 0}>
                             <section id="note-children">
-                                <h3>Inside</h3>
+                                <h3>Children</h3>
                                 <ul>
                                     <For each={note().children}>
                                         {(child) => (

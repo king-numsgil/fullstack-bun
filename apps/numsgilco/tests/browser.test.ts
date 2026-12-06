@@ -69,7 +69,17 @@ const clickText = (selector: string, text: string) =>
 let spaceId = "";
 
 test("start a space, write a note with math and a link to a note to come", async () => {
-    await waitFor(`!!${q("#space-new")}`);
+    // The scope menu's "+" opens the same dialog as the home page's button; Cancel closes it.
+    await waitFor(`!!${q("#scope-button")}`);
+    await click("#scope-button");
+    await waitFor(`${q("#scope")}.matches(":popover-open")`);
+    await click("#scope-new-space");
+    await waitFor(`${q("#space-dialog")}?.open && !${q("#scope")}.matches(":popover-open")`);
+    await clickText("#space-dialog button", "Cancel");
+    await waitFor(`!${q("#space-dialog")}`);
+
+    await click("#space-open-create");
+    await waitFor(`${q("#space-dialog")}?.open && document.activeElement?.id === "space-new"`);
     await type("#space-new", "Physics");
     // The guide is on by default; this flow wants an empty space (tests/starter.test.ts covers the guide).
     expect(await view.evaluate(`${q("#space-starter")}.checked`)).toBe(true);
@@ -88,10 +98,16 @@ test("start a space, write a note with math and a link to a note to come", async
     await waitFor(
         `!!${q("#note-preview math")} && ${q("#note-preview a.wikilink.missing")}?.textContent === "Hamiltonian"`,
     );
-    // Live preview in the editor itself: the math rendered, the link a chip marked missing.
+    // Split (the default): beside the Preview pane, the text shows as written.
+    expect(await view.evaluate(`!${q("#note-body-input .cm-math")}`)).toBe(true);
+    // Write: live preview in the editor itself, the math rendered, the link a chip marked missing.
+    await clickText("#note-editor [role=group] button", "Write");
     await waitFor(
         `!!${q("#note-body-input .cm-math math")} && ${q("#note-body-input .cm-wikilink-missing")}?.textContent === "Hamiltonian"`,
     );
+    // Back to Split for the tests after (the view is remembered).
+    await clickText("#note-editor [role=group] button", "Split");
+    await waitFor(`!${q("#note-body-input .cm-math")}`);
     await click("#note-save");
 
     await waitFor(`${q("#note-title")}?.textContent === "Schrödinger"`);
@@ -114,7 +130,7 @@ test("following a link to a missing note creates it, and the first note's link c
     const first = (await view.evaluate("location.pathname")) as string;
     await click("#note-body a.wikilink.missing");
     await waitFor(
-        `location.pathname === "/spaces/${spaceId}/new" && ${q("#note-title-input")}?.value === "Hamiltonian"`,
+        `location.pathname === "/spaces/${spaceId}/edit/new" && ${q("#note-title-input")}?.value === "Hamiltonian"`,
     );
     await writeText("The energy: $$\\hat H = -\\frac{\\hbar^2}{2m}\\nabla^2 + V$$");
     await click("#note-save");
@@ -138,17 +154,59 @@ test("raw HTML in a note stays text in the page", async () => {
     expect(await view.evaluate("window.__pwned === undefined && !document.querySelector('#note-body img')")).toBe(true);
 });
 
-test("the editor completes [[links]] from the space's titles, and Ctrl+S saves", async () => {
+test("the editor completes [[links]] from the space's titles, and Ctrl+S saves and stays", async () => {
     await clickText("#note a", "Edit");
     await waitFor(`!!${q("#note-editor")} && !!${q("#note-body-input .cm-content")}`);
+    // The text has focus, and the bar's New note is gone (it would leave the editor).
+    await waitFor(`!!document.activeElement?.closest("#note-body-input")`);
+    expect(
+        await view.evaluate(`[...document.querySelectorAll("#space-bar a")].some((a) => a.textContent === "New note")`),
+    ).toBe(false);
     await writeText("Energy: [[Hamil");
     await waitFor(`${q(".cm-tooltip-autocomplete")}?.textContent.includes("Hamiltonian")`);
     // Clicked, not Enter: CodeMirror ignores Enter for a moment after the list opens (its
     // interactionDelay), which a test hits and a person does not.
     await view.click(".cm-tooltip-autocomplete li");
     await waitFor(`${bodyValue} === "Energy: [[Hamiltonian]]"`);
+    const editing = (await view.evaluate("location.pathname")) as string;
     await view.press("s", { modifiers: ["Control"] });
+    await waitFor(`${q("#note-saved")}?.textContent.startsWith("Saved")`);
+    expect(await view.evaluate("location.pathname")).toBe(editing);
+
+    // Unsaved changes: leaving asks first, and staying keeps them.
+    await view.press("End");
+    await view.type(" more");
+    await waitFor(`${q("#note-saved")}?.textContent === "Unsaved changes"`);
+    await view.evaluate("(window.confirm = () => false, true)");
+    await clickText("#note-editor button", "Cancel");
+    await Bun.sleep(100);
+    expect(await view.evaluate("location.pathname")).toBe(editing);
+    await view.evaluate("(window.confirm = () => true, true)");
+    await clickText("#note-editor button", "Cancel");
+    // What Ctrl+S saved, not the discarded end.
     await waitFor(`${q("#note-body a.wikilink:not(.missing)")}?.textContent === "Hamiltonian"`);
+    expect(await view.evaluate(`${q("#note-body")}.textContent.includes("more")`)).toBe(false);
+});
+
+test("a note's History has the note in its breadcrumb", async () => {
+    await click("#note-history-link");
+    await waitFor(`!!${q("#history-versions")}`);
+    await waitFor(
+        `[...document.querySelectorAll("#space-bar li")].map((li) => li.textContent).join("|") === "Physics|Schrödinger|History"`,
+    );
+    await clickText("#space-bar a", "Schrödinger");
+    await waitFor(`${q("#note-title")}?.textContent === "Schrödinger"`);
+});
+
+test("a tag on a note's page filters the sidebar; Escape in the filter clears it", async () => {
+    await clickText("#note button", "quantum");
+    await waitFor(`${q("#note-tree")}?.textContent === "Schrödinger"`);
+    expect(await view.evaluate(`${q("[aria-label=Tags] button[aria-pressed=true]")}?.textContent`)).toContain(
+        "quantum",
+    );
+    await view.click("#note-filter");
+    await view.press("Escape");
+    await waitFor(`${q("#note-tree")}?.textContent.includes("Hamiltonian")`);
 });
 
 test("the owner renames the space from the pencil next to its name", async () => {
@@ -190,7 +248,7 @@ test("the front page: a description, the notes as cards, and pinned notes", asyn
     await click("#space-description-body a.wikilink");
     await waitFor(`${q("#note-title")}?.textContent === "Hamiltonian" && !!${q("#note-pin")}`);
     await click("#note-pin");
-    await waitFor(`${q("#note-pin")}?.textContent.trim() === "Unpin"`);
+    await waitFor(`${q("#note-pin")}?.textContent.includes("Unpin")`);
     await clickText("#space-bar a", "Physics research");
     await waitFor(
         `[...document.querySelectorAll("#space-pinned a")].map((a) => a.querySelector("span")?.textContent).join() === "Hamiltonian"`,
@@ -210,7 +268,7 @@ const choosePng = (selector: string, name: string) =>
     })()`);
 
 test("images: a portrait in the rail, and one in the text", async () => {
-    await view.navigate(new URL(`/spaces/${spaceId}/new`, server.url).href);
+    await view.navigate(new URL(`/spaces/${spaceId}/edit/new`, server.url).href);
     await waitFor(`!!${q("#note-editor")}`);
     await type("#note-title-input", "Lab");
     await choosePng("#note-portrait-input", "bench.png");
@@ -240,7 +298,7 @@ test("images: a portrait in the rail, and one in the text", async () => {
 });
 
 test("constructs: drawn in the editor, suggested after :::, rendered on the page, tabs that switch", async () => {
-    await view.navigate(new URL(`/spaces/${spaceId}/new`, server.url).href);
+    await view.navigate(new URL(`/spaces/${spaceId}/edit/new`, server.url).href);
     await waitFor(`!!${q("#note-body-input .cm-content")}`);
     await type("#note-title-input", "Constructs");
     await writeText(
@@ -300,8 +358,10 @@ test("the Insert menu wraps the selected lines in a construct, in a bar that sti
 });
 
 test("a query: the space's tags suggested inside it, its notes in the preview and on the page", async () => {
-    await view.navigate(new URL(`/spaces/${spaceId}/new`, server.url).href);
+    await view.navigate(new URL(`/spaces/${spaceId}/edit/new`, server.url).href);
     await waitFor(`!!${q("#note-body-input .cm-content")}`);
+    // A new note without a title starts on its title.
+    await waitFor(`document.activeElement === ${q("#note-title-input")}`);
     await type("#note-title-input", "Queries");
     await writeText("```query\nlist from #quan");
     await waitFor(`${q(".cm-tooltip-autocomplete")}?.textContent.includes("quantum")`);
@@ -309,6 +369,13 @@ test("a query: the space's tags suggested inside it, its notes in the preview an
     await view.type("\n```");
     await waitFor(`${bodyValue} === "\`\`\`query\\nlist from #quantum\\n\`\`\`"`);
     await waitFor(`${q("#note-preview .md-query-list")}?.textContent.includes("Schrödinger")`);
+    // Ctrl+S on a new note: the address becomes the note's, and the same editor stays.
+    await view.evaluate(`(window.__editor = ${q("#note-body-input")}, true)`);
+    await view.press("s", { modifiers: ["Control"] });
+    await waitFor(
+        `/^\\/spaces\\/[0-9A-Z]{26}\\/edit\\/[0-9A-Z]{26}$/.test(location.pathname) && ${q("#note-saved")}?.textContent.startsWith("Saved")`,
+    );
+    expect(await view.evaluate(`window.__editor === ${q("#note-body-input")}`)).toBe(true);
     await click("#note-save");
     await waitFor(`${q("#note-title")}?.textContent === "Queries" && !!${q("#note-body .md-query-list a")}`);
     // Its link opens the note, in place.
@@ -367,15 +434,19 @@ test("a save over someone else's: the dialog shows what would change, and saving
     );
 });
 
-test("a deleted note waits in the trash and comes back from it", async () => {
-    const tree = (await (await call(server.url, owner, "notes.tree", { spaceId })).json()) as {
-        id: string;
-        title: string;
-    }[];
-    const contested = tree.find((n) => n.title === "Contested");
-    await call(server.url, owner, "notes.remove", { noteId: contested?.id });
+test("a note deleted from its page waits in the trash and comes back from it", async () => {
+    // From the history page, back to the note through the breadcrumb, then its menu's Delete.
+    await clickText("#space-bar a", "Contested");
+    await waitFor(`${q("#note-title")}?.textContent === "Contested"`);
+    await view.evaluate("(window.confirm = () => true, true)");
+    await click("#note-delete");
+    // At the top of the space: back to its front page.
+    await waitFor(`location.pathname === "/spaces/${spaceId}" && !!${q("#space-home")}`);
     await view.navigate(new URL(`/spaces/${spaceId}/trash`, server.url).href);
     await waitFor(`${q("#trash")}?.textContent.includes("Contested")`);
+    expect(
+        await view.evaluate(`[...document.querySelectorAll("#space-bar li")].map((li) => li.textContent).join("|")`),
+    ).toBe("Physics research|Trash");
     await clickText("#trash button", "Restore");
     await waitFor(
         `${q("#note-title")}?.textContent === "Contested" && ${q("#note-body")}?.textContent.includes("Theirs.")`,
@@ -449,12 +520,18 @@ test("Ctrl+K searches everything the caller may open; Enter goes to the selected
     await view.press("Escape");
     await waitFor(`!${q("#palette")}.open`);
 
-    // It opens empty again.
+    // It opens empty again, on suggestions: inside a space, its recent notes first (New note
+    // only for those who can write: this is the reader).
     await click("#palette-button");
-    await waitFor(`${q("#palette")}.open`);
-    expect(
-        await view.evaluate(`${q("#palette-input")}.value === "" && ${q("#palette-results")}.textContent === ""`),
-    ).toBe(true);
+    await waitFor(
+        `${q("#palette")}.open && ${q("#palette-input")}.value === "" && ${q("#palette-results [role=group]")}?.getAttribute("aria-label") === "Recent in Physics research"`,
+    );
+    const suggested = String(
+        await view.evaluate(
+            `[...document.querySelectorAll("#palette-results [role=option]")].map((a) => a.textContent).join("|")`,
+        ),
+    ).split("|");
+    expect(suggested).toEqual(["Hamiltonian", "Contested", "Spells", "Feats", "Spellbooks", "All spaces"]);
     await view.press("Escape");
     await waitFor(`!${q("#palette")}.open`);
 });
