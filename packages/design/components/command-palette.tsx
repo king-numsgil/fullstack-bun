@@ -46,7 +46,8 @@ const styles = {
 };
 
 /**
- * Search everything from one box. Ctrl+K (⌘K on a Mac) or its button opens it, empty; typing asks
+ * Search everything from one box. Ctrl+K (⌘K on a Mac) or its button opens it, empty, showing
+ * what `suggest` offers (Enter opens the first); typing asks
  * `search` (after a short pause; an answer to an older text is dropped); Up and Down move
  * through the results and Enter opens one through `go`, which a click does too. Escape or a
  * click outside closes it.
@@ -57,6 +58,8 @@ const styles = {
  */
 export function CommandPalette(props: {
     search: (text: string) => Promise<PaletteGroup[]>;
+    /** What it offers before anything is typed (recent places, shortcuts), asked on each opening. */
+    suggest?: () => Promise<PaletteGroup[]>;
     go: (href: string) => void;
     placeholder?: string;
     /** The button's accessible name. */
@@ -83,13 +86,26 @@ export function CommandPalette(props: {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let asked = 0;
 
+    /** The suggestions, for an empty box; an answer that comes after typing started is dropped. */
+    async function showSuggestions() {
+        const ask = ++asked;
+        setGroups([]);
+        setSelected(0);
+        setSearched(false);
+        if (!props.suggest) return;
+        try {
+            const found = await props.suggest();
+            if (ask === asked) setGroups(found.filter((group) => group.items.length > 0));
+        } catch {
+            // No suggestions: the box still searches.
+        }
+    }
+
     function onInput(value: string) {
         setText(value);
         clearTimeout(timer);
         if (!value.trim()) {
-            asked++;
-            setGroups([]);
-            setSearched(false);
+            void showSuggestions();
             return;
         }
         timer = setTimeout(async () => {
@@ -107,15 +123,12 @@ export function CommandPalette(props: {
         }, DEBOUNCE_MS);
     }
 
-    /** Opens empty: the last search, and any answer still on its way, are dropped. */
+    /** Opens empty, on the suggestions: the last search, and any answer still on its way, are dropped. */
     function open() {
         if (!box || box.open) return;
         clearTimeout(timer);
-        asked++;
         setText("");
-        setGroups([]);
-        setSelected(0);
-        setSearched(false);
+        void showSuggestions();
         box.showModal();
         input?.focus();
     }

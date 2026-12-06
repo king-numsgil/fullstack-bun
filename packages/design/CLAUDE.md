@@ -34,8 +34,9 @@ It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
 preset.ts            Assembles the preset: tokens, semantic colors, conditions, global styles, recipes
 tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.ts (plain elements)
 recipes/             One recipe per file
-components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (an app's frame), Menu (a
-                     dropdown), CommandPalette (Ctrl+K search), icons.tsx (three hand-drawn icons; new ones
+components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (an app's frame; revealSidebar()
+                     opens the drawer on phones), Menu (a dropdown), CommandPalette (Ctrl+K search; `suggest`
+                     fills it before anything is typed), icons.tsx (three hand-drawn icons; new ones
                      come from @lucide/solid, a dependency of this package and of apps that use it)
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
                      Apple touch icon), goblin.png (the owner's original 500 × 500 avatar, unused)
@@ -80,6 +81,8 @@ height: 512, scale: size / 512 }`. A WebView ignores tiny window sizes and canno
 - `menu`'s `item` is for links and `<button>`s alike, so it starts with `all: "unset"` and hides `::before` /
   `::after` itself. The palette's input is `type="text"`: in a `type="search"`, the first Escape clears the text
   instead of closing the dialog.
+- `AppShell` keeps the drawer's state in its module (a page holds one shell), so `revealSidebar()` can open it from
+  anywhere; it does nothing while the menu button is hidden (from `md`).
 - `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative
   `outlineOffset`.
 - In dev, a component's code hot-reloads like the app's (the dev server runs from the workspace root). Its styles

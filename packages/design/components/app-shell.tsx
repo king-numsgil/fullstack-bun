@@ -84,6 +84,29 @@ const styles = {
     main: css({ minWidth: "0", padding: "4", md: { padding: "6" } }),
 };
 
+/** The open drawer's state and its menu button, module-wide: a page holds one shell. */
+const [open, setOpen] = createSignal(false);
+let menuButton: HTMLButtonElement | undefined;
+let sidebar: HTMLElement | undefined;
+
+function show(next: boolean) {
+    setOpen(next);
+    if (next) {
+        // Into the drawer, so the keyboard lands on its first link.
+        sidebar?.querySelector<HTMLElement>("a[href], button, input")?.focus();
+    }
+}
+
+/**
+ * Brings the sidebar into view after a page changed what it shows (a filter): on small
+ * screens it opens the drawer; from `md`, where the sidebar is always there, it does nothing.
+ */
+export function revealSidebar(): void {
+    if (menuButton && getComputedStyle(menuButton).display !== "none") {
+        show(true);
+    }
+}
+
 /**
  * An app's frame: a top bar (the brand on the left, `actions` on the right, such as the
  * account and the theme toggle) over a sidebar and the page. The page takes the whole
@@ -100,17 +123,7 @@ export function AppShell(props: {
     sidebar: SolidElement;
     children?: SolidElement;
 }) {
-    const [open, setOpen] = createSignal(false);
-    let menuButton: HTMLButtonElement | undefined;
-    let sidebar: HTMLElement | undefined;
-
-    function show(next: boolean) {
-        setOpen(next);
-        if (next) {
-            // Into the drawer, so the keyboard lands on its first link.
-            sidebar?.querySelector<HTMLElement>("a[href], button, input")?.focus();
-        }
-    }
+    onCleanup(() => setOpen(false));
 
     function onKeyDown(event: KeyboardEvent) {
         if (event.key === "Escape" && open()) {

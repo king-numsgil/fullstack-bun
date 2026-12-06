@@ -24,6 +24,11 @@ async function searchDemo(text: string): Promise<PaletteGroup[]> {
     ];
 }
 
+/** What the demo palette offers before anything is typed. */
+async function suggestDemo(): Promise<PaletteGroup[]> {
+    return [{ title: "Recent", items: PLACES.slice(0, 3).map((name) => ({ href: `#${name}`, label: name })) }];
+}
+
 /** Menu (a dropdown under its button) and CommandPalette (Ctrl+K, search everything). */
 export function Menus() {
     const m = menu();
@@ -45,7 +50,12 @@ export function Menus() {
                         New space <span class={m.hint}>N</span>
                     </button>
                 </Menu>
-                <CommandPalette search={searchDemo} go={(href) => setPicked(href)} placeholder="Places, people…" />
+                <CommandPalette
+                    search={searchDemo}
+                    suggest={suggestDemo}
+                    go={(href) => setPicked(href)}
+                    placeholder="Places, people…"
+                />
                 <p class={styles.hint}>Picked: {picked()}. The palette also opens with Ctrl+K.</p>
             </div>
         </section>
