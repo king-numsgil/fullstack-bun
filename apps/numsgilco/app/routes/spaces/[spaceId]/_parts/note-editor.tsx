@@ -310,7 +310,7 @@ export function NoteEditor(props: {
         if (
             id === undefined ||
             !confirm(
-                `Delete "${savedTitle()}"? It goes to the space's trash for 30 days; the notes inside it move to the top.`,
+                `Delete "${savedTitle()}"? It goes to the space's trash for 30 days; its children move to the top.`,
             )
         ) {
             return;

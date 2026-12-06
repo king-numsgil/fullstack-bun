@@ -169,7 +169,9 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
   unneeded: `<dialog>` and `popover` render in the top layer.
 - **`Menu` and `CommandPalette` place and search by script**: CSS anchor positioning would place the menu without
   measuring; browser support not checked. The palette's ids are fixed (`palette`, `palette-input`...), so a page
-  holds one.
+  holds one. `AppShell` keeps its drawer in its module (so `revealSidebar()` works from anywhere): one per page too.
+- **numsgil.co's `Modal`** (`app/routes/_parts/modal.tsx`: a `<dialog>` with a title bar, focus on the title,
+  full-screen on phones) is generic: a candidate for the design system once a second app wants one.
 - **A separate component package** (`@numsgil/ui`, a Panda design system extending `@numsgil/design`) once there are
   enough components to justify it. Panda supports design systems that extend each other; not tried.
 

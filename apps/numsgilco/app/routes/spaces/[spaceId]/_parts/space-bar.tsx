@@ -20,7 +20,8 @@ function where(pathname: string, search: string): Where {
     if (note) {
         return { kind: note[1] as "note" | "edit" | "history", id: note[2] as string };
     }
-    if (pathname.endsWith("/new")) {
+    // A note not saved yet: /edit/new, under the ?parent= it was started from.
+    if (pathname.endsWith("/edit/new")) {
         return { kind: "new", parentId: new URLSearchParams(search).get("parent") || null };
     }
     if (pathname.endsWith("/members")) return { kind: "members" };

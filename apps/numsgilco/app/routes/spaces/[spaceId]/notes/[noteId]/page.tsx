@@ -40,8 +40,9 @@ const VISIBILITY_LABEL = { private: "Private", members: "All members", shared: "
 
 /**
  * /spaces/:spaceId/notes/:noteId: a note, inside its space's page (whose bar shows its
- * parents). The text on the left; properties, tags, who can read it, and the notes inside
- * and mentioning it in a rail on the right.
+ * parents). The text on the left; properties, tags, who can read it, its children and the
+ * notes mentioning it in a rail on the right. Edit and New child note in its header, the rest
+ * (pin, history, delete) in its "⋯" menu.
  */
 export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:noteId", ReturnType<typeof load>>) {
     const note = () => props.data();
@@ -77,11 +78,7 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
 
     /** To the trash, then back where the note was: its parent, or the space. */
     async function remove(title: string, parentId: string) {
-        if (
-            !confirm(
-                `Delete "${title}"? It goes to the space's trash for 30 days; the notes inside it move to the top.`,
-            )
-        ) {
+        if (!confirm(`Delete "${title}"? It goes to the space's trash for 30 days; its children move to the top.`)) {
             return;
         }
         setActionError(null);

@@ -6,7 +6,7 @@ import { linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "../s
 function resolve(title: string): LinkTarget | null {
     if (title === "Known") return { href: "/spaces/1/notes/2", missing: false };
     if (title === "Hidden") return null;
-    return { href: `/spaces/1/new?title=${encodeURIComponent(title)}`, missing: true };
+    return { href: `/spaces/1/edit/new?title=${encodeURIComponent(title)}`, missing: true };
 }
 const render = (body: string) => renderMarkdown(body, resolve);
 
@@ -70,7 +70,9 @@ test("math inside an attribute goes back to its TeX", () => {
 test("[[links]] go to the note, to the page that creates it, or nowhere", () => {
     const html = render("[[Known]] [[Missing note]] [[Hidden]] [[Known|label]] [[Known#Section]]");
     expect(html).toContain('<a href="/spaces/1/notes/2" class="wikilink">Known</a>');
-    expect(html).toContain('<a href="/spaces/1/new?title=Missing%20note" class="wikilink missing">Missing note</a>');
+    expect(html).toContain(
+        '<a href="/spaces/1/edit/new?title=Missing%20note" class="wikilink missing">Missing note</a>',
+    );
     expect(html).toContain('<span class="wikilink unknown">Hidden</span>');
     expect(html).toContain('<a href="/spaces/1/notes/2" class="wikilink">label</a>');
     expect(html).toContain('<a href="/spaces/1/notes/2" class="wikilink">Known#Section</a>');

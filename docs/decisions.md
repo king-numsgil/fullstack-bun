@@ -572,7 +572,12 @@ A UI/UX pass over every page with the user, for flow and fewer clicks; the look,
 - Second round (user's nitpicks): the open note's branch unrolls in the sidebar; Split shows raw Markdown beside
   the Preview (live preview stays in Write); the scope menu lists Pathfinder, then the spaces; the nine schools
   get nine colors, with colors outside the design system where its four tones run out (user: fine there), and
-  feat types a color per family; the level chips went back in the panel, the level filter itself to be rethought
-  (`TODO.md`); the home page shows the Pathfinder cards to everyone, Spaces below for members.
+  feat types a color per family; the home page shows the Pathfinder cards to everyone, Spaces below for members.
 - **A space is created in a dialog** (user), from "Create a space" beside the home page's heading or the green "+"
   beside Spaces in the scope menu; no form card among the spaces.
+- **The spell level filter's logic stays** (user, a long-time player): with a class, that class's level; without,
+  any list's, as Archives of Nethys does. Its control is the user's grid, in the Filters panel: "Cantrips / Orisons
+  (0)" across a row, then 1 to 9 three to a row, chips big enough to tap at the table. "Knacks" left out: nobody
+  says it.
+- **Words for the tree** (user): a note's notes are its "children" (the card's count, the rail's heading, "New
+  child note"), and the editor's place field is "Parent". History's tabs are Changes, Compare and Preview.

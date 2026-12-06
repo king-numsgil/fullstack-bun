@@ -17,7 +17,8 @@ const VISIBILITY_OPTIONS: { value: Visibility; label: string }[] = [
 export const IMAGE_TYPES = "image/png,image/jpeg,image/gif,image/webp,image/avif";
 
 const styles = {
-    buttons: css({ display: "flex", flexWrap: "wrap", gap: "2" }), // The file input stays in the page (tests reach it) but its label is the button; the
+    buttons: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
+    // The file input stays in the page (tests reach it) but its label is the button; the
     // label shows the input's focus (inset: buttons clip their outline).
     file: css({ srOnly: true }),
     fileButton: css({
