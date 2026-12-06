@@ -86,9 +86,10 @@ spellbook import. Left:
   refetch. Worth measuring on a phone under latency if it feels slow at the table.
 - **Searchable selects**: the long lists (filters, the character form's class and sources) are plain selects, where
   the old app had searchable ones. A combobox in the design system would replace them.
-- **Rethink the spell level filter** (user, 2026-12-06: "I really dislike the level filter"): a spell's level depends
-  on the list it comes from (Fireball is wizard 3, other lists differ), so ten bare level chips mean "any list at
-  that level". Perhaps level only once a class or another source is chosen, or a level per chosen source.
+- **The spell level filter's look** (user, 2026-12-06): its logic is settled (a level with a class means that
+  class's list, without one any list, as Archives of Nethys does; the user, a long-time player, confirmed it).
+  Only the control is open: ten chips take room (a range such as "1–3", or a select), and nothing says which
+  list a level comes from (a hint like "Level 3 (any list)" or "(Wizard)" in the active filters).
 - **Fewer trips on the spellbook** (from the 2026-12-06 audit, the user's "later"): an "Add to a spellbook" menu
   in a spell's dialog, and a "Prepare…" menu on each level of the Today tab (today, preparing means switching to
   the Spellbook tab).
