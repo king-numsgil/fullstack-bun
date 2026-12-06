@@ -100,6 +100,21 @@ test("the name search and the filters live in the URL", async () => {
     );
     expect(await view.evaluate(`${q("#spells th[aria-sort]")}.textContent`)).toBe("Level");
     expect(await view.evaluate(`${q("[aria-label=Level] button[aria-pressed=true]")}?.textContent`)).toBe("3");
+    // The levels' grid: the cantrips across the whole row, then 1 to 9 three to a row.
+    await click("#spell-filters-button");
+    await waitFor(`${q("#spell-filters")}.open`);
+    expect(
+        await view.evaluate(`(() => {
+            const chips = [...document.querySelectorAll("[aria-label=Level] button")];
+            const box = (chip) => chip.getBoundingClientRect();
+            return [
+                chips[0].textContent,
+                Math.round(box(chips[0]).width) === Math.round(chips[0].parentElement.getBoundingClientRect().width),
+                new Set(chips.slice(1).map((chip) => Math.round(box(chip).top))).size,
+            ];
+        })()`),
+    ).toEqual(["Cantrips / Orisons (0)", true, 3]);
+    await view.evaluate(`(${q("#spell-filters")}.close(), true)`);
     await waitFor(
         `[...document.querySelectorAll("#active-filters button")].map((b) => b.textContent.trim()).join("|") === "Level 3|Class: Wizard"`,
     );

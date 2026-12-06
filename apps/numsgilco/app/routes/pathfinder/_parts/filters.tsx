@@ -12,6 +12,15 @@ const styles = {
     chip: css({
         "&[aria-pressed=true]": { background: "accent.soft", color: "fg" },
     }),
+    // Spell levels: the cantrips on a row of their own, then 1 to 9 as a square, each chip
+    // a finger's size (tapped at the table, on a phone).
+    levels: css({
+        display: "grid",
+        gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+        gap: "1.5",
+        "& > :first-child": { gridColumn: "[1 / -1]" },
+        "& > button": { justifyContent: "center", minHeight: "[2.75rem]", fontSize: "sm" },
+    }),
     picked: css({
         display: "flex",
         flexWrap: "wrap",
@@ -82,15 +91,19 @@ export function FilterSection(props: { label: string; for?: string; children?: S
     );
 }
 
-/** Toggle chips, any number of them on: `options` as [value, label, class?]. */
+/**
+ * Toggle chips, any number of them on: `options` as [value, label, class?]. They wrap, or with
+ * `layout="levels"` (spell levels 0 to 9) the first fills a row and the rest make a 3×3 grid.
+ */
 export function Chips(props: {
     label: string;
+    layout?: "wrap" | "levels";
     options: [value: string, label: string, tagClass?: string][];
     value: string[];
     onChange: (value: string[]) => void;
 }) {
     return (
-        <div class={styles.chips} role="group" aria-label={props.label}>
+        <div class={props.layout === "levels" ? styles.levels : styles.chips} role="group" aria-label={props.label}>
             <For each={props.options}>
                 {([value, label, tagClass]) => {
                     const on = () => props.value.includes(value);

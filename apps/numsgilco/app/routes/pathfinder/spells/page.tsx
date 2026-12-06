@@ -42,6 +42,9 @@ const SOURCES = [
     ["discipline", "Psychic discipline", "disciplines"],
 ] as const;
 
+/** A level chip's text: level 0 by name. */
+const levelName = (level: number) => (level === 0 ? "Cantrips / Orisons (0)" : String(level));
+
 const filterValue = (key: FilterKey): string[] => listParam(PARAMS[key]);
 const sort = (): "name" | "level" => (textParam("sort") === "level" ? "level" : "name");
 
@@ -71,7 +74,8 @@ function SpellFilters() {
             <FilterSection label="Level">
                 <Chips
                     label="Level"
-                    options={[...Array(10).keys()].map((level): [string, string] => [String(level), String(level)])}
+                    layout="levels"
+                    options={[...Array(10).keys()].map((level): [string, string] => [String(level), levelName(level)])}
                     value={filterValue("levels")}
                     onChange={set("levels")}
                 />
@@ -148,7 +152,7 @@ function SpellActiveFilters() {
     });
     const label = (key: FilterKey, value: string) => {
         const name = names().get(value) ?? value;
-        if (key === "levels") return `Level ${value}`;
+        if (key === "levels") return value === "0" ? "Cantrips" : `Level ${value}`;
         const source = SOURCES.find(([sourceKey]) => sourceKey === key);
         return source ? `${source[1]}: ${name}` : name;
     };
