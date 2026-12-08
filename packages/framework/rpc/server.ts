@@ -40,9 +40,10 @@ export interface RpcServerOptions<R extends ProcedureTree, Ctx> {
     exposeInternalErrors?: boolean;
     /**
      * Browser pages allowed to open the WebSocket and POST to procedures, as origins
-     * ("https://app.example.com"). The server's own origin is always allowed. Requests
-     * without an Origin header (curl, servers, scripts) are not browsers acting for a
-     * user, and are let through. Needed behind a proxy that changes the Host header.
+     * ("https://app.example.com"). The server's own origin is always allowed, PUBLIC_ORIGIN
+     * included (behind a proxy, set that rather than listing it here). Requests without an
+     * Origin header (curl, servers, scripts) are not browsers acting for a user, and are
+     * let through.
      */
     allowedOrigins?: readonly string[];
     /**
@@ -81,7 +82,7 @@ type MethodRoutes<Ctx> = { GET: RouteHandler<Ctx>; POST: RouteHandler<Ctx> };
  * may send its input the same way with a matching `Content-Type`.
  *
  * Browser pages from other origins are refused (the WebSocket and every POST), unless
- * listed in `allowedOrigins`.
+ * listed in `allowedOrigins`. Behind a proxy that terminates HTTPS, set PUBLIC_ORIGIN.
  *
  * Create one per `Bun.serve` call: invalidations go out through that server.
  *

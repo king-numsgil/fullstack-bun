@@ -25,7 +25,7 @@ export interface AuthRoutesOptions {
     onSessionEnded?: (sessionId: string) => void;
     /** Mark the cookie `Secure` (HTTPS only). Default: in production. */
     secureCookies?: boolean;
-    /** As for the RPC server: pages on other origins allowed to log in. */
+    /** As for the RPC server: pages on other origins allowed to log in (PUBLIC_ORIGIN always is). */
     allowedOrigins?: readonly string[];
     /** Failed logins and signups allowed per username or IP. Default: 10 per 15 minutes. */
     limiter?: AttemptLimiter;

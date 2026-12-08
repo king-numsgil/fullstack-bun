@@ -142,7 +142,9 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   transports), before input validation. Several in one folder: `export default chain(a, b, ...)` (up to 6). Tag
   subscriptions are not calls, so middleware does not run on them.
 - **Origin check**: built into `createRpcServer`. The WebSocket upgrade and every POST from a browser page on
-  another origin are refused (`allowedOrigins` to extend); requests without an Origin header pass.
+  another origin are refused (`allowedOrigins` to extend); requests without an Origin header pass. Behind an HTTPS
+  proxy, `PUBLIC_ORIGIN` is the site's address: every origin check allows it, and the Discord redirect and the OAuth
+  URLs default to it (read when each is created). Apps never pass it around themselves.
 - **Server-only code** (`app/routes/api/`, `server/`, the framework's server entries) must never reach the browser:
   the dev plugin rejects it, and the build fails if a browser chunk contains it. `import type` is always fine.
 - **Invalidation** is tag-based: after any mutation (either transport), its tags are published, and

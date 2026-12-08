@@ -581,3 +581,14 @@ A UI/UX pass over every page with the user, for flow and fewer clicks; the look,
   says it.
 - **Words for the tree** (user): a note's notes are its "children" (the card's count, the rail's heading, "New
   child note"), and the editor's place field is "Parent". History's tabs are Changes, Compare and Preview.
+
+## The public origin is the framework's: PUBLIC_ORIGIN (2026-12-07)
+
+Logging out of numsgil.co failed in production with "Cross-origin request refused": behind nginx the server sees
+`http://`, and `server.ts` passed the public origin to the RPC server, OAuth and uploads but not to
+`createAuthRoutes`. The user asked for the framework to take it once. Every origin check (`createOriginCheck`, so the
+RPC server, the auth routes, the OAuth consent and an app's own routes) now allows `PUBLIC_ORIGIN`, and
+`createDiscordLogin` and `createOAuthServer` default their `origin` to it. An app passes nothing; a new route that
+checks the origin gets it without being told. The variable is read when each piece is created (tests set it around
+`startServer`), and anything but an origin alone throws, so a trailing slash fails at startup rather than as a 403.
+`allowedOrigins` stays for other sites' pages, and `origin` on Discord and OAuth as an override.

@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
-import { chain, createProcedures, createRpcServer, guard } from "@numsgil/framework/server";
+import { chain, createOriginCheck, createProcedures, createRpcServer, guard } from "@numsgil/framework/server";
 import type { ServerMessage } from "@numsgil/framework/testing";
 
 interface BaseContext {
@@ -221,4 +221,33 @@ test("browser pages from other origins cannot POST or open the WebSocket", async
     (await connect({ origin: "https://friend.example" })).socket.close();
     // A cross-origin GET of a query changes nothing, so it is not refused.
     expect((await fetch(new URL("/api/ping", server.url), { headers: evil })).status).toBe(200);
+});
+
+test("PUBLIC_ORIGIN is the site's own origin in every origin check, and must be an origin alone", () => {
+    const before = process.env.PUBLIC_ORIGIN;
+    // Behind a proxy: the server sees http://, the browser says https://.
+    const proxied = (origin: string) =>
+        new Request("http://127.0.0.1:4747/auth/logout", { method: "POST", headers: { origin } });
+    try {
+        delete process.env.PUBLIC_ORIGIN;
+        expect(createOriginCheck()(proxied("https://site.example"))).toBe(false);
+
+        process.env.PUBLIC_ORIGIN = "https://site.example";
+        const check = createOriginCheck(["https://friend.example"]);
+        expect(check(proxied("https://site.example"))).toBe(true);
+        expect(check(proxied("https://friend.example"))).toBe(true);
+        expect(check(proxied("http://127.0.0.1:4747"))).toBe(true);
+        expect(check(proxied("https://evil.example"))).toBe(false);
+
+        process.env.PUBLIC_ORIGIN = "https://site.example/";
+        expect(() => createOriginCheck()).toThrow("origin alone");
+        process.env.PUBLIC_ORIGIN = "site.example";
+        expect(() => createOriginCheck()).toThrow();
+    } finally {
+        if (before === undefined) {
+            delete process.env.PUBLIC_ORIGIN;
+        } else {
+            process.env.PUBLIC_ORIGIN = before;
+        }
+    }
 });

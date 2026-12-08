@@ -3,7 +3,7 @@
 // clients sign in here; see createOAuthServer.
 import type { SQL } from "bun";
 import { httpStatus, RpcError, toPayload } from "../../rpc/errors.ts";
-import { createOriginCheck } from "../../rpc/origin.ts";
+import { createOriginCheck, publicOrigin } from "../../rpc/origin.ts";
 import { readSession, sessionToken, type Session } from "../sessions.ts";
 import { createClientResolver, fetchClientMetadata, type ClientMetadata, type FetchClientMetadata } from "./clients.ts";
 import { createGrant, readGrantSession, refreshGrant, revokeToken } from "./grants.ts";
@@ -29,8 +29,9 @@ export interface OAuthServerOptions {
     resourcePath?: string;
     /**
      * The site's public origin, like "https://numsgil.co": the issuer, and the base of the
-     * resource's URL. Default: each request's own origin, which is right unless a proxy
-     * changes the Host header (set it then: tokens are bound to this URL).
+     * resource's URL (tokens are bound to it), and allowed to answer the consent. Default:
+     * PUBLIC_ORIGIN, else each request's own origin, which is wrong behind a proxy that
+     * terminates HTTPS.
      */
     origin?: string;
     /** The one scope a grant gets (besides `offline_access`). Default "mcp". */
@@ -123,11 +124,12 @@ export function createOAuthServer(options: OAuthServerOptions): OAuthServer {
         options.fetchClientMetadata ?? fetchClientMetadata,
         options.trustedClients,
     );
-    const originAllowed = createOriginCheck(options.allowedOrigins);
+    const origin = options.origin ?? publicOrigin();
+    const originAllowed = createOriginCheck([...(options.allowedOrigins ?? []), ...(origin ? [origin] : [])]);
     const pending = new Map<string, PendingConsent>();
     const codes = new Map<string, IssuedCode>();
 
-    const originOf = (request: Request) => options.origin ?? new URL(request.url).origin;
+    const originOf = (request: Request) => origin ?? new URL(request.url).origin;
     const resourceOf = (request: Request) => canonicalUrl(originOf(request) + resourcePath) ?? "";
     const resourceMetadataUrl = (request: Request) =>
         `${originOf(request)}/.well-known/oauth-protected-resource${resourcePath}`;

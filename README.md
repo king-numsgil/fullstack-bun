@@ -208,7 +208,7 @@ own `_middleware.ts`, also stack.
 
 Browser pages on other sites cannot open the WebSocket or POST to procedures (they would carry your users' cookies).
 List extra origins with `allowedOrigins` in `createRpcServer` if you need them, and see "Behind a proxy" under
-[Deploying](#deploying): an HTTPS proxy can make your own site look like another one.
+[Deploying](#deploying): an HTTPS proxy can make your own site look like another one, which `PUBLIC_ORIGIN` fixes.
 
 #### Accounts: username and password
 
@@ -273,7 +273,7 @@ import { loginWithDiscord } from "@numsgil/framework/auth/client";
 - The first login of a Discord account creates its user, named after the Discord username ("-2"... when taken).
   Later ones find it by Discord's id, so renaming on Discord changes nothing here. Anyone can sign up.
 - Only the `identify` scope is asked for: id and username, no email.
-- Behind a proxy, pass `origin` so the redirect URI is your public address.
+- Behind a proxy, set `PUBLIC_ORIGIN` (see [Deploying](#deploying)) so the redirect URI is your public address.
 - Tests log in through a fake Discord: `startFakeDiscord()` from `@numsgil/framework/testing`, whose `login` you pass
   to `createDiscordLogin` and whose `logIn(base)` resolves with a session cookie (see numsgil.co's tests).
 
@@ -578,25 +578,25 @@ inside `dist/`, which the build requires. The home page's code is preloaded by t
 JavaScript and CSS files are cached by browsers for a year (their names change when their content does); the HTML is
 re-checked on every visit, so a new deploy shows up right away.
 
-### Behind a proxy: list your site's address
+### Behind a proxy: set PUBLIC_ORIGIN
 
-The RPC server refuses WebSocket connections and POSTs from browser pages on other sites. It compares the page's
-address (the browser's `Origin` header) with its own, which it works out from the request it receives. Behind a proxy
-that handles HTTPS (Cloudflare, nginx, a hosting platform), Bun usually receives plain `http://` while the browser says
-`https://yoursite`. They don't match, so **live data and every mutation fail with 403 in production** while everything
-works locally.
+The server refuses WebSocket connections and POSTs from browser pages on other sites (procedures, logout, uploads, the
+OAuth consent). It compares the page's address (the browser's `Origin` header) with its own, which it works out from
+the request it receives. Behind a proxy that handles HTTPS (Cloudflare, nginx, a hosting platform), Bun usually
+receives plain `http://` while the browser says `https://yoursite`. They don't match, so **live data, every mutation
+and logging out fail with 403 in production** while everything works locally. The Discord redirect and the OAuth URLs
+would point to `http://` too.
 
-The fix is one line in `server.ts`:
+The fix is one variable in the server's environment, with no code change:
 
-```ts
-createRpcServer({
-    procedures,
-    context: (request) => createContext(request, options.db),
-    allowedOrigins: ["https://numsgil.co"],
-});
+```sh
+PUBLIC_ORIGIN=https://yoursite.com
 ```
 
-How a host forwards requests varies, so try one mutation on the deployed site before relying on it.
+Every origin check allows it, and `createDiscordLogin` and `createOAuthServer` use it as their `origin`. It is read
+when each of them is created, and must be an origin alone (no path or trailing slash: the server refuses to start
+otherwise). How a host forwards requests varies, so try one mutation and a logout on the deployed site before relying
+on it.
 
 ## Limits
 

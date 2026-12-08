@@ -46,8 +46,8 @@ something of the proxy.
 - `server.ts` logs in through Discord only (`discordFromEnv()`: `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and
   `DISCORD_USER_ID`, the admin, in `.env.local`) and is an OAuth server for MCP clients (`createOAuthServer`; the
   consent page is `app/routes/oauth/consent/`). `/mcp` serves the filesystem tools (`createMcpServer`, with
-  `FS_INSTRUCTIONS`). Behind nginx, `PUBLIC_ORIGIN` (or `origin`) is the public address for the Discord redirect,
-  the OAuth URLs and every origin check, and `HOST=127.0.0.1` keeps the port off the internet.
+  `FS_INSTRUCTIONS`). Behind nginx, `PUBLIC_ORIGIN` is the public address for the Discord redirect,
+  the OAuth URLs and every origin check (the framework reads it; tests set it around `startServer`), and `HOST=127.0.0.1` keeps the port off the internet.
 - `server/fs/`: notes as files, for the MCP tools. `paths.ts` (a space is a folder, a note `<title>.md`, a note with
   children also a folder; found by file name, whatever the folders say), `frontmatter.ts` (visibility, tags and
   properties as YAML), `tools.ts` (the tools, through the notes store), `tool.ts` (`fsTool()`, each procedure's

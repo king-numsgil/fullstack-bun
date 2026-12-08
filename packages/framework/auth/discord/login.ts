@@ -1,6 +1,7 @@
 // Logging in through Discord: the app is a confidential OAuth client of Discord's
 // (authorization code, PKCE S256, state), and each Discord account is one user.
 import type { SQL } from "bun";
+import { publicOrigin } from "../../rpc/origin.ts";
 import { pkceChallenge, randomToken } from "../oauth/protocol.ts";
 import { startBrowserSession } from "../sessions.ts";
 
@@ -30,8 +31,8 @@ export interface DiscordLoginOptions {
     admins?: readonly string[];
     /**
      * The app's origin, for the redirect URI (`<origin>/auth/discord/callback`, which must be
-     * one of the application's Redirects in the portal, exactly). Default: the request's own.
-     * Pass it behind a proxy.
+     * one of the application's Redirects in the portal, exactly). Default: PUBLIC_ORIGIN,
+     * else the request's own, which is wrong behind a proxy that terminates HTTPS.
      */
     origin?: string;
     /** Where a failed login lands, with `?error=denied|expired|failed`. Default: "/login". */
@@ -164,7 +165,8 @@ export function createDiscordLogin(
     const loginPage = options.loginPage ?? "/login";
     const admins = new Set(options.admins ?? []);
 
-    const redirectUri = (request: Request) => new URL(`${LOGIN_PATH}/callback`, options.origin ?? request.url).href;
+    const origin = options.origin ?? publicOrigin();
+    const redirectUri = (request: Request) => new URL(`${LOGIN_PATH}/callback`, origin ?? request.url).href;
 
     function redirect(location: string): Response {
         return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "no-store" } });

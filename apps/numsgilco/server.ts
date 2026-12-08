@@ -25,13 +25,6 @@ export interface ServerOptions {
     port?: number;
     /** The database procedures receive as `ctx.db`. */
     db: SQL;
-    /**
-     * The site's public origin ("https://numsgil.co"). Default: PUBLIC_ORIGIN, else each
-     * request's own. Required behind a proxy that terminates HTTPS (nginx in production),
-     * where the server sees `http://`: the Discord redirect, the OAuth resource URL and
-     * the checks that a browser POST comes from the site's own pages all use it.
-     */
-    origin?: string;
     /** The Discord application people log in through. Default: `discordFromEnv()`. */
     discord?: DiscordApp;
     /** OAuth settings tests change: how client metadata documents are fetched. */
@@ -64,28 +57,29 @@ export function discordFromEnv(): DiscordApp {
     return { clientId, clientSecret, admins: admin ? [admin] : [] };
 }
 
+/**
+ * Behind nginx, which terminates HTTPS, PUBLIC_ORIGIN ("https://numsgil.co") is the site's
+ * address: the framework reads it for the Discord redirect, the OAuth URLs and every check
+ * that a browser request comes from the site's own pages.
+ */
 export function startServer(options: ServerOptions) {
-    const origin = options.origin ?? (process.env.PUBLIC_ORIGIN || undefined);
-    const allowedOrigins = origin ? [origin] : [];
     // One RPC instance per server, so it publishes invalidations through that server.
     const rpc = createRpcServer({
         procedures,
-        allowedOrigins,
         context: (request) => createContext(request, options.db),
         // A session's sockets are closed when it ends, and reconnect without its user.
         socketGroups,
     });
     const onSessionEnded = (sessionId: string) => rpc.disconnect(`session:${sessionId}`);
     // Discord is the only way in: the password routes do not exist, logout stays.
-    const auth = createAuthRoutes({ db: options.db, onSessionEnded, allowedOrigins, passwords: false });
+    const auth = createAuthRoutes({ db: options.db, onSessionEnded, passwords: false });
     const discord = createDiscordLogin({
         db: options.db,
         onSessionEnded,
-        origin,
         ...(options.discord ?? discordFromEnv()),
     });
     // Claude signs in here (MCP); the consent page is app/routes/oauth/consent/.
-    const oauth = createOAuthServer({ db: options.db, origin, allowedOrigins, ...options.oauth });
+    const oauth = createOAuthServer({ db: options.db, ...options.oauth });
     // The filesystem tools (app/routes/api/(authed)/fs/), as the user who signed Claude in.
     const mcp = createMcpServer({
         name: "numsgil.co",
@@ -102,7 +96,7 @@ export function startServer(options: ServerOptions) {
         invalidate: rpc.invalidate,
     });
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
-    const sameOrigin = createOriginCheck(allowedOrigins);
+    const sameOrigin = createOriginCheck();
 
     /**
      * POST /uploads/<space id>: a file, the raw bytes as the body, its name in X-File-Name.

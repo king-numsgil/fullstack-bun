@@ -171,13 +171,20 @@ test("the consent page, logged out: Discord first, back to the question, then to
     }
 }, 30_000);
 
-test("behind a proxy, `origin` is the public address: OAuth's URLs, the Discord redirect, the origin checks", async () => {
-    const proxied = startServer({
-        port: 0,
-        db: database.db,
-        discord: fakeDiscord.login,
-        origin: "https://notes.example",
-    });
+test("behind a proxy, PUBLIC_ORIGIN is the public address: OAuth's URLs, the Discord redirect, the origin checks", async () => {
+    // Read when the server is created, so it can be put back right after.
+    const before = process.env.PUBLIC_ORIGIN;
+    process.env.PUBLIC_ORIGIN = "https://notes.example";
+    let proxied: ReturnType<typeof startServer>;
+    try {
+        proxied = startServer({ port: 0, db: database.db, discord: fakeDiscord.login });
+    } finally {
+        if (before === undefined) {
+            delete process.env.PUBLIC_ORIGIN;
+        } else {
+            process.env.PUBLIC_ORIGIN = before;
+        }
+    }
     try {
         const at = (path: string) => new URL(path, proxied.url);
         const metadata = await (await fetch(at("/.well-known/oauth-protected-resource/mcp"))).json();
