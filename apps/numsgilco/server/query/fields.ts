@@ -1,0 +1,50 @@
+// A note as queries see it, and what its fields hold.
+import { fieldKey } from "@/app/markdown/query.ts";
+import type { Ulid } from "../ulid.ts";
+import type { Value } from "./values.ts";
+
+/** A note as queries see it. */
+export interface QueryNote {
+    id: Ulid;
+    title: string;
+    tags: string[];
+    properties: { key: string; value: string }[];
+    parentId: Ulid | null;
+    /** ISO 8601, from the id. */
+    created: string;
+    updated: string;
+    portraitUrl: string | null;
+    href: string;
+    /** The username of who created it, if they still have an account. */
+    owner: string | null;
+}
+
+/**
+ * What the app knows of a note, under `file.` (as in Dataview, whose names work too), by
+ * `fieldKey` of the name after the dot: FILE_FIELDS and DATAVIEW_FILE_FIELDS
+ * (app/markdown/query/fields.ts), which the parser checks. Every name without `file.` is a
+ * property: a note's `Title` property is `Title`, its title `file.title`.
+ */
+export const BUILTINS: Record<string, (note: QueryNote, byId: ReadonlyMap<Ulid, QueryNote>) => Value> = {
+    title: (note) => note.title,
+    name: (note) => note.title,
+    tags: (note) => note.tags,
+    createdat: (note) => note.created,
+    ctime: (note) => note.created,
+    cday: (note) => note.created.slice(0, 10),
+    updatedat: (note) => note.updated,
+    mtime: (note) => note.updated,
+    mday: (note) => note.updated.slice(0, 10),
+    parent: (note, byId) => (note.parentId === null ? null : (byId.get(note.parentId)?.title ?? null)),
+    owner: (note) => note.owner,
+};
+
+/** Built-ins shown as days in tables and cards (they hold a time too). */
+export const DAYS: ReadonlySet<string> = new Set(["createdat", "ctime", "updatedat", "mtime"]);
+
+/** A property by name (ignoring case, spaces, - and _): its text, a list when written more than once. */
+export function propertyValue(note: QueryNote, name: string): Value {
+    const key = fieldKey(name);
+    const values = note.properties.filter((property) => fieldKey(property.key) === key).map((p) => p.value);
+    return values.length === 0 ? null : values.length === 1 ? values[0]! : values;
+}

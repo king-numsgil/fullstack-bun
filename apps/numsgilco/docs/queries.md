@@ -9,9 +9,9 @@ subset of Obsidian Dataview's query language (DQL), so simple Dataview queries w
 
 ````markdown
 ```query
-table Class, Level, "Hit points" as HP
+table Class, Level, hitPoints as HP, round(Gold / Weight, 1) as "Gold/kg", Owner.Faction
 from #character and [[Party]]
-where Level >= 3 and Status != "dead"
+where Level >= this.MinLevel and Status != "dead"
 sort Level desc, file.title
 limit 20
 ```
@@ -21,11 +21,14 @@ limit 20
 
 | Part                              | Says                                 | Default           |
 | --------------------------------- | ------------------------------------ | ----------------- |
-| `list`/`table`/`cards` and fields | how the notes show, and which fields | `list`, no fields |
+| `list`/`table`/`cards` and values | how the notes show, and what of them | `list`, no values |
 | `from`                            | where the notes come from            | the whole space   |
 | `where`                           | which of them                        | all of them       |
 | `sort`                            | in what order                        | by title          |
 | `limit`                           | how many                             | all of them       |
+
+What a table shows, what `where` tests and what `sort` orders by are all
+[expressions](#expressions): fields, values, arithmetic, functions, and fields of other notes.
 
 The output, if any, comes first. The clauses come after it, in any order. `where` can be repeated (each one applies);
 `from`, `sort` and `limit` once each. Keywords ignore case (`TABLE`, `Where`). Line breaks and spaces are free.
@@ -43,15 +46,19 @@ The output, if any, comes first. The clauses come after it, in any order. `where
 
 ```
 list                     each note as a link (the default when the query starts with a clause)
-list Class, Level        each note, then its fields: "Aldric  Fighter · 9"
-table Class, Level       a table: the note first, then a column per field
-cards Class, Level       cards: the portrait (when the note has one), the title, the fields, the tags
+list Class, Level        each note, then its values: "Aldric  Fighter · 9"
+table Class, Level       a table: the note first, then a column per value
+cards Class, Level       cards: the portrait (when the note has one), the title, the values, the tags
 ```
 
-- Fields are separated by commas. A field a note does not have is left out (`list`, `cards`) or empty (`table`).
-- `as` names a column or a card's line: `Level as Lvl`, `"Hit points" as "HP"`.
-- A field name with spaces or a keyword's name is written in double quotes: `"Hit points"`, `"limit"`.
-- `file.createdAt` and `file.updatedAt` show as days (`2026-12-03`); tags as a comma-separated list.
+- Values are separated by commas, and each is any [expression](#expressions): `Level * 2`,
+  `round(Gold / Weight, 1)`, `Owner.Faction`. One a note does not have is left out (`list`, `cards`) or empty
+  (`table`).
+- `as` names a column or a card's line: `Level as Lvl`, `hitPoints as "Hit points"`. Without it, the label is the
+  expression as written: `Level * 2`.
+- A field named like a keyword is written in double quotes: `"limit"`. A quoted text alone is a field's name here
+  and in `sort`; anywhere else (`"L" + Level`, in `where`) it is text.
+- `file.createdAt` and `file.updatedAt` show as days (`2026-12-03`); lists as their items, separated by commas.
 
 ## Fields
 
@@ -60,9 +67,15 @@ A field is one of the note's properties, by name, or what the app knows of the n
 **A name without `file.` is always a property.** An NPC's `Title: Duke` is `Title`; the note's own title is
 `file.title`. Likewise `tags`, `parent` or `owner` are properties named so, not the note's.
 
-**Names ignore case, spaces, `-` and `_`**: `hit-points`, `Hit_Points`, `hitpoints` and `"Hit points"` are the same
-property, and `file.createdAt` is `file.created_at`. That matters in `where`, where a quoted text is a value, not a
-field: write `hit-points > 50`, not `"Hit points" > 50`.
+**A property's name is letters and digits, starting with a letter**: `status`, `hitPoints`, `HP2`. Saving a note
+refuses any other (`Hit points`, `hit-points`, `hit_points`), so a name is always one word in a query, and
+`Gold-Weight` is Gold minus Weight.
+
+**Names ignore case**: `hitPoints`, `HitPoints` and `hitpoints` are the same property. For `file.` names, `_` is
+ignored too: `file.createdAt` is `file.created_at`.
+
+**A property written more than once is a list** (`Ally: [[Aldric]]` and `Ally: Bryn`): it shows as `[[Aldric]], Bryn`,
+`= "Bryn"` and `contains` ask whether one of its items matches, and `length(Ally)` is 2.
 
 What the app knows (Dataview's names work too):
 
@@ -115,14 +128,20 @@ where file.owner = "numsgil"
 where Status                         has the property, not empty
 where not Status                     has no Status (or an empty one)
 where (Class = "wizard" or Class = "sorcerer") and Level > 5
+where Gold / Weight > 20             any expression
+where Level >= this.MinLevel         the note the query is in
+where Owner.Faction = "Mud Tooth"    a field of the note Owner names
 ```
 
 ### Values
 
 - Text in double quotes: `"dead"`, `"He said \"no\""` (a backslash keeps the next character). No single quotes.
 - Numbers: `3`, `-2`, `9.81`.
+- `true` and `false`: `where Cursed = true` finds `Cursed: true` (and `True`).
+- Dates are text: `"2026-12-03"`, in quotes. Unquoted, a date is a mistake (it would read as 2026 minus 12 minus 3).
 - Tags and links stand for their name: `#npc` is `"npc"`, `[[Aerth]]` is `"Aerth"`.
-- A bare word is a field: `Level`, `hit-points`, `file.title`. Two fields can be compared: `where Level > MaxLevel`.
+- A bare word is a field: `Level`, `hitPoints`, `file.title`, `Owner.Faction`, `this.MinLevel`. Two fields can be
+  compared: `where Level > MaxLevel`.
 
 ### Comparisons
 
@@ -161,8 +180,9 @@ special). There is no escape for a literal `%` or `_`.
 
 ### Combining
 
-`not` (or `!`) binds tightest, then `and`, then `or`; parentheses group. So
-`a or b and c` is `a or (b and c)`, and `not a and b` is `(not a) and b`.
+`not` (or `!`) binds tighter than `and`, which binds tighter than `or`; parentheses group. So
+`a or b and c` is `a or (b and c)`, and `not a and b` is `(not a) and b`. Comparisons and arithmetic bind tighter
+still: `not Level > 3 * 2` is `not (Level > (3 * 2))`.
 
 Several `where` clauses all apply, each one grouped whole:
 
@@ -173,19 +193,102 @@ where Level > 5
 
 is `(Class = "wizard" or Class = "sorcerer") and Level > 5`.
 
-A field alone is true when the note has it, not empty (a list: not empty).
+A field alone is true when the note has it, not empty (a list: not empty). A number alone is true unless it is 0.
+
+## Expressions
+
+Wherever a value goes (what `list`, `table` and `cards` show, `where`, `sort`), you can compute one.
+
+### Arithmetic
+
+```
+table Level * 2, Gold / Weight, Level - 1, Level % 2, -Level, "Level " + Level
+```
+
+- `+` `-` `*` `/` `%` (the remainder), and `-` before a value. `*`, `/` and `%` before `+` and `-`; parentheses
+  group: `(1 + 2) * 3` is 9.
+- Properties are text, and text that looks like a number counts as that number: `Level: 9` gives `Level * 2` = 18.
+- `+` adds two numbers; otherwise it joins them as text: `"Level " + Level` is `Level 9`.
+- **Nothing in, nothing out**: a missing field, text that is no number (`Class * 2`), or dividing by 0 gives an empty
+  cell, never a mistake. In `where`, a comparison with it is false (as with any missing field).
+- Numbers show without float noise: `0.1 + 0.2` is `0.3`.
+- `-` between two words is always a subtraction, with or without spaces: `Gold-Weight` is `Gold - Weight`
+  (property names never hold a `-`).
+
+### Functions
+
+```
+table round(Gold / Weight, 1), upper(Class), default(Status, "alive"), choice(Level > 5, "veteran", "green")
+where startswith(file.title, "Sir") and length(file.tags) > 1
+```
+
+Names ignore case. Calling one with the wrong number of arguments is a mistake. A function given what it cannot use
+(text where a number goes, a missing field) gives nothing.
+
+| Function                      | Gives                                                            |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `round(x)`, `round(x, n)`     | `x` rounded, to `n` places after the point                       |
+| `trunc(x)`                    | its whole part: `trunc(-2.7)` is -2                              |
+| `floor(x)`, `ceil(x)`         | rounded down, rounded up                                         |
+| `abs(x)`                      | without its sign                                                 |
+| `min(a, b, ...)`              | the smallest number; lists count item by item: `min(Ally.Level)` |
+| `max(a, b, ...)`              | the largest number, likewise                                     |
+| `sum(a, b, ...)`              | the numbers added up, likewise (0 when there are none)           |
+| `average(a, b, ...)`          | their mean, likewise                                             |
+| `number(x)`                   | the first number in a text: `number("18 years")` is 18           |
+| `length(x)`                   | how many items in a list, characters in a text; 0 when missing   |
+| `lower(x)`, `upper(x)`        | in lowercase, in uppercase                                       |
+| `contains(x, part)`           | whether the text holds `part` (ignoring case), the list the item |
+| `startswith(x, prefix)`       | whether the text begins with `prefix`, ignoring case             |
+| `endswith(x, suffix)`         | whether it ends with `suffix`, ignoring case                     |
+| `replace(x, old, new)`        | every `old` replaced by `new`, as written (case counts)          |
+| `join(list)`, `join(list, s)` | the items as one text, separated by `", "` or by `s`             |
+| `string(x)`                   | as text, as a table shows it                                     |
+| `choice(c, yes, no)`          | `yes` when `c` holds, else `no`                                  |
+| `default(x, fallback)`        | `fallback` when `x` is missing or empty, else `x`                |
+
+### Fields of other notes
+
+A property naming a note leads to it: with `Owner: [[Snik]]` (or plainly `Owner: Snik`), `Owner.Faction` is Snik's
+Faction, and `Owner.file.title` its title.
+
+```
+table Owner.Faction, Owner.Rank
+where Owner.Alive = true
+sort Owner.Rank
+```
+
+- The name is a title (ignoring case), as in a link: `[[Snik|the treasurer]]` and `[[Snik#Notes]]` count as
+  `Snik`.
+- Only notes the reader may read: one they cannot see gives nothing, as a missing note does.
+- A list follows each of its items: with two `Ally` lines, `Ally.Level` is both levels, `sum(Ally.Level)` their sum.
+- Chains work: `Owner.Ally.Class`.
+
+### this
+
+`this` is the note the query is in: `this.MinLevel` is its MinLevel property, `this.file.title` its title.
+
+```
+where Level >= this.MinLevel and Price <= this.Budget
+```
+
+It is how a query takes a setting without being edited: change the note's property, and its query follows. In the
+editor's Preview, `this` is the form as it stands, saved or not. In a space's description, there is no `this`: its
+fields are missing.
 
 ## sort
 
 ```
 sort Level desc, file.title
 sort file.updatedAt descending
-sort "Hit points"
+sort Gold / Weight desc
+sort "limit"
 ```
 
-- Fields separated by commas; each `asc` (the default, also `ascending`) or `desc` (`descending`).
+- Values separated by commas, each any expression; each `asc` (the default, also `ascending`) or `desc`
+  (`descending`).
 - Values compare as in `where`: numbers as numbers, dates as dates, text alphabetically ignoring case.
-- **Notes without the field go last**, whichever the direction.
+- **Notes without a value go last**, whichever the direction.
 - Ties are broken by title, so the order is always the same. Without `sort`, notes are in title order.
 
 ## limit
@@ -203,7 +306,8 @@ A query that cannot be read shows its mistake in place of the result, with where
 
 ## Not supported (yet)
 
-Compared with Dataview: no functions (`contains(...)`, `startswith(...)`, `length(...)`, `date(today)`), no
-`links([[Note]])` (notes linking to a note), no `flatten`, `group by` or `task` queries, no inline `Field:: value`
-fields (properties only), no `-` in `where` for "not" (write `not`), no single quotes. Scripting (DataviewJS-like,
-in a sandbox) is a later idea.
+Compared with Dataview: no dates as values (`date(today)`, `dur(...)`, `dateformat(...)`), no regular expressions
+(`regextest`, `regexreplace`), no `links([[Note]])` or `file.inlinks` (notes linking to a note), no `flatten`,
+`group by`, `without id` or `task` queries, no inline `Field:: value` fields (properties only), no `-` in `where`
+for "not" (write `not`), no single quotes, no named values inside a query. Scripting (DataviewJS-like, in a
+sandbox) is a later idea.

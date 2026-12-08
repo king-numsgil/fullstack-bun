@@ -88,12 +88,26 @@ something of the proxy.
   construct renders its content through `ctx.render`, so blocks nest and links and math work inside. Unknown
   `:::name` renders as a plain box. Adding one: "Adding to the notes" below.
 - **Queries** (` ```query `, a Dataview subset; the language's reference, for the user, is `docs/queries.md`,
-  **updated in the same commit as any change to the language, its matching or its outputs**): `app/markdown/query.ts` parses them (shared, for the editor
-  too), `server/query/evaluate.ts` selects and sorts, `server/query/outputs.ts` renders list, table and cards (a new
-  output kind is an entry there), `server/query/run.ts` runs a body's queries before it renders (through
-  `loadRenderData`). Queries see the space's notes through `notesVisibleTo`, never the note they are in; results stay
-  live because those procedures follow the space's tag. Properties are text: `<` and `>` compare two numbers, two
-  dates or two texts, never a mix.
+  **updated in the same commit as any change to the language, its matching or its outputs**). Layers, each usable
+  alone (an `evaluate(space, query)` MCP tool is meant to reuse all but the HTML):
+    - parse: `app/markdown/query.ts` (shared, the editor's completion too), the entry for `query/`: `ast.ts` (what a
+      parsed query is; columns, `where` and `sort` are all `Expression`s), `tokens.ts`, `parse.ts`, `fields.ts`
+      (`file.` names, and `PROPERTY_NAME`, the rule `noteFields` enforces on save), `functions.ts` (names and
+      arguments; `server/query/functions.ts` runs them, and a test keeps the two lists equal);
+    - load: `server/query/load.ts`, the space's notes through `notesVisibleTo`, one read; everything after is in memory;
+    - execute: `server/query/evaluate.ts`, a `Query` over a `QueryContext` (the notes, and `this`) to a `QueryResult`,
+      rows of text cells; `values.ts` (what values are, how they compare), `fields.ts` (`QueryNote`, `file.` values,
+      properties written twice as lists), `sources.ts` (`from`);
+    - run: `server/query/run.ts`, `evaluateQuery(source, context)` (a mistake is an outcome, never a throw) and
+      `runQueries` for a body before it renders (through `loadRenderData`, whose `QuerySelf` is `this`: the stored
+      note, the editor's form in Preview, an old version in History);
+    - show: `server/query/outputs.ts`, list, table and cards from a result (a new output kind is an entry there).
+
+    Queries never list the note they are in; results stay live because those procedures follow the space's tag.
+    Properties are text: `<` and `>` compare two numbers, two dates or two texts, never a mix; arithmetic reads text
+    that looks like a number as one. Nothing in a query throws at run time: what cannot be computed is null, an empty
+    cell. No regular expressions: a pattern from a note would run on the server, where one slow pattern blocks it.
+
 - The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
   page, with a sticky bar: the view, Insert, Attach, Cancel and Save), `insert-menu.tsx` (a `popover`),
   `editor-rail.tsx`, `tag-input.tsx` and `places.ts` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
@@ -195,12 +209,16 @@ marks its root `data-construct="<name>"`, with its settings in data attributes. 
 adds behavior to the static HTML and returns a cleanup that runs when the HTML is replaced. The Preview pane uses
 `NoteBody` too, so it behaves the same. Build this with the first construct that needs it.
 
-**A query output** (a timeline, a calendar of notes): its name in `OUTPUT_KINDS` (`app/markdown/query.ts`; the parser
-and the editor's completion follow) and a renderer in `OUTPUTS` (`server/query/outputs.ts`), plus a test in
+**A query output** (a timeline, a calendar of notes): its name in `OUTPUT_KINDS` (`app/markdown/query/ast.ts`; the
+parser and the editor's completion follow) and a renderer in `OUTPUTS` (`server/query/outputs.ts`), plus a test in
 `tests/query.test.ts` and its entry in `docs/queries.md`.
 
-**A kind of value in queries** (in-world dates, distances): `kindOf`, `compareText` and `displayValue` in
-`server/query/evaluate.ts` decide what a property's text is and how two values compare. A fantasy calendar's dates
+**A query function**: its name, arguments and summary in `FUNCTIONS` (`app/markdown/query/functions.ts`; the parser
+and the editor's completion follow), what it does in `IMPLEMENTATIONS` (`server/query/functions.ts`: never throw,
+give null), a test in `tests/query.test.ts`, and a row in `docs/queries.md`.
+
+**A kind of value in queries** (in-world dates, distances): `kindOf`, `compareText`, `toNumber` and `toText` in
+`server/query/values.ts` decide what a property's text is, how two values compare and how they show. A fantasy calendar's dates
 belong there, read through the space's calendar. Where a space keeps such settings is not decided yet: ask. Then
 `docs/queries.md`.
 

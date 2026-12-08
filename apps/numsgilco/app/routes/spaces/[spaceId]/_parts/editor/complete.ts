@@ -6,18 +6,24 @@ import { syntaxTree } from "@codemirror/language";
 import type { SyntaxNode } from "@lezer/common";
 import { CALLOUT_TYPES } from "@/app/markdown/callouts.ts";
 import { CONTAINERS } from "@/app/markdown/constructs.ts";
-import { FILE_FIELDS, OUTPUT_KINDS } from "@/app/markdown/query.ts";
+import { FILE_FIELDS, FUNCTIONS, OUTPUT_KINDS } from "@/app/markdown/query.ts";
 
-const QUERY_WORDS: { label: string; detail: string }[] = [
-    ...OUTPUT_KINDS.map((kind) => ({ label: kind, detail: "output, first" })),
-    ...["from", "where", "sort", "limit"].map((clause) => ({ label: clause, detail: "clause" })),
-    ...["and", "or", "not", "contains", "like", "asc", "desc", "as"].map((word) => ({
+const QUERY_WORDS: Completion[] = [
+    ...OUTPUT_KINDS.map((kind) => ({ label: kind, detail: "output, first", type: "keyword" })),
+    ...["from", "where", "sort", "limit"].map((clause) => ({ label: clause, detail: "clause", type: "keyword" })),
+    ...["and", "or", "not", "contains", "like", "asc", "desc", "as", "true", "false"].map((word) => ({
         label: word,
         detail: "keyword",
+        type: "keyword",
     })),
-    ...FILE_FIELDS.map((field) => ({
-        label: `file.${field}`,
-        detail: "field",
+    ...FILE_FIELDS.map((field) => ({ label: `file.${field}`, detail: "field", type: "keyword" })),
+    { label: "this.", detail: "the note the query is in", type: "keyword" },
+    ...Object.entries(FUNCTIONS).map(([name, spec]) => ({
+        label: name,
+        detail: spec.signature,
+        info: spec.summary,
+        type: "function",
+        apply: `${name}(`,
     })),
 ];
 
@@ -52,7 +58,7 @@ export function completeQuery(tags: () => readonly string[]) {
         if (!word && !context.explicit) return null;
         return {
             from: word?.from ?? context.pos,
-            options: QUERY_WORDS.map((w) => ({ label: w.label, detail: w.detail, type: "keyword" })),
+            options: QUERY_WORDS,
             validFor: /^[\w.]*$/,
         };
     };

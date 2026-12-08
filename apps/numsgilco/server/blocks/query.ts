@@ -11,9 +11,9 @@ export const query: BlockRenderer = {
             const message = outcome ? outcome.error : "Queries do not run here.";
             return `<div class="md-query-error"><p class="md-query-error-title">This query has a mistake</p><code>${escapeHtml(message)}</code></div>\n`;
         }
-        if (outcome.notes.length === 0) {
+        if (outcome.result.rows.length === 0) {
             return `<p class="md-query-empty">No notes match this query.</p>\n`;
         }
-        return OUTPUTS[outcome.query.output](outcome.notes, outcome.query.columns, outcome.byId);
+        return OUTPUTS[outcome.result.query.output](outcome.result);
     },
 };

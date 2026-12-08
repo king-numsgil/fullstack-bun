@@ -133,6 +133,8 @@ export function EditorRail(props: {
                             <input
                                 aria-label="Name"
                                 placeholder="Name"
+                                // Letters and digits (PROPERTY_NAME): saving checks it, and says which name is wrong.
+                                title="Letters and digits, starting with a letter (like hitPoints)"
                                 value={property().key}
                                 onInput={(event) => {
                                     const key = event.currentTarget.value;

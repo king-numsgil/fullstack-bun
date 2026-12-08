@@ -1,225 +1,164 @@
 // Running a parsed query (app/markdown/query.ts) over a space's notes: which match, in what
-// order, and what each field shows. Properties are text: a comparison treats both sides
-// as numbers when both look like numbers, as dates when both look like dates, else as
-// text ignoring case.
-import {
-    fieldKey,
-    fileFieldKey,
-    type Expression,
-    type Operator,
-    type Query,
-    type Source,
-} from "@/app/markdown/query.ts";
+// order, and what each column shows. The result is data (rows of cells), not HTML: outputs.ts
+// draws it in a note, and any other caller can show it its own way.
+import type { Arithmetic, Expression, Query } from "@/app/markdown/query.ts";
 import type { Ulid } from "../ulid.ts";
-
-/** A note as queries see it. */
-export interface QueryNote {
-    id: Ulid;
-    title: string;
-    tags: string[];
-    properties: { key: string; value: string }[];
-    parentId: Ulid | null;
-    /** ISO 8601, from the id. */
-    created: string;
-    updated: string;
-    portraitUrl: string | null;
-    href: string;
-    /** The username of who created it, if they still have an account. */
-    owner: string | null;
-}
-
-type Value = string | string[] | undefined;
+import { BUILTINS, DAYS, propertyValue, type QueryNote } from "./fields.ts";
+import { IMPLEMENTATIONS } from "./functions.ts";
+import { inSource } from "./sources.ts";
+import { compareText, isEmpty, items, matches, toNumber, toText, truthy, type Value } from "./values.ts";
 
 /**
- * What the app knows of a note, under `file.` (as in Dataview, whose names work too), by
- * `fieldKey` of the name after the dot: FILE_FIELDS and DATAVIEW_FILE_FIELDS
- * (app/markdown/query.ts), which the parser checks. Every name without `file.` is a
- * property: a note's `Title` property is `Title`, its title `file.title`.
+ * What a query runs over: the notes it may see (the reader's, in one space), and the note it
+ * is in (`this`; never in its own results), if any.
  */
-export const BUILTINS: Record<string, (note: QueryNote, parents: ReadonlyMap<Ulid, QueryNote>) => Value> = {
-    title: (note) => note.title,
-    name: (note) => note.title,
-    tags: (note) => note.tags,
-    createdat: (note) => note.created,
-    ctime: (note) => note.created,
-    cday: (note) => note.created.slice(0, 10),
-    updatedat: (note) => note.updated,
-    mtime: (note) => note.updated,
-    mday: (note) => note.updated.slice(0, 10),
-    parent: (note, byId) => (note.parentId === null ? undefined : byId.get(note.parentId)?.title),
-    owner: (note) => note.owner ?? undefined,
-};
-
-/** Built-ins shown as days in tables and cards (they hold a time too). */
-const DAYS = new Set(["createdat", "ctime", "updatedat", "mtime"]);
-
-export function fieldValue(note: QueryNote, name: string, byId: ReadonlyMap<Ulid, QueryNote>): Value {
-    const builtin = fileFieldKey(name);
-    if (builtin !== null) return BUILTINS[builtin]?.(note, byId);
-    const key = fieldKey(name);
-    return note.properties.find((property) => fieldKey(property.key) === key)?.value;
+export interface QueryContext {
+    notes: readonly QueryNote[];
+    self: QueryNote | null;
 }
 
-/** What a field shows in a table or a card: lists joined, dates as days. */
-export function displayValue(note: QueryNote, name: string, byId: ReadonlyMap<Ulid, QueryNote>): string {
-    const value = fieldValue(note, name, byId);
-    if (value === undefined) return "";
-    if (Array.isArray(value)) return value.join(", ");
-    const key = fileFieldKey(name);
-    return key !== null && DAYS.has(key) ? value.slice(0, 10) : value;
+export interface QueryRow {
+    note: QueryNote;
+    /** One per column, as text. */
+    cells: string[];
 }
 
-const NUMBER = /^-?\d+(\.\d+)?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/;
-
-/** What a value looks like: a number, a date, or text. */
-const kindOf = (value: string) => (NUMBER.test(value.trim()) ? "number" : DATE.test(value.trim()) ? "date" : "text");
-
-/** Orders two values: as numbers, as dates, or as text ignoring case. */
-export function compareText(a: string, b: string): number {
-    const x = a.trim();
-    const y = b.trim();
-    if (NUMBER.test(x) && NUMBER.test(y)) return Number(x) - Number(y);
-    if (DATE.test(x) && DATE.test(y)) return Date.parse(x) - Date.parse(y);
-    return x.toLowerCase().localeCompare(y.toLowerCase());
+export interface QueryResult {
+    query: Query;
+    rows: QueryRow[];
 }
 
-/** `<`, `>` and the like only between values of one kind: "high" is not more than 8. */
-const ordered = (a: string, b: string, test: (order: number) => boolean) =>
-    kindOf(a) === kindOf(b) && test(compareText(a, b));
-
-/** A tag as written in a query or a note: no #, lowercase. */
-const tagKey = (tag: string) => tag.replace(/^#/, "").toLowerCase();
-
-/**
- * SQL's LIKE, ignoring case: `%` any run of characters (none too), `_` exactly one, the
- * rest as written. The whole value must match: "Aerth%" begins with Aerth, "%Aerth" ends.
- */
-function isLike(value: string, pattern: string): boolean {
-    const body = [...pattern.trim()]
-        .map((char) => (char === "%" ? "[\\s\\S]*" : char === "_" ? "[\\s\\S]" : RegExp.escape(char)))
-        .join("");
-    return new RegExp(`^${body}$`, "iu").test(value.trim());
+/** The notes by id and by title (ignoring case: titles are unique in a space). */
+interface Scope {
+    byId: ReadonlyMap<Ulid, QueryNote>;
+    byTitle: ReadonlyMap<string, QueryNote>;
+    self: QueryNote | null;
 }
 
-function truthy(value: Value | boolean): boolean {
-    if (typeof value === "boolean") return value;
-    if (Array.isArray(value)) return value.length > 0;
-    return value !== undefined && value.trim() !== "";
+/** The note a value names: `[[Snik]]` (a label or section is ignored) or plainly `Snik`. */
+function noteNamed(value: Value, scope: Scope): QueryNote | null {
+    if (typeof value !== "string") return null;
+    const link = /\[\[([^\]|#]*)/.exec(value);
+    return scope.byTitle.get((link ? link[1]! : value).trim().toLowerCase()) ?? null;
 }
 
-function evaluate(expression: Expression, note: QueryNote, byId: ReadonlyMap<Ulid, QueryNote>): Value | boolean {
+function readField(note: QueryNote, name: string, file: boolean, scope: Scope): Value {
+    return file ? (BUILTINS[name]?.(note, scope.byId) ?? null) : propertyValue(note, name);
+}
+
+function arithmetic(op: Arithmetic, left: Value, right: Value): Value {
+    const x = toNumber(left);
+    const y = toNumber(right);
+    if (op === "+") {
+        if (x !== null && y !== null) return x + y;
+        // Not both numbers: + joins them as text, unless one is missing.
+        return isEmpty(left) || isEmpty(right) ? null : toText(left) + toText(right);
+    }
+    if (x === null || y === null) return null;
+    switch (op) {
+        case "-":
+            return x - y;
+        case "*":
+            return x * y;
+        case "/":
+            return y === 0 ? null : x / y;
+        case "%":
+            return y === 0 ? null : x % y;
+    }
+}
+
+function evaluate(expression: Expression, note: QueryNote, scope: Scope): Value {
     switch (expression.kind) {
-        case "field":
-            return fieldValue(note, expression.name, byId);
         case "literal":
             return expression.value;
-        case "not":
-            return !truthy(evaluate(expression.operand, note, byId));
-        case "and":
-            return truthy(evaluate(expression.left, note, byId)) && truthy(evaluate(expression.right, note, byId));
-        case "or":
-            return truthy(evaluate(expression.left, note, byId)) || truthy(evaluate(expression.right, note, byId));
-        case "compare": {
-            const left = evaluate(expression.left, note, byId);
-            const right = evaluate(expression.right, note, byId);
-            const l = typeof left === "boolean" ? String(left) : left;
-            const r = typeof right === "boolean" ? String(right) : right;
-            if (expression.op === "!=") return !matches(l, "=", r);
-            return matches(l, expression.op, r);
+        case "field": {
+            const { of, name, file } = expression;
+            if (of.kind === "row") return readField(note, name, file, scope);
+            if (of.kind === "this") return scope.self === null ? null : readField(scope.self, name, file, scope);
+            // Through a link: each note the value names (a list names several).
+            const target = evaluate(of.value, note, scope);
+            const values = items(target)
+                .map((item) => noteNamed(item, scope))
+                .filter((found) => found !== null)
+                .map((found) => readField(found, name, file, scope));
+            return values.length === 0 ? null : !Array.isArray(target) ? values[0]! : values;
         }
-    }
-}
-
-function matches(left: Value, op: Operator, right: Value): boolean {
-    if (left === undefined || right === undefined) return false;
-    // A list (tags): = and contains ask whether it holds the value, like whether one item matches.
-    if (Array.isArray(left)) {
-        if (op === "like") return !Array.isArray(right) && left.some((item) => isLike(tagKey(item), right));
-        const wanted = Array.isArray(right) ? right : [right];
-        if (op === "=" || op === "contains")
-            return wanted.every((w) => left.some((item) => tagKey(item) === tagKey(w)));
-        return false;
-    }
-    if (Array.isArray(right)) return false;
-    switch (op) {
-        case "=":
-            return compareText(left, right) === 0;
-        case "contains":
-            return left.toLowerCase().includes(right.toLowerCase());
-        case "like":
-            return isLike(left, right);
-        case "<":
-            return ordered(left, right, (order) => order < 0);
-        case "<=":
-            return ordered(left, right, (order) => order <= 0);
-        case ">":
-            return ordered(left, right, (order) => order > 0);
-        case ">=":
-            return ordered(left, right, (order) => order >= 0);
-        case "!=":
-            return compareText(left, right) !== 0;
-    }
-}
-
-/** Whether `note` is inside the note titled `title`, at any depth. */
-function isInside(note: QueryNote, title: string, byId: ReadonlyMap<Ulid, QueryNote>): boolean {
-    const key = title.toLowerCase();
-    let parentId = note.parentId;
-    for (let depth = 0; parentId !== null && depth < 200; depth++) {
-        const parent = byId.get(parentId);
-        if (!parent) return false;
-        if (parent.title.toLowerCase() === key) return true;
-        parentId = parent.parentId;
-    }
-    return false;
-}
-
-function inSource(source: Source, note: QueryNote, byId: ReadonlyMap<Ulid, QueryNote>): boolean {
-    switch (source.kind) {
-        case "tag": {
-            // Sub-tags too, as in Dataview: #place includes #place/city.
-            const wanted = tagKey(source.tag);
-            return note.tags.some((tag) => tagKey(tag) === wanted || tagKey(tag).startsWith(`${wanted}/`));
+        case "call":
+            return IMPLEMENTATIONS[expression.name]!(expression.args.map((arg) => evaluate(arg, note, scope)));
+        case "negate": {
+            const n = toNumber(evaluate(expression.operand, note, scope));
+            return n === null ? null : -n;
         }
-        case "note":
-            return isInside(note, source.title, byId);
+        case "arithmetic":
+            return arithmetic(
+                expression.op,
+                evaluate(expression.left, note, scope),
+                evaluate(expression.right, note, scope),
+            );
+        case "compare":
+            return matches(
+                evaluate(expression.left, note, scope),
+                expression.op,
+                evaluate(expression.right, note, scope),
+            );
         case "not":
-            return !inSource(source.source, note, byId);
+            return !truthy(evaluate(expression.operand, note, scope));
         case "and":
-            return inSource(source.left, note, byId) && inSource(source.right, note, byId);
+            return truthy(evaluate(expression.left, note, scope)) && truthy(evaluate(expression.right, note, scope));
         case "or":
-            return inSource(source.left, note, byId) || inSource(source.right, note, byId);
+            return truthy(evaluate(expression.left, note, scope)) || truthy(evaluate(expression.right, note, scope));
     }
 }
 
-/** The notes a query selects, in its order, without `selfId` (a note never lists itself). */
-export function select(query: Query, notes: readonly QueryNote[], selfId: Ulid | null): QueryNote[] {
-    const byId = new Map(notes.map((note) => [note.id, note]));
-    const picked = notes.filter(
+/** A column's value as its cell shows it: `file.createdAt` and the like as days. */
+function cell(expression: Expression, value: Value): string {
+    if (expression.kind === "field" && expression.file && DAYS.has(expression.name) && typeof value === "string")
+        return value.slice(0, 10);
+    return toText(value);
+}
+
+const TITLE_ORDER: Expression = { kind: "field", of: { kind: "row" }, name: "title", file: true };
+
+/** The query's rows: the notes it selects, in its order, with their cells. */
+export function execute(query: Query, context: QueryContext): QueryResult {
+    const scope: Scope = {
+        byId: new Map(context.notes.map((note) => [note.id, note])),
+        byTitle: new Map(context.notes.map((note) => [note.title.toLowerCase(), note])),
+        self: context.self,
+    };
+    const picked = context.notes.filter(
         (note) =>
-            note.id !== selfId &&
-            (query.from === null || inSource(query.from, note, byId)) &&
-            (query.where === null || truthy(evaluate(query.where, note, byId))),
+            note.id !== context.self?.id &&
+            (query.from === null || inSource(query.from, note, scope.byId)) &&
+            (query.where === null || truthy(evaluate(query.where, note, scope))),
     );
-    const keys = query.sort.length > 0 ? query.sort : [{ field: "file.title", descending: false }];
+
+    const keys = query.sort.length > 0 ? query.sort : [{ expression: TITLE_ORDER, descending: false }];
+    const sortValues = new Map(picked.map((note) => [note, keys.map((key) => evaluate(key.expression, note, scope))]));
     picked.sort((a, b) => {
-        for (const key of keys) {
-            const x = displayValue(a, key.field, byId);
-            const y = displayValue(b, key.field, byId);
-            // Notes without the field go last, whichever the direction.
-            if (x === "" || y === "") {
-                if (x !== y) return x === "" ? 1 : -1;
+        const x = sortValues.get(a)!;
+        const y = sortValues.get(b)!;
+        for (const [i, key] of keys.entries()) {
+            // Notes without a value go last, whichever the direction.
+            const missingX = isEmpty(x[i]!);
+            const missingY = isEmpty(y[i]!);
+            if (missingX || missingY) {
+                if (missingX !== missingY) return missingX ? 1 : -1;
                 continue;
             }
-            const order = compareText(
-                (fieldValue(a, key.field, byId) ?? "").toString(),
-                (fieldValue(b, key.field, byId) ?? "").toString(),
-            );
+            const order = compareText(toText(x[i]!), toText(y[i]!));
             if (order !== 0) return key.descending ? -order : order;
         }
         // Ties by title, so the order never depends on the database's.
         return compareText(a.title, b.title);
     });
-    return query.limit === null ? picked : picked.slice(0, query.limit);
+
+    const kept = query.limit === null ? picked : picked.slice(0, query.limit);
+    return {
+        query,
+        rows: kept.map((note) => ({
+            note,
+            cells: query.columns.map((column) => cell(column.expression, evaluate(column.expression, note, scope))),
+        })),
+    };
 }

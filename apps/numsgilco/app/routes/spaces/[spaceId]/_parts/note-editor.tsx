@@ -4,6 +4,7 @@ import { css } from "@/styled-system/css";
 import { alert, bareButton, button } from "@/styled-system/recipes";
 import { RpcError } from "@numsgil/framework/errors";
 import { messageFor } from "@/app/errors.ts";
+import { propertyNameProblem } from "@/app/markdown/query.ts";
 import { formatTime } from "@/app/format.ts";
 import { beforeLeave, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
@@ -146,6 +147,11 @@ export function NoteEditor(props: {
         if (next !== "write") refreshPreview(0);
     }
 
+    /** After a change the preview shows: the text, or the title, tags and properties its queries read as `this`. */
+    function previewSoon() {
+        if (mode() !== "write") refreshPreview(300);
+    }
+
     /** Uploads the image chosen in a file input; the input is emptied so the same file can be chosen again. */
     async function uploadPortrait(input: HTMLInputElement) {
         const file = input.files?.[0];
@@ -177,10 +183,14 @@ export function NoteEditor(props: {
         timer = setTimeout(async () => {
             const call = ++latest;
             try {
+                // The form's title, tags and properties: what the body's queries read as `this`.
                 const html = await rpc.api.notes.preview({
                     spaceId: props.spaceId,
                     body: body(),
                     noteId: noteId() ?? null,
+                    title: title(),
+                    tags: [...tags(), pendingTag()].filter((tag) => tag.trim() !== ""),
+                    properties: properties().filter((property) => property.key.trim() !== ""),
                 });
                 if (call === latest) setPreview(html);
             } catch {
@@ -237,6 +247,16 @@ export function NoteEditor(props: {
      */
     async function save(stay: boolean, from = baseVersion()) {
         if (busy() || uploading()) return;
+        // The server refuses these too; saying so here names the property plainly.
+        const badName = properties()
+            .map((property) => property.key.trim())
+            .filter((key) => key !== "")
+            .map(propertyNameProblem)
+            .find((problem) => problem !== null);
+        if (badName) {
+            setError(badName);
+            return;
+        }
         stayAfterSave = stay;
         setBusy(true);
         setError(null);
@@ -356,7 +376,10 @@ export function NoteEditor(props: {
                 placeholder="Title"
                 required
                 value={title()}
-                onInput={(event) => setTitle(event.currentTarget.value)}
+                onInput={(event) => {
+                    setTitle(event.currentTarget.value);
+                    previewSoon();
+                }}
             />
             {/* Sticky under the app's bar: the view, inserting, and saving stay in reach. */}
             <div class={railStyles.editorBar} role="toolbar" aria-label="Editor">
@@ -429,7 +452,7 @@ export function NoteEditor(props: {
                                 tags={tagSuggestions()}
                                 onChange={(text) => {
                                     setBody(text);
-                                    if (mode() !== "write") refreshPreview(300);
+                                    previewSoon();
                                 }}
                                 upload={(file) => uploadFile(props.spaceId, file)}
                                 onUploading={setUploadingText}
@@ -452,9 +475,15 @@ export function NoteEditor(props: {
                     uploadPortrait={(input) => void uploadPortrait(input)}
                     uploading={uploadingPortrait()}
                     properties={properties()}
-                    setProperties={setProperties}
+                    setProperties={(update) => {
+                        setProperties(update);
+                        previewSoon();
+                    }}
                     tags={tags()}
-                    setTags={setTags}
+                    setTags={(next) => {
+                        setTags(next);
+                        previewSoon();
+                    }}
                     pendingTag={pendingTag()}
                     setPendingTag={setPendingTag}
                     tagSuggestions={tagSuggestions()}

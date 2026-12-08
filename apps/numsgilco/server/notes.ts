@@ -5,6 +5,8 @@ import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { hideLinks, linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
+import { propertyNameProblem } from "@/app/markdown/query.ts";
+import type { QuerySelf } from "./query/run.ts";
 import { loadRenderData } from "./render.ts";
 import {
     canEdit,
@@ -107,8 +109,15 @@ const tags = z.array(z.string().trim().max(60)).transform((list) => {
     }
     return [...seen.values()];
 });
+// A property without a name is dropped; one whose name is not letters and digits refused.
 const properties = z
     .array(z.object({ key: z.string().trim().max(100), value: z.string() }))
+    .superRefine((list, ctx) => {
+        for (const property of list) {
+            const problem = property.key === "" ? null : propertyNameProblem(property.key);
+            if (problem !== null) ctx.addIssue({ code: "custom", message: problem });
+        }
+    })
     .transform((list) => list.filter((p) => p.key !== ""));
 
 /** Everything a note's editor form sends. */
@@ -331,7 +340,7 @@ export const notes = {
                     select u.id as "userId", u.username from note_shares s join users u on u.id = s.user_id
                     where s.note_id = ${id} order by lower(u.username)`
                 : Promise.resolve(null),
-            loadRenderData(db, viewer, note.spaceId, id, note.body),
+            loadRenderData(db, viewer, note.spaceId, { id }, note.body),
         ]);
 
         return {
@@ -495,13 +504,14 @@ export const notes = {
 
     /**
      * A body rendered as it would be saved, for the editor's preview (owner and editors).
-     * `noteId`: the note being edited, which its own queries leave out (null for a new one).
+     * `self`: the note being edited (id null for a new one), which its own queries leave out,
+     * with the form's title, tags and properties, which they read as `this`.
      */
-    async preview(db: SQL, viewer: SessionUser, spaceId: Ulid, body: string, noteId: Ulid | null): Promise<string> {
+    async preview(db: SQL, viewer: SessionUser, spaceId: Ulid, body: string, self: QuerySelf): Promise<string> {
         await requireRole(db, spaceId, viewer, ["owner", "editor"]);
         const [resolve, data] = await Promise.all([
             linkResolver(db, viewer, spaceId, body, true),
-            loadRenderData(db, viewer, spaceId, noteId, body),
+            loadRenderData(db, viewer, spaceId, self, body),
         ]);
         return renderMarkdown(body, resolve, data);
     },

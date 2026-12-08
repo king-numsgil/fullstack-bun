@@ -1,19 +1,20 @@
-// How a query's notes show, by output kind: list, table, cards. A new kind is an entry here
-// and in OUTPUT_KINDS (app/markdown/query.ts), and its look in `_parts/note-blocks.ts`.
-import type { Column, OutputKind } from "@/app/markdown/query.ts";
+// How a query's rows show in a note, by output kind: list, table, cards. A new kind is an
+// entry here and in OUTPUT_KINDS (app/markdown/query/ast.ts), and its look in
+// `_parts/note-blocks.ts`.
+import type { OutputKind } from "@/app/markdown/query.ts";
 import { escapeHtml } from "../blocks/types.ts";
-import type { Ulid } from "../ulid.ts";
-import { displayValue, type QueryNote } from "./evaluate.ts";
+import type { QueryResult } from "./evaluate.ts";
+import type { QueryNote } from "./fields.ts";
 
-export type OutputRenderer = (notes: QueryNote[], columns: Column[], byId: ReadonlyMap<Ulid, QueryNote>) => string;
+export type OutputRenderer = (result: QueryResult) => string;
 
 const link = (note: QueryNote) => `<a href="${escapeHtml(note.href)}">${escapeHtml(note.title)}</a>`;
 
 export const OUTPUTS: Record<OutputKind, OutputRenderer> = {
-    // Each note, its fields after it.
-    list(notes, columns, byId) {
-        const items = notes.map((note) => {
-            const values = columns.map((c) => displayValue(note, c.field, byId)).filter((v) => v !== "");
+    // Each note, its values after it.
+    list({ rows }) {
+        const items = rows.map(({ note, cells }) => {
+            const values = cells.filter((value) => value !== "");
             const after =
                 values.length === 0 ? "" : ` <span class="md-query-values">${escapeHtml(values.join(" · "))}</span>`;
             return `<li>${link(note)}${after}</li>`;
@@ -22,24 +23,26 @@ export const OUTPUTS: Record<OutputKind, OutputRenderer> = {
     },
 
     // The note first, then a column per field.
-    table(notes, columns, byId) {
-        const head = ["Note", ...columns.map((c) => c.label)].map((label) => `<th>${escapeHtml(label)}</th>`).join("");
-        const rows = notes.map((note) => {
-            const cells = columns.map((c) => `<td>${escapeHtml(displayValue(note, c.field, byId))}</td>`).join("");
-            return `<tr><td>${link(note)}</td>${cells}</tr>`;
+    table({ query, rows }) {
+        const head = ["Note", ...query.columns.map((c) => c.label)]
+            .map((label) => `<th>${escapeHtml(label)}</th>`)
+            .join("");
+        const body = rows.map(({ note, cells }) => {
+            const tds = cells.map((value) => `<td>${escapeHtml(value)}</td>`).join("");
+            return `<tr><td>${link(note)}</td>${tds}</tr>`;
         });
-        return `<table class="md-query md-query-table"><thead><tr>${head}</thead><tbody>${rows.join("")}</tbody></table>\n`;
+        return `<table class="md-query md-query-table"><thead><tr>${head}</thead><tbody>${body.join("")}</tbody></table>\n`;
     },
 
     // A card per note: its portrait (when it has one), its title, its fields, its tags.
-    cards(notes, columns, byId) {
-        const cards = notes.map((note) => {
+    cards({ query, rows }) {
+        const cards = rows.map(({ note, cells }) => {
             const portrait =
                 note.portraitUrl === null
                     ? ""
                     : `<img class="md-query-card-portrait" src="${escapeHtml(note.portraitUrl)}" alt="" loading="lazy">`;
-            const facts = columns
-                .map((c) => [c.label, displayValue(note, c.field, byId)] as const)
+            const facts = cells
+                .map((value, i) => [query.columns[i]!.label, value] as const)
                 .filter(([, value]) => value !== "")
                 .map(([label, value]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(value)}</dd>`)
                 .join("");

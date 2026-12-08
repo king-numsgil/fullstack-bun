@@ -5,19 +5,22 @@ import type { SQL } from "bun";
 import type { SessionUser } from "@numsgil/framework/server";
 import { loadAttachments } from "./attachments.ts";
 import type { RenderData } from "./markdown.ts";
-import { runQueries } from "./query/run.ts";
+import { runQueries, type QuerySelf } from "./query/run.ts";
 import type { Ulid } from "./ulid.ts";
 
-/** `body`'s data for `viewer`, in `spaceId`; `selfId` is the note it is, if any (its queries leave it out). */
+/**
+ * `body`'s data for `viewer`, in `spaceId`; `self` is the note it is, if any: its queries leave
+ * it out, and read it as `this`.
+ */
 export async function loadRenderData(
     db: SQL,
     viewer: SessionUser,
     spaceId: Ulid,
-    selfId: Ulid | null,
+    self: QuerySelf | null,
     body: string,
 ): Promise<Required<RenderData>> {
     const [queries, attachments] = await Promise.all([
-        runQueries(db, viewer, spaceId, selfId, body),
+        runQueries(db, viewer, spaceId, self, body),
         loadAttachments(db, spaceId, body),
     ]);
     return { queries, attachments };

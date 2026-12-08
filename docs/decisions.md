@@ -367,6 +367,19 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
   it). A sandboxed scripting layer (QuickJS-ng or similar, like DataviewJS) is the user's idea for later.
   Partial matches use SQL's `like` (`%`, `_`), the user's choice over Dataview's `startswith()` / `endswith()`:
   one operator for both ends. No `ilike`: text already ignores case everywhere.
+- **Queries compute** (2026-12-08, the user's choice of the first step, after comparing with their Dataview lab):
+  wherever a field went (the output's values, `where`, `sort`) goes an expression: arithmetic, Dataview's
+  functions (`startswith()` and `endswith()` among them now, beside `like`, so Dataview queries keep working),
+  fields of the note a property names (`Owner.Faction`, a link or a plain title), and `this`, the note the query is
+  in. `this` is how a query takes a setting; named values inside a query are left to the scripting layer. What
+  cannot be computed is empty, never a mistake. Left for later: `group by` and `flatten`, inline values in the
+  text, dates (`date(today)` would make a page change at midnight with no note changing). Regular expressions are
+  left out: a pattern from a note runs on the server, and one slow one would block it. The layers (parse, load,
+  execute to rows of cells, show as HTML) stand apart so an `evaluate(space, query)` MCP tool can reuse them.
+- **Property names are letters and digits** (2026-12-08, the user's call): a letter, then letters and digits;
+  saving refuses any other, with the name in the message, rather than converting it. In a query a name is then
+  always one word, so `Gold-Weight` is a subtraction, never a property called so. camelCase and PascalCase both
+  pass, so the only name in use on numsgil.co then (`Status`) needed no migration.
 - **The router keeps scroll positions itself** (2026-12-03): the browser's restoration scrolls on popstate, before
   a lazy route and its loader have rendered, so going back landed at the top. The router takes it over (manual
   restoration, a key per history entry, positions in sessionStorage) and retries until the page has grown enough,

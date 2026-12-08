@@ -64,7 +64,14 @@ export const history = {
         if (!found) throw new RpcError("NOT_FOUND", `No version ${version} of this note`);
         const [resolve, data] = await Promise.all([
             linkResolver(db, viewer, note.spaceId, found.body, true),
-            loadRenderData(db, viewer, note.spaceId, noteId, found.body),
+            // `this` is the note as it was then.
+            loadRenderData(
+                db,
+                viewer,
+                note.spaceId,
+                { id: noteId, tags: found.tags, properties: found.properties },
+                found.body,
+            ),
         ]);
         return { ...found, html: renderMarkdown(found.body, resolve, data) };
     },

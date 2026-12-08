@@ -10,8 +10,10 @@ like. Everything a note can show is in [[Kitchen sink]], a child of this one.
   other text, `[[Kitchen sink#Math]]` goes to a heading. A link to a note that does not exist yet, like
   [[A note to write later]], creates it when followed. Renaming a note updates the links to it.
 - **Arrange** notes as children of others with the **Parent** field: this space's sidebar shows them as a tree.
-- **Tag** them, and give them **properties** (a name and a value, like `Status: draft`). Queries use both, and a
-  tag on a note's page lists its other notes in the sidebar.
+- **Tag** them, and give them **properties** (a name and a value, like `Status: draft`; a name is letters and
+  digits, like `hitPoints`). Queries use both, and can compute with properties (`round(Gold / Weight, 1)`), read
+  them from linked notes (`Owner.Faction`) and from their own note (`this.Budget`). A tag on a note's page lists its
+  other notes in the sidebar.
 
 ## Who sees what
 

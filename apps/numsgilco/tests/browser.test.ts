@@ -388,6 +388,39 @@ test("a query: the space's tags suggested inside it, its notes in the preview an
     await waitFor(`${q("#note-title")}?.textContent === "Schrödinger"`);
 });
 
+test("a query reads its note as this: the preview follows the form's properties; bad names are refused", async () => {
+    await view.navigate(new URL(`/spaces/${spaceId}/edit/new`, server.url).href);
+    await waitFor(`!!${q("#note-body-input .cm-content")}`);
+    await type("#note-title-input", "Wanted");
+    await click("#note-add-property");
+    const name = `document.querySelectorAll("#note-editor input[aria-label=Name]")[0]`;
+    const value = `document.querySelectorAll("#note-editor input[aria-label=Value]")[0]`;
+    const set = (input: string, text: string) =>
+        view.evaluate(
+            `(() => { const el = ${input}; el.value = ${JSON.stringify(text)}; el.dispatchEvent(new InputEvent("input", { bubbles: true })); return true; })()`,
+        );
+    await waitFor(`!!${name}`);
+    await set(name, "Wanted");
+    await set(value, "Schrödinger");
+    await writeText("```query\nlist where file.title = this.Wanted\n```");
+    await waitFor(`${q("#note-preview .md-query-list")}?.textContent === "Schrödinger"`);
+    // Not saved yet, and the preview already follows a changed value.
+    await set(value, "Hamiltonian");
+    await waitFor(`${q("#note-preview .md-query-list")}?.textContent === "Hamiltonian"`);
+
+    // A name that is not letters and digits: refused, the editor stays.
+    await set(name, "Wanted list");
+    await click("#note-save");
+    await waitFor(`${q("#note-editor-error")}?.textContent.includes('"Wanted list" cannot be a property\\'s name')`);
+    expect(await view.evaluate("location.pathname.endsWith('/edit/new')")).toBe(true);
+
+    await set(name, "Wanted");
+    await click("#note-save");
+    await waitFor(
+        `${q("#note-title")}?.textContent === "Wanted" && ${q("#note-body .md-query-list")}?.textContent === "Hamiltonian"`,
+    );
+});
+
 test("a save over someone else's: the dialog shows what would change, and saving over it works", async () => {
     const note = (await (
         await call(server.url, owner, "notes.create", {

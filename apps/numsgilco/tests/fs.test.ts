@@ -220,6 +220,23 @@ test("titles and space names cannot hold a slash", async () => {
     expect((await call(server.url, owner, "spaces.create", { name: "Up/Down" })).status).toBe(400);
 });
 
+test("property names are letters and digits, through the tools and the app alike", async () => {
+    const refused = await failure(editor, "write_file", {
+        path: "/Aldor/Stats.md",
+        content: "---\nHit points: 84\n---\nTough.",
+    });
+    expect(refused.code).toBe("INVALID_INPUT");
+    expect(refused.message).toContain(
+        `"Hit points" cannot be a property's name: use letters and digits, starting with a letter (like hitPoints)`,
+    );
+    expect(await failure(editor, "read_file", { path: "/Aldor/Stats.md" })).toMatchObject({ code: "NOT_FOUND" });
+    await tool(editor, "write_file", { path: "/Aldor/Stats.md", content: "---\nhitPoints: 84\n---\nTough." });
+
+    const fields = { title: "Stats 2", body: "", parentId: null, tags: [], visibility: "private", sharedWith: [] };
+    const bad = { ...fields, properties: [{ key: "hit-points", value: "84" }] };
+    expect((await call(server.url, owner, "notes.create", { spaceId, fields: bad })).status).toBe(400);
+});
+
 test("two spaces with one name get their id in their folder's name", async () => {
     const first = await as<{ id: string }>(outsider, "spaces.create", { name: "Twin" });
     const second = await as<{ id: string }>(outsider, "spaces.create", { name: "Twin" });
