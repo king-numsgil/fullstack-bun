@@ -1,5 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { createSignal, For, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import type { RouteProps } from "@numsgil/framework/router";
 import { css } from "@/styled-system/css";
 import { alert, button, dataTable, field, panel, tag } from "@/styled-system/recipes";
@@ -125,6 +126,7 @@ export default function MembersPage(props: RouteProps<"/spaces/:spaceId/members"
                             Add someone by username
                         </label>
                         <input
+                            {...noAutofill}
                             id="member-username"
                             required
                             value={username()}
@@ -136,6 +138,7 @@ export default function MembersPage(props: RouteProps<"/spaces/:spaceId/members"
                             As
                         </label>
                         <select
+                            {...noAutofill}
                             id="member-role"
                             onChange={(event) => setRole(event.currentTarget.value === "editor" ? "editor" : "reader")}
                         >

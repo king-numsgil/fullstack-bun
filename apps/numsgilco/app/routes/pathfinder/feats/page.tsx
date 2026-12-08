@@ -1,5 +1,6 @@
 import { Title } from "@solidjs/meta";
 import { createMemo, For, Loading, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
@@ -34,6 +35,7 @@ function Requirement(props: { id: string; name: string; label: string; hint: str
                 {props.label}
             </label>
             <input
+                {...noAutofill}
                 id={props.id}
                 type="number"
                 min="0"

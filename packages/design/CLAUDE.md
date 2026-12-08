@@ -41,6 +41,8 @@ components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
                      Apple touch icon), goblin.png (the owner's original 500 × 500 avatar, unused)
 theme.ts             Light/dark in the browser: applyStoredTheme, currentTheme, setTheme
+autofill.ts          noAutofill: spread on every text field, select and textarea, so neither the browser nor a
+                     password manager (each has its own attribute) fills it
 fonts.ts             The two self-hosted typefaces (side-effect CSS import)
 index.ts             The package's entry
 ```

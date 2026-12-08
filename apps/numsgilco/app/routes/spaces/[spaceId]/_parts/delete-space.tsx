@@ -1,4 +1,5 @@
 import { createSignal, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { alert, button, dialog, field } from "@/styled-system/recipes";
 import { RpcError, type RpcErrorPayload } from "@numsgil/framework/errors";
@@ -133,8 +134,8 @@ export function DeleteSpace(props: { spaceId: string; name: string }) {
                         </label>
                         <input
                             ref={(element) => (input = element)}
+                            {...noAutofill}
                             id="space-delete-name"
-                            autocomplete="off"
                             spellcheck={false}
                             value={typed()}
                             onInput={(event) => setTyped(event.currentTarget.value)}

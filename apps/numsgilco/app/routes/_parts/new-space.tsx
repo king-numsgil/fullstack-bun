@@ -1,6 +1,7 @@
 // Creating a space: one dialog, rendered once by the layout, opened from the home page's
 // button and the scope menu's "+".
 import { createSignal, onSettled, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { alert, button } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
@@ -49,6 +50,7 @@ function NewSpaceForm(props: { onClose: () => void }) {
             <label>
                 Name
                 <input
+                    {...noAutofill}
                     ref={(element) => (input = element)}
                     id="space-new"
                     required

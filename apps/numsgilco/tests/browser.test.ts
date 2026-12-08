@@ -400,6 +400,15 @@ test("a query reads its note as this: the preview follows the form's properties;
             `(() => { const el = ${input}; el.value = ${JSON.stringify(text)}; el.dispatchEvent(new InputEvent("input", { bubbles: true })); return true; })()`,
         );
     await waitFor(`!!${name}`);
+    // No browser or password manager fills the form: a property's Name is not the reader's name.
+    expect(
+        await view.evaluate(
+            `[...document.querySelectorAll("#note-editor :is(input, select, textarea)")]
+                .filter((el) => !["checkbox", "file", "hidden"].includes(el.type))
+                .map((el) => el.getAttribute("autocomplete") + " " + el.getAttribute("data-form-type"))
+                .filter((attributes) => attributes !== "off other")`,
+        ),
+    ).toEqual([]);
     await set(name, "Wanted");
     await set(value, "Schrödinger");
     await writeText("```query\nlist where file.title = this.Wanted\n```");

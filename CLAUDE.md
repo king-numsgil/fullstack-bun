@@ -77,6 +77,8 @@ docs/, TODO.md        Decisions and open work, for the whole repo
   `designSystem: "@numsgil/design"`. Apps import `@numsgil/design` (Logo, ThemeToggle, AppShell, Menu,
   CommandPalette, applyStoredTheme, setTheme...) and `@numsgil/design/fonts`; icons come from `@lucide/solid`; recipes and `css()` still come from the app's own `@/styled-system/...`.
   The favicon links in an app's `index.html` name `@numsgil/design/assets/...` directly.
+  Every text field, select and textarea in numsgil.co spreads `noAutofill` (`<input {...noAutofill} />`): no
+  browser or password manager fills its fields (Dashlane took a property's Name for the user's).
 - **Framework commands are package bins** (`numsgil-dev`, `numsgil-build`, `numsgil-routes`, `numsgil-migrate`,
   `numsgil-set-role`), called from an app's scripts. They run from the app's folder: `app/routes/`, `server/`,
   `db/migrations/`, `.data/` are all relative to it. The one exception is the hot server, which `numsgil-dev` starts

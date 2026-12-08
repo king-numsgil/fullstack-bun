@@ -2,6 +2,7 @@ import { Search } from "@lucide/solid";
 import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { css } from "@numsgil/design/css";
 import { button, dialog, menu } from "@numsgil/design/recipes";
+import { noAutofill } from "../autofill.ts";
 
 /** One result: where it goes, and what it says. */
 export interface PaletteItem {
@@ -189,6 +190,7 @@ export function CommandPalette(props: {
             >
                 <div class={styles.box}>
                     <input
+                        {...noAutofill}
                         ref={(element) => (input = element)}
                         id="palette-input"
                         class={styles.input}

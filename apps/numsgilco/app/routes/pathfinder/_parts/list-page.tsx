@@ -1,5 +1,6 @@
 import { Search } from "@lucide/solid";
 import { createSignal, onCleanup, Show, type Element as SolidElement } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { alert, button } from "@/styled-system/recipes";
 import { setParams, textParam } from "./url-state.ts";
@@ -69,6 +70,7 @@ export function SearchBox(props: { id: string; label: string }) {
         <div class={listStyles.search}>
             <Search size={16} class={listStyles.searchIcon} aria-hidden="true" />
             <input
+                {...noAutofill}
                 id={props.id}
                 class={listStyles.searchInput}
                 type="search"

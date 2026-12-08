@@ -1,5 +1,5 @@
 import { createSignal, Show } from "solid-js";
-import { PencilIcon } from "@numsgil/design";
+import { noAutofill, PencilIcon } from "@numsgil/design";
 import { alert, button, dialog, field } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
 import { rpc } from "@/app/rpc.ts";
@@ -57,6 +57,7 @@ export function RenameSpace(props: { spaceId: string; name: string }) {
                             Name
                         </label>
                         <input
+                            {...noAutofill}
                             id="space-rename-input"
                             required
                             value={name()}

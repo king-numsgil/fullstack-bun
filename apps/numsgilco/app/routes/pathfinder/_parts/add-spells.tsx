@@ -1,5 +1,6 @@
 import { Search } from "@lucide/solid";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { button, field } from "@/styled-system/recipes";
 import type { CharacterDetail } from "@/server/rules/characters.ts";
@@ -109,6 +110,7 @@ export function AddSpells(props: {
             <div class={styles.search}>
                 <Search size={16} class={listStyles.searchIcon} aria-hidden="true" />
                 <input
+                    {...noAutofill}
                     id="add-spells-search"
                     class={listStyles.searchInput}
                     type="text"
@@ -137,6 +139,7 @@ export function AddSpells(props: {
                         : `${props.character.className} list only`}
                 </label>
                 <select
+                    {...noAutofill}
                     id="add-spells-level"
                     class={styles.level}
                     aria-label="Spell level"

@@ -1,4 +1,5 @@
 import { createMemo, createSignal, onCleanup, onSettled, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { alert, bareButton, button } from "@/styled-system/recipes";
@@ -369,6 +370,7 @@ export function NoteEditor(props: {
             }}
         >
             <input
+                {...noAutofill}
                 ref={(element) => (titleInput = element)}
                 id="note-title-input"
                 class={styles.title}

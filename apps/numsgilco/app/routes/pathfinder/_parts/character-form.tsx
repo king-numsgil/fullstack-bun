@@ -1,5 +1,6 @@
 import { Minus, Plus, X } from "@lucide/solid";
 import { createMemo, createSignal, For, Loading, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { alert, button, field, tag } from "@/styled-system/recipes";
@@ -96,6 +97,7 @@ function SourcePicker(props: { value: SourceEntry[]; onChange: (value: SourceEnt
             </label>
             <div class={styles.pickRow}>
                 <select
+                    {...noAutofill}
                     aria-label="Kind"
                     value={type()}
                     onChange={(event) => setType(event.currentTarget.value as SourceType)}
@@ -104,6 +106,7 @@ function SourcePicker(props: { value: SourceEntry[]; onChange: (value: SourceEnt
                 </select>
                 <Loading fallback={<select disabled />}>
                     <select
+                        {...noAutofill}
                         id="character-source"
                         onChange={(event) => {
                             const picked = event.currentTarget.value;
@@ -181,6 +184,7 @@ function SlotStepper(props: { level: number; value: number; onChange: (value: nu
                     <Minus size={18} aria-hidden="true" />
                 </button>
                 <input
+                    {...noAutofill}
                     id={`slots-${props.level}`}
                     class={styles.count}
                     type="number"
@@ -282,10 +286,10 @@ export function CharacterForm(props: {
                         Name
                     </label>
                     <input
+                        {...noAutofill}
                         id="character-name"
                         required
                         maxlength={80}
-                        autocomplete="off"
                         value={name()}
                         onInput={(event) => setName(event.currentTarget.value)}
                     />
@@ -297,6 +301,7 @@ export function CharacterForm(props: {
                         </label>
                         <Loading fallback={<select id="character-class" disabled />}>
                             <select
+                                {...noAutofill}
                                 id="character-class"
                                 required
                                 value={classId()}
@@ -323,6 +328,7 @@ export function CharacterForm(props: {
                             Class level
                         </label>
                         <input
+                            {...noAutofill}
                             id="character-level"
                             type="number"
                             inputmode="numeric"

@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { button, field, panel } from "@/styled-system/recipes";
 import type { Portrait } from "@/app/upload.ts";
@@ -131,6 +132,7 @@ export function EditorRail(props: {
                     {(property, index) => (
                         <div class={styles.property}>
                             <input
+                                {...noAutofill}
                                 aria-label="Name"
                                 placeholder="Name"
                                 // Letters and digits (PROPERTY_NAME): saving checks it, and says which name is wrong.
@@ -144,6 +146,7 @@ export function EditorRail(props: {
                                 }}
                             />
                             <input
+                                {...noAutofill}
                                 aria-label="Value"
                                 placeholder="Value"
                                 value={property().value}
@@ -192,6 +195,7 @@ export function EditorRail(props: {
                     Parent
                 </label>
                 <select
+                    {...noAutofill}
                     id="note-parent"
                     onChange={(event) =>
                         props.setParentId(event.currentTarget.value === "" ? null : event.currentTarget.value)
@@ -214,6 +218,7 @@ export function EditorRail(props: {
                     Who can read it
                 </label>
                 <select
+                    {...noAutofill}
                     id="note-visibility-input"
                     onChange={(event) => props.setVisibility(event.currentTarget.value as Visibility)}
                 >

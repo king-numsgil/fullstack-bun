@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { bareButton, sidebarLink, tag } from "@/styled-system/recipes";
@@ -69,6 +70,7 @@ export function SpaceNotes(props: { spaceId: string }) {
         <div class={styles.box}>
             <form onSubmit={search}>
                 <input
+                    {...noAutofill}
                     id="note-filter"
                     class={styles.filter}
                     type="search"

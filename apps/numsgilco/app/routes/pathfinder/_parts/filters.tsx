@@ -1,5 +1,6 @@
 import { Funnel, X } from "@lucide/solid";
 import { createMemo, For, Show, type Element as SolidElement } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { button, dialog, field, tag } from "@/styled-system/recipes";
 
@@ -140,6 +141,7 @@ export function PickList(props: {
     return (
         <>
             <select
+                {...noAutofill}
                 id={props.id}
                 onChange={(event) => {
                     const picked = event.currentTarget.value;

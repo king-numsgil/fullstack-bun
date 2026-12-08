@@ -1,4 +1,5 @@
 import { createSignal, Show } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { alert, button, field } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
@@ -86,6 +87,7 @@ export function SpaceDescription(props: { spaceId: string; html: string; markdow
                                 Description · Markdown, [[links]], $math$
                             </label>
                             <textarea
+                                {...noAutofill}
                                 ref={(element) => {
                                     source = element;
                                     // Once it is in the page.

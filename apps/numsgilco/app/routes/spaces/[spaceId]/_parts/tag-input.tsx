@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { bareButton, tag } from "@/styled-system/recipes";
 
@@ -54,6 +55,7 @@ export function TagInput(props: {
                 )}
             </For>
             <input
+                {...noAutofill}
                 id={props.id}
                 class={styles.input}
                 list={listId}
