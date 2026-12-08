@@ -3,7 +3,8 @@
 The user's own app (their domain is numsgil.co): spaces of Markdown notes with `[[links]]`, math and per-note
 sharing, an MCP server (`/mcp`) whose tools show the notes to Claude as files, and the Pathfinder rules with
 characters' spellbooks, ported from the user's old Worker. Why it is shaped this way: `docs/decisions.md`, "The notes
-app" and "Pathfinder rules"; what is left: `TODO.md`, "Go-live", "Notes app follow-ups" and "Pathfinder". Notes are
+app" and "Pathfinder rules"; what is left: `TODO.md`, "Notes app follow-ups" and "Pathfinder". It runs on the user's droplet
+(`docs/deploy/`). Notes are
 not only worldbuilding (also a game design document and physics research): keep names and features general.
 
 ## Where things are

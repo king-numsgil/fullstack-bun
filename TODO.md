@@ -38,25 +38,12 @@ Every app's dev server would run from the same workspace root and read the same 
 while all apps use the same plugins. Two at once also need different ports (`PORT`) and Postgres clusters (each
 app has its own `.data/`, but both default to port 55432). Not tried.
 
-## Go-live (numsgil.co)
-
-The steps are in `apps/numsgilco/docs/deploy/README.md`; the user runs them.
-
-- **The old spellbooks** are imported on production then (the rules are in): `import-spellbooks`, `--dry-run`
-  first, and read its warnings: anything it cannot map is left out.
-- **Tab titles lose to the page around them.** On a space's New note and Trash pages the tab says the space's
-  name, and a spell opened over a spellbook shows either name, by timing: `@solidjs/meta` keeps the most recently
-  mounted `<Title>`, and the outer page's mounts after its data arrives, which can be after the inner one's.
-  Found by `apps/numsgilco/tests/production.test.ts` (it checks those pages by content); dev does it too.
-- **claude.ai** is untried (only Claude Code, in dev): once the droplet serves `/mcp`, add it as a custom connector.
-  That is also how to learn the hosted apps' `client_id` URL, for `trustedClients`.
-
 ## Future plans
 
 ### MCP
 
-Built and tried with Claude Code (2026-12-04): procedures opt in as tools, numsgil.co serves its filesystem tools at
-`/mcp` behind its own OAuth server. Decisions in `docs/decisions.md`; what Claude's clients send, and its connector
+Built (2026-12-04) and live since numsgil.co went up on the droplet (2026-12-08): procedures opt in as tools,
+numsgil.co serves its filesystem tools at `/mcp` behind its own OAuth server. Decisions in `docs/decisions.md`; what Claude's clients send, and its connector
 docs, in `docs/mcp-clients.md`. The goal behind it: the user's previous MCP server (notes plus image generation
 through TAMS) moves onto numsgil.co. Open:
 
@@ -75,7 +62,9 @@ through TAMS) moves onto numsgil.co. Open:
   first real sessions with Claude.
 - **OAuth**: no grace period for the previous refresh token (a second refresh with it ends the grant; revisit if a
   client is seen refreshing twice). No DCR, so clients without a metadata document (MCP Inspector) cannot sign in.
-  Pending consents and codes are in memory: lost on restart, which restarts the sign-in.
+  Pending consents and codes are in memory: lost on restart, which restarts the sign-in. `trustedClients` is
+  unset: anyone's client may ask, and the consent page is the gate. Setting it needs each hosted app's `client_id`
+  URL, which a real sign-in shows (the consent page names its host).
 - Not planned for a first version: MCP subscriptions (live data), the stdio transport. Does not port from the old
   server: Dataview (numsgil.co has its own query language), the git history (note versions cover it).
 
@@ -134,6 +123,10 @@ spellbook import. Left:
 - **Moving a note in a big space** is a `<select>` of every note, indented by depth: usable at 2000, not pleasant.
   Drag and drop in the sidebar, or a searchable picker.
 - **Branches open or closed are forgotten** on reload; localStorage per space would keep them.
+- **Tab titles lose to the page around them.** On a space's New note and Trash pages the tab says the space's
+  name, and a spell opened over a spellbook shows either name, by timing: `@solidjs/meta` keeps the most recently
+  mounted `<Title>`, and the outer page's mounts after its data arrives, which can be after the inner one's.
+  Found by `apps/numsgilco/tests/production.test.ts` (it checks those pages by content); dev does it too.
 
 ### Sending email through FastMail (hypothetical)
 
