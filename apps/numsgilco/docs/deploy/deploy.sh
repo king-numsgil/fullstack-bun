@@ -10,7 +10,7 @@
 # before the switch, and the previous releases stay for a rollback (README.md).
 set -euo pipefail
 
-HOME_DIR=/srv/numsgil
+HOME_DIR=/srv/numsgilco
 REPO="$HOME_DIR/fullstack-bun"
 APP="$REPO/apps/numsgilco"
 RELEASES="$HOME_DIR/releases"

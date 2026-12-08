@@ -22,8 +22,8 @@ running build in `current/` (a link into `releases/`), database dumps in `backup
 ### The user, Bun and the clone
 
 ```sh
-sudo useradd --system --create-home --home-dir /srv/numsgil --shell /bin/bash numsgil
-sudo -iu numsgil
+sudo useradd --system --create-home --home-dir /srv/numsgilco --shell /bin/bash numsgilco
+sudo -iu numsgilco
 curl -fsSL https://bun.sh/install | bash       # Bun in ~/.bun; the same version as in dev
 git clone <the repository's URL> ~/fullstack-bun
 exit
@@ -36,7 +36,7 @@ The clone needs read access to the repository: a deploy key (read-only) on GitHu
 `deploy.sh` restarts the service as `numsgil`. Allow that one command, with `sudo visudo -f /etc/sudoers.d/numsgilco`:
 
 ```
-numsgil ALL=(root) NOPASSWD: /usr/bin/systemctl restart numsgilco
+numsgilco ALL=(root) NOPASSWD: /usr/bin/systemctl restart numsgilco
 ```
 
 ### Postgres
@@ -55,8 +55,8 @@ Once the Worker no longer reads this Postgres, close its port to the internet: n
 ### The environment file
 
 ```sh
-sudo install -d -m 750 -o root -g numsgil /etc/numsgilco
-sudo install -m 640 -o root -g numsgil env.example /etc/numsgilco/env
+sudo install -d -m 750 -o root -g numsgilco /etc/numsgilco
+sudo install -m 640 -o root -g numsgilco env.example /etc/numsgilco/env
 sudo nano /etc/numsgilco/env
 ```
 
@@ -100,7 +100,7 @@ sudo systemctl enable --now numsgilco-backup.timer
 ### The first deploy
 
 ```sh
-sudo -iu numsgil ~/fullstack-bun/apps/numsgilco/docs/deploy/deploy.sh
+sudo -iu numsgilco /srv/numsgilco/fullstack-bun/apps/numsgilco/docs/deploy/deploy.sh
 ```
 
 It builds, migrates the empty database, starts the server and checks `/api/health` on localhost. Before the DNS
