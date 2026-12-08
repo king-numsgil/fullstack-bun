@@ -8,6 +8,7 @@ import { renderMarkdown } from "./markdown.ts";
 import { loadRenderData } from "./render.ts";
 import { linkResolver } from "./notes.ts";
 import { canEdit, requireRole, type SpaceRole } from "./policies.ts";
+import type { Storage } from "./storage.ts";
 import { ulid, ulidSchema, type Ulid } from "./ulid.ts";
 
 export interface Space {
@@ -23,6 +24,19 @@ export interface SpaceDetail extends Space {
     html: string;
     /** For the owner only, who edits it, null for the others: the Markdown. */
     description: string | null;
+}
+
+/** How much deleting a space would take with it. */
+export interface SpaceDeletion {
+    notes: number;
+    /** Saved versions of its notes, trashed ones' included. */
+    versions: number;
+    /** Notes in its trash. */
+    trashed: number;
+    /** Uploaded files. */
+    files: number;
+    /** Members other than the owner, who lose it. */
+    members: number;
 }
 
 export interface Member {
@@ -157,6 +171,56 @@ export const spaces = {
             throw new RpcError("NOT_FOUND", `No member ${userId} to change`);
         }
         return changed;
+    },
+
+    /** What deleting the space would take, for the confirmation (owner only). */
+    async deletion(db: SQL, viewer: SessionUser, id: Ulid): Promise<SpaceDeletion> {
+        await requireRole(db, id, viewer, ["owner"]);
+        const [counts] = await db<SpaceDeletion[]>`
+            select
+                (select count(*)::int from notes where space_id = ${id}) as notes,
+                (select count(*)::int from note_versions where space_id = ${id}) as versions,
+                (select count(*)::int from note_trash where space_id = ${id}) as trashed,
+                (select count(*)::int from files where space_id = ${id}) as files,
+                (select count(*)::int from space_members where space_id = ${id} and role <> 'owner') as members`;
+        return counts!;
+    },
+
+    /**
+     * Deletes the space and everything in it, for good (owner only): notes, their history,
+     * its trash, its members, and its uploads, rows and stored files alike. Never a
+     * procedure, so never an MCP tool: only `DELETE /spaces/<id>` (server.ts) calls it, from
+     * the browser with its session cookie. `typedName` must be the space's name, as typed in
+     * the confirmation. If the store fails, the transaction rolls back and nothing is deleted
+     * (files already removed stay removed, as in `files.sweep`).
+     */
+    async remove(
+        db: SQL,
+        storage: Storage | null,
+        viewer: SessionUser,
+        id: Ulid,
+        typedName: string,
+    ): Promise<{ id: Ulid; name: string }> {
+        await requireRole(db, id, viewer, ["owner"]);
+        return await db.begin(async (tx) => {
+            const [space] = await tx<{ name: string }[]>`select name from spaces where id = ${id} for update`;
+            if (!space) {
+                throw new RpcError("NOT_FOUND", `No space ${id}`);
+            }
+            if (typedName.trim() !== space.name) {
+                throw new RpcError("INVALID_INPUT", `Type the space's name, "${space.name}", exactly to delete it`);
+            }
+            const stored = await tx<{ key: string }[]>`select key from files where space_id = ${id}`;
+            if (stored.length > 0 && !storage) {
+                throw new RpcError("INTERNAL", "This server cannot reach the stored files, so it cannot delete them");
+            }
+            // Everything else goes with it: every table refers to the space with `on delete cascade`.
+            await tx`delete from spaces where id = ${id}`;
+            for (const { key } of stored) {
+                await storage!.remove(key);
+            }
+            return { id, name: space.name };
+        });
     },
 
     /** Removes a member (owner only), and the notes shared with them in this space. */

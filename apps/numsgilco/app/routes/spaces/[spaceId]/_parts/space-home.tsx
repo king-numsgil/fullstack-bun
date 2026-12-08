@@ -5,6 +5,7 @@ import type { NoteSummary } from "@/server/notes.ts";
 import type { SpaceDetail } from "@/server/spaces.ts";
 import { formatDate } from "@/app/format.ts";
 import { Link } from "@/app/router.ts";
+import { DeleteSpace } from "./delete-space.tsx";
 import { RenameSpace } from "./rename-space.tsx";
 import { SpaceDescription } from "./space-description.tsx";
 
@@ -190,6 +191,10 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
                             </Show>
                         </Show>
                     </section>
+                    {/* Last, out of the way: the owner's only. */}
+                    <Show when={props.space.role === "owner"}>
+                        <DeleteSpace spaceId={props.spaceId} name={props.space.name} />
+                    </Show>
                 </div>
                 <Show when={recent().length > 0}>
                     <aside class={`${panel()} ${styles.rail}`}>

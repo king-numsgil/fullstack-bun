@@ -376,6 +376,11 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
   text, dates (`date(today)` would make a page change at midnight with no note changing). Regular expressions are
   left out: a pattern from a note runs on the server, and one slow one would block it. The layers (parse, load,
   execute to rows of cells, show as HTML) stand apart so an `evaluate(space, query)` MCP tool can reuse them.
+- **The owner can delete a whole space, and only a person can** (2026-12-08, the user's call): everything goes at
+  once, history, trash and stored files included, behind a loud confirmation (what goes, counted; the space's name
+  typed exactly; the server checks the name again). It is a plain route, not a procedure, so no MCP client can
+  reach it however procedures are exposed later: it reads the browser's session cookie only. The file tools
+  already refused to delete a space's folder.
 - **Property names are letters and digits** (2026-12-08, the user's call): a letter, then letters and digits;
   saving refuses any other, with the name in the message, rather than converting it. In a query a name is then
   always one word, so `Gold-Weight` is a subtraction, never a property called so. camelCase and PascalCase both

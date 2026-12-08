@@ -598,3 +598,43 @@ test("the shell: a sidebar column on wide screens, a drawer behind the menu on p
     await view.evaluate(`(document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })), true)`);
     await waitFor(`!(${sidebarShown}) && document.activeElement === ${q(menu)}`);
 });
+
+test("the owner deletes a space: the dialog counts what goes and waits for its name", async () => {
+    // A user of its own: logging the view in as the reader ended the owner's session.
+    const deleter = await signUp(server.url);
+    const doomed = (await (await call(server.url, deleter, "spaces.create", { name: "Doomed" })).json()) as {
+        id: string;
+    };
+    await call(server.url, deleter, "notes.create", {
+        spaceId: doomed.id,
+        fields: {
+            title: "Last words",
+            body: "",
+            parentId: null,
+            tags: [],
+            properties: [],
+            visibility: "private",
+            sharedWith: [],
+        },
+    });
+    await logInView(view, server.url, deleter, `/spaces/${doomed.id}`);
+    await waitFor(`${q("#space-name")}?.textContent === "Doomed" && !!${q("#space-delete")}`);
+
+    await click("#space-delete");
+    await waitFor(
+        `${q("#space-delete-dialog")}.open && ${q("#space-delete-losses")}?.textContent.includes("1 note") && document.activeElement === ${q("#space-delete-name")}`,
+    );
+    const confirm = `${q("#space-delete-confirm")}.disabled`;
+    expect(await view.evaluate(confirm)).toBe(true);
+    // Close is not enough: the name, exactly.
+    await type("#space-delete-name", "doomed");
+    expect(await view.evaluate(confirm)).toBe(true);
+    await type("#space-delete-name", "Doomed");
+    await waitFor(`!${confirm}`);
+    await click("#space-delete-confirm");
+
+    // Home, without it.
+    await waitFor(`location.pathname === "/" && !!${q("#app-sidebar")}`);
+    await waitFor(`![...document.querySelectorAll("#app-sidebar a")].some((a) => a.textContent.includes("Doomed"))`);
+    expect((await call(server.url, deleter, "spaces.get", { spaceId: doomed.id })).status).toBe(404);
+});

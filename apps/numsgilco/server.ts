@@ -16,7 +16,9 @@ import {
 import { procedures } from "./server/api.gen.ts";
 import { files, readUpload } from "./server/files.ts";
 import { FS_INSTRUCTIONS } from "./server/fs/tool.ts";
+import { spaceTag, userSpacesTag } from "./server/policies.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
+import { spaceId, spaces } from "./server/spaces.ts";
 import { storageFromEnv, type Storage } from "./server/storage.ts";
 import { trash } from "./server/trash.ts";
 
@@ -98,6 +100,15 @@ export function startServer(options: ServerOptions) {
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
     const sameOrigin = createOriginCheck();
 
+    /** An app route's failure, answered like a procedure's (an RpcError payload); others logged. */
+    function failure(error: unknown, what: string): Response {
+        const payload = toPayload(error, !isProduction);
+        if (!(error instanceof RpcError)) {
+            console.error(`${what} failed:`, error);
+        }
+        return Response.json({ error: payload }, { status: httpStatus[payload.code] });
+    }
+
     /**
      * POST /uploads/<space id>: a file, the raw bytes as the body, its name in X-File-Name.
      * `?images`: images only (a portrait).
@@ -119,11 +130,40 @@ export function startServer(options: ServerOptions) {
                 await files.upload(options.db, storage, ctx.user, spaceId, bytes, name, { imagesOnly }),
             );
         } catch (error) {
-            const payload = toPayload(error, !isProduction);
-            if (!(error instanceof RpcError)) {
-                console.error("Upload failed:", error);
+            return failure(error, "Upload");
+        }
+    }
+
+    /**
+     * DELETE /delete-space/<space id>, `{ "name": <the space's name, as typed> }`: deletes the
+     * space and everything in it (owner only; spaces.remove). A plain route, never a procedure,
+     * so only a person in the app can do it: it reads the browser's session cookie, which an
+     * MCP client's token never is, and refuses other sites' pages like every POST here.
+     */
+    async function deleteSpace(request: Bun.BunRequest<"/delete-space/:spaceId">): Promise<Response> {
+        try {
+            if (!sameOrigin(request)) {
+                throw new RpcError("FORBIDDEN", "Cross-origin request refused");
             }
-            return Response.json({ error: payload }, { status: httpStatus[payload.code] });
+            const ctx = await createContext(request, options.db);
+            if (!ctx.user) {
+                throw new RpcError("UNAUTHORIZED", "Log in to delete a space");
+            }
+            const id = spaceId.safeParse(request.params.spaceId);
+            if (!id.success) {
+                throw new RpcError("NOT_FOUND", "No such space");
+            }
+            const body: unknown = await request.json().catch(() => null);
+            const name =
+                typeof body === "object" && body !== null && "name" in body && typeof body.name === "string"
+                    ? body.name
+                    : "";
+            const removed = await spaces.remove(options.db, storage, ctx.user, id.data, name);
+            // Every member's list of spaces, and every page of it still open, refetch.
+            rpc.invalidate([spaceTag(removed.id), userSpacesTag(ctx.user.id)]);
+            return Response.json(removed);
+        } catch (error) {
+            return failure(error, "Deleting a space");
         }
     }
 
@@ -142,6 +182,7 @@ export function startServer(options: ServerOptions) {
             ...mcp.routes,
             "/api/health": () => Response.json({ ok: true }),
             "/uploads/:spaceId": { POST: upload },
+            "/delete-space/:spaceId": { DELETE: deleteSpace },
             // A folder's files (tests); the bucket's open at its public domain, so nothing here.
             "/files/*": storage?.route ?? (() => new Response("Not found", { status: 404 })),
             // SPA: every other path serves the app shell.

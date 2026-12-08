@@ -56,6 +56,13 @@ something of the proxy.
   tools, each field `.describe()`d for the model; `tests/fs.test.ts` covers them over HTTP, `tests/mcp.test.ts`
   over MCP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
+- **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
+  client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session
+  cookie, which an OAuth token never is), calling `spaces.remove` with the name the owner typed; every table goes
+  by `on delete cascade` from `spaces`, and its stored files in the same transaction. The confirmation
+  (`_parts/delete-space.tsx`, at the bottom of the space's front page) counts what goes (`spaces.deletion`, a read)
+  and enables its button only on the exact name. Never give it a procedure or a `tool`. Tests:
+  `tests/delete-space.test.ts`; `tests/mcp.test.ts` lists the exact tools.
 - `server/markdown.ts`: the renderer (math swapped out, `Bun.markdown.html`, `HTMLRewriter` for links and address
   checks, Temml). In the app, readers get its HTML, never a note's Markdown; `read_file` gives them the Markdown with
   links to notes hidden from them turned to plain text (`hideLinks`).

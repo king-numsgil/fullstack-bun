@@ -37,6 +37,7 @@ import authed_notes_search_procedure from "@/app/routes/api/(authed)/notes/searc
 import authed_notes_tree_procedure from "@/app/routes/api/(authed)/notes/tree.ts";
 import authed_notes_update_procedure from "@/app/routes/api/(authed)/notes/update.ts";
 import authed_spaces_create_procedure from "@/app/routes/api/(authed)/spaces/create.ts";
+import authed_spaces_deletion_procedure from "@/app/routes/api/(authed)/spaces/deletion.ts";
 import authed_spaces_describe_procedure from "@/app/routes/api/(authed)/spaces/describe.ts";
 import authed_spaces_get_procedure from "@/app/routes/api/(authed)/spaces/get.ts";
 import authed_spaces_list_procedure from "@/app/routes/api/(authed)/spaces/list.ts";
@@ -109,6 +110,7 @@ export const procedures = {
     },
     spaces: {
         create: guard(authed_middleware, authed_spaces_create_procedure),
+        deletion: guard(authed_middleware, authed_spaces_deletion_procedure),
         describe: guard(authed_middleware, authed_spaces_describe_procedure),
         get: guard(authed_middleware, authed_spaces_get_procedure),
         list: guard(authed_middleware, authed_spaces_list_procedure),
