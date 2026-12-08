@@ -1,11 +1,11 @@
 # /etc/systemd/system/numsgilco-backup.service, started daily by numsgilco-backup.timer.
 #
-# A dump of the database into /srv/numsgil/backups (custom format, for pg_restore), keeping
+# A dump of the database into /srv/numsgilco/backups (custom format, for pg_restore), keeping
 # the last 14. Uploads need none here: they live in the R2 bucket. The dumps stay on the
 # droplet: copy them elsewhere too (the bucket, your machine) for a backup that survives it.
 #
 #   sudo systemctl start numsgilco-backup      # once now, to try it
-#   ls -lh /srv/numsgil/backups
+#   ls -lh /srv/numsgilco/backups
 
 [Unit]
 Description=Back up numsgil.co's database
@@ -13,9 +13,9 @@ After=postgresql.service
 
 [Service]
 Type=oneshot
-User=numsgil
-Group=numsgil
+User=numsgilco
+Group=numsgilco
 EnvironmentFile=/etc/numsgilco/env
-ExecStartPre=/usr/bin/mkdir -p /srv/numsgil/backups
-ExecStart=/usr/bin/bash -c 'pg_dump --format=custom --file="/srv/numsgil/backups/numsgilco-$(date -u +%%Y%%m%%d-%%H%%M%%S).dump" "$DATABASE_URL"'
-ExecStartPost=/usr/bin/bash -c 'ls -1t /srv/numsgil/backups/numsgilco-*.dump | tail -n +15 | xargs -r rm -f'
+ExecStartPre=/usr/bin/mkdir -p /srv/numsgilco/backups
+ExecStart=/usr/bin/bash -c 'pg_dump --format=custom --file="/srv/numsgilco/backups/numsgilco-$(date -u +%%Y%%m%%d-%%H%%M%%S).dump" "$DATABASE_URL"'
+ExecStartPost=/usr/bin/bash -c 'ls -1t /srv/numsgilco/backups/numsgilco-*.dump | tail -n +15 | xargs -r rm -f'

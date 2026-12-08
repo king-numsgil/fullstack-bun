@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Deploys what is on origin/main: pull, install, build, migrate, then switch the server to
-# the new build. Run on the droplet as the `numsgil` user, who may restart the service (see
+# the new build. Run on the droplet as the `numsgilco` user, who may restart the service (see
 # README.md, "sudoers"):
 #
 #   ~/fullstack-bun/apps/numsgilco/docs/deploy/deploy.sh
 #
-# The server runs from a copy of a build, /srv/numsgil/releases/<commit>, through the
+# The server runs from a copy of a build, /srv/numsgilco/releases/<commit>, through the
 # `current` symlink: building in dist/ never touches what is running, a failed step stops
 # before the switch, and the previous releases stay for a rollback (README.md).
 set -euo pipefail

@@ -1,7 +1,7 @@
 # Deploying numsgil.co
 
 numsgil.co runs on the droplet next to OpenWebUI and the old MCP server: nginx terminates HTTPS and proxies to the
-Bun server on `127.0.0.1:3100`, which uses the droplet's Postgres over localhost and the R2 bucket for uploads.
+Bun server on `127.0.0.1:4747`, which uses the droplet's Postgres over localhost and the R2 bucket for uploads.
 Cloudflare only holds the DNS (no proxy).
 
 | File                       | Goes to                                        |
@@ -14,7 +14,7 @@ Cloudflare only holds the DNS (no proxy).
 | `postgres.sql`             | run once with `psql`                           |
 | `deploy.sh`                | run from the clone, for every deploy           |
 
-Paths assume a user `numsgil` with its home in `/srv/numsgil`: the clone in `fullstack-bun/`, Bun in `.bun/`, the
+Paths assume a user `numsgilco` with its home in `/srv/numsgilco`: the clone in `fullstack-bun/`, Bun in `.bun/`, the
 running build in `current/` (a link into `releases/`), database dumps in `backups/`.
 
 ## Once
@@ -33,7 +33,7 @@ The clone needs read access to the repository: a deploy key (read-only) on GitHu
 
 ### sudoers
 
-`deploy.sh` restarts the service as `numsgil`. Allow that one command, with `sudo visudo -f /etc/sudoers.d/numsgilco`:
+`deploy.sh` restarts the service as `numsgilco`. Allow that one command, with `sudo visudo -f /etc/sudoers.d/numsgilco`:
 
 ```
 numsgilco ALL=(root) NOPASSWD: /usr/bin/systemctl restart numsgilco
@@ -112,7 +112,7 @@ Discord: your account (`DISCORD_USER_ID`) becomes the admin.
 The migrations make the rules tables empty. Fill them from `data/codex.json`, checking it first:
 
 ```sh
-sudo -iu numsgil
+sudo -iu numsgilco
 cd ~/fullstack-bun/apps/numsgilco
 ~/.bun/bin/bun run import-rules --dry-run
 set -a; source /etc/numsgilco/env; set +a
@@ -143,7 +143,7 @@ A second run leaves characters already copied as they are; `--replace` writes ov
 2. Point `numsgil.co` and `www` (A records, DNS only) at the droplet. No AAAA record unless the droplet has IPv6:
    Claude's connector docs ask for IPv4.
 3. Once the old records' TTL has passed, add numsgil.co to Claude: Claude Code with
-   `claude mcp add --transport http numsgil https://numsgil.co/mcp`, claude.ai as a custom connector with the same
+   `claude mcp add --transport http numsgilco https://numsgil.co/mcp`, claude.ai as a custom connector with the same
    URL.
 
 ## Every deploy
@@ -151,7 +151,7 @@ A second run leaves characters already copied as they are; `--replace` writes ov
 Push to `main`, then:
 
 ```sh
-sudo -iu numsgil ~/fullstack-bun/apps/numsgilco/docs/deploy/deploy.sh
+sudo -iu numsgilco ~/fullstack-bun/apps/numsgilco/docs/deploy/deploy.sh
 ```
 
 It stops at the first failure, before switching, so the running server keeps the previous build. Migrations run
@@ -162,11 +162,11 @@ before the switch: write them so the previous build still works on the migrated 
 - **Logs**: `journalctl -u numsgilco -f` (the server), `/var/log/nginx/error.log` (502s: the server is down).
 - **Roll back** to an earlier build (the last five are kept; migrations are not undone):
     ```sh
-    ls -t /srv/numsgil/releases
-    sudo -u numsgil ln -sfn /srv/numsgil/releases/<commit> /srv/numsgil/current
+    ls -t /srv/numsgilco/releases
+    sudo -u numsgilco ln -sfn /srv/numsgilco/releases/<commit> /srv/numsgilco/current
     sudo systemctl restart numsgilco
     ```
-- **Restore a dump**: `pg_restore --clean --if-exists -d "$DATABASE_URL" /srv/numsgil/backups/<file>.dump` (server
+- **Restore a dump**: `pg_restore --clean --if-exists -d "$DATABASE_URL" /srv/numsgilco/backups/<file>.dump` (server
   stopped first).
 - **A restart** cancels Claude sign-ins in progress (they start again) and closes the app's WebSockets (pages
   reconnect by themselves). Nothing else is lost.

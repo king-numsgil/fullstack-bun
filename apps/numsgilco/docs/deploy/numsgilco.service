@@ -1,6 +1,6 @@
 # /etc/systemd/system/numsgilco.service
 #
-# The production server: the build deploy.sh last switched to (/srv/numsgil/current, a
+# The production server: the build deploy.sh last switched to (/srv/numsgilco/current, a
 # symlink to releases/<commit>), run from there: the built server finds its assets relative
 # to the working directory. nginx proxies to it; the port comes from the environment file.
 #
@@ -8,8 +8,8 @@
 #   sudo systemctl enable --now numsgilco
 #   journalctl -u numsgilco -f
 #
-# Paths assume the layout in README.md: the user `numsgil`, home /srv/numsgil, Bun installed
-# for that user, the repository cloned to /srv/numsgil/fullstack-bun.
+# Paths assume the layout in README.md: the user `numsgilco`, home /srv/numsgilco, Bun
+# installed for that user, the repository cloned to /srv/numsgilco/fullstack-bun.
 
 [Unit]
 Description=numsgil.co
@@ -18,13 +18,13 @@ Wants=network-online.target postgresql.service
 
 [Service]
 Type=simple
-User=numsgil
-Group=numsgil
-WorkingDirectory=/srv/numsgil/current
+User=numsgilco
+Group=numsgilco
+WorkingDirectory=/srv/numsgilco/current
 EnvironmentFile=/etc/numsgilco/env
 # The build is already transpiled: no cache to write (the home folder is read-only below).
 Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
-ExecStart=/srv/numsgil/.bun/bin/bun server.js
+ExecStart=/srv/numsgilco/.bun/bin/bun server.js
 Restart=always
 RestartSec=2
 TimeoutStopSec=15
@@ -34,7 +34,7 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadOnlyPaths=/srv/numsgil
+ReadOnlyPaths=/srv/numsgilco
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true
