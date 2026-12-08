@@ -18,4 +18,5 @@ export const FS_INSTRUCTIONS = `The user's notes on numsgil.co, served as Markdo
 - Titles are unique in a space, ignoring case, so a note is found by its file name even when the folders in its path are wrong. Titles cannot contain [ ] | # / or \\.
 - A file starts with YAML front matter: visibility (private: the owner and editors; members: everyone in the space; shared: the readers it is shared with), tags, and every other key is one of the note's properties (a list for a property with several values). A property's name is letters and digits, starting with a letter (hitPoints, not "Hit points"). Then the note's Markdown.
 - Notes link to each other with [[Title]] or [[Title|label]]; renaming a note with move_file updates the links to it.
+- A \`\`\`query block in a note lists other notes of its space (a Dataview-like language). read_file shows the query as written; render_note shows what it finds. query_notes runs a query of your own.
 - Readers of a space can read only what is visible to them, and cannot change anything.`;

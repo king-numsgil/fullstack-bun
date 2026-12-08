@@ -484,6 +484,11 @@ this fit without slugs.
   `write_file`, `edit_file` (`edits: [{ oldText, newText }]`), `move_file`, `delete_file`. Extra tools (full-text
   search, the query language) get names of their own; the standard ones keep their standard behavior.
   `create_directory` is left out: there are no empty folders.
+- **The query language as tools** (2026-12-08, the user's call, names and formats included): `render_note(path)`
+  is a note's Markdown with each ```query block followed by its results (Markdown, not HTML: half the size, and a
+  model reads it as easily); `query_notes(path, query)` runs a query where `path` is a space, or a note it then
+  reads as `this`. Results are Markdown tables led by each note's file path, so a model can `read_file` any row; at
+  most 200 rows, the rest counted. List, table and cards all come out as the same table.
 - **A note is `/<space>/<parents...>/<title>.md`**, the title as it is. A note with children is also a folder next
   to it (`Start here.md` and `Start here/`), the "folder note" convention. A renamed note has a new path, like a
   renamed file; `move_file` renames and moves. Since a title is unique in its space, a path is found by its file

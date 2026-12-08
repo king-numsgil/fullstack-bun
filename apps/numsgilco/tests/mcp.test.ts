@@ -55,7 +55,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
     return { text: content.map((part) => part.text).join(""), isError: result.isError === true };
 }
 
-test("the model is told how notes are files, and gets the nine filesystem tools, described", async () => {
+test("the model is told how notes are files, and gets the eleven tools, described", async () => {
     const client = await clientAs(owner);
     expect(client.getInstructions()).toContain('"/<space>/<parents...>/<title>.md"');
 
@@ -67,8 +67,10 @@ test("the model is told how notes are files, and gets the nine filesystem tools,
         "edit_file",
         "list_directory",
         "move_file",
+        "query_notes",
         "read_file",
         "read_multiple_files",
+        "render_note",
         "search_files",
         "write_file",
     ]);
@@ -80,7 +82,15 @@ test("the model is told how notes are files, and gets the nine filesystem tools,
         }
     }
     const hints = (name: string) => byName.get(name)?.annotations;
-    for (const name of ["list_directory", "directory_tree", "read_file", "read_multiple_files", "search_files"]) {
+    for (const name of [
+        "list_directory",
+        "directory_tree",
+        "read_file",
+        "read_multiple_files",
+        "search_files",
+        "render_note",
+        "query_notes",
+    ]) {
         expect(hints(name)?.readOnlyHint).toBe(true);
     }
     expect(hints("write_file")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
@@ -123,4 +133,30 @@ test("the tools act as the token's user: the owner writes, a reader reads, an ou
     const invalid = await callTool(asOwner, "read_file", { path: "/Aldor/Harbor.md", head: -1 });
     expect(invalid.isError).toBe(true);
     expect(invalid.text).toContain("- head: ");
+});
+
+test("the query tools: a query run in a space, and a note shown with its results", async () => {
+    const client = await clientAs(owner);
+    await callTool(client, "write_file", {
+        path: "/Aldor/Docks.md",
+        content: "---\nvisibility: members\nBerths: 12\n---\nBusy.",
+    });
+    await callTool(client, "write_file", {
+        path: "/Aldor/Port.md",
+        content: "```query\nlist Berths where Berths\n```",
+    });
+
+    expect(
+        await callTool(client, "query_notes", { path: "/Aldor", query: "table Berths * 2 as Both where Berths" }),
+    ).toEqual({
+        text: "1 note:\n\n| Note | Both |\n| --- | --- |\n| /Aldor/Docks.md | 24 |",
+        isError: false,
+    });
+    expect((await callTool(client, "render_note", { path: "/Aldor/Port.md" })).text).toBe(
+        "```query\nlist Berths where Berths\n```\n\n1 note:\n\n| Note | Berths |\n| --- | --- |\n| /Aldor/Docks.md | 12 |",
+    );
+    // A mistake reaches the model as an error it can read.
+    const mistake = await callTool(client, "query_notes", { path: "/Aldor", query: "list sort" });
+    expect(mistake.isError).toBe(true);
+    expect(mistake.text).toContain("This query has a mistake: Line 1, column 10");
 });
