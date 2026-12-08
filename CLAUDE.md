@@ -27,7 +27,8 @@ system's in `packages/design/CLAUDE.md`, the testbed's tests in `apps/testbed/CL
   key (`"todos.add"`). `bun check` decides when WebStorm disagrees. Do not use `reformat_file` or `optimize_imports`
   (`bun fmt` formats) or the tools that duplicate your own (file reads and edits, search, terminal, git). The
   `numsgilco@tunnel` data source is the live numsgil.co database, marked read-only in the IDE: query it with
-  `execute_sql_query` and `preview_table_data`; it accepts no writes.
+  `execute_sql_query` and `preview_table_data`; it accepts no writes. It goes through an SSH tunnel the user opens by
+  hand: when a query on it fails to connect, ask the user to open the tunnel rather than debugging the connection.
 - **Measure claims about performance.** Loading behavior was decided with `Bun.WebView` probes under simulated
   latency (`view.cdp("Network.emulateNetworkConditions", ...)`); on localhost everything looks instant.
 - **Spikes live in `.spike-*/` folders** at the root, with a throwaway server or script driven by `Bun.WebView`. Delete
