@@ -54,6 +54,8 @@ const type = (selector: string, value: string) =>
     );
 /** Replaces the note's text (a CodeMirror editor) the way a person would: select all, then type. */
 async function writeText(text: string) {
+    // Below lg the rail comes first, so the editor can start under the fold; `click` never scrolls.
+    await view.scrollTo("#note-body-input .cm-content");
     await view.click("#note-body-input .cm-content");
     await view.press("a", { modifiers: ["Control"] });
     await view.type(text);
@@ -295,6 +297,13 @@ test("images: a portrait in the rail, and one in the text", async () => {
         `${q("#note-portrait")}.naturalWidth === 1 && [...document.querySelectorAll("#note-body img")].every((img) => img.naturalWidth === 1)`,
     );
     expect(await view.evaluate(`document.querySelectorAll("#note-body img").length`)).toBe(2);
+    // Narrow (the view's 800px), the rail comes above the text; wide, it sits to the right.
+    const railBox = `${q("#note-portrait")}.closest("aside").getBoundingClientRect()`;
+    const bodyBox = `${q("#note-body")}.getBoundingClientRect()`;
+    expect(await view.evaluate(`${railBox}.bottom <= ${bodyBox}.top`)).toBe(true);
+    await view.resize(1280, 720);
+    await waitFor(`${railBox}.left >= ${bodyBox}.right`);
+    await view.resize(800, 600);
 });
 
 test("constructs: drawn in the editor, suggested after :::, rendered on the page, tabs that switch", async () => {

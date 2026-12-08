@@ -1,10 +1,11 @@
 // The layout a note's page and its editor share: the text on the left, a rail of facts on
-// the right (sticky on wide screens), sections in the rail split by a line.
+// the right (sticky on wide screens; above the text on narrow ones), sections in the rail split
+// by a line.
 import { css } from "@/styled-system/css";
 
 export const railStyles = {
     // The text takes the width the rail leaves; the rail sits at the right edge. Below lg
-    // the rail follows the text.
+    // the rail comes first, above the text (its `order`).
     columns: css({
         display: "grid",
         gap: "8",
@@ -12,11 +13,13 @@ export const railStyles = {
         alignItems: "start",
         lg: { gridTemplateColumns: "minmax(0, 1fr) var(--sizes-rail)", columnGap: "12" },
     }),
-    // Sticky from lg; where it sticks is `railTop` (under the app's bar) or `railTopInEditor`.
+    // Above the text below lg, sticky from lg; where it sticks is `railTop` (under the app's
+    // bar) or `railTopInEditor`.
     rail: css({
         gap: "0",
         padding: "0",
-        lg: { position: "sticky" },
+        order: "-1",
+        lg: { position: "sticky", order: "0" },
         "& > section": { display: "grid", gap: "2", padding: "4" },
         // A section that is one line: its label and its control side by side.
         "& > section[data-inline]": {
