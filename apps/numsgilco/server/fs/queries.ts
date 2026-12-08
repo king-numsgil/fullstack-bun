@@ -1,5 +1,5 @@
 // The query tools, for the MCP endpoint: render_note (a note as a reader sees it: its
-// Markdown with each ```query block followed by its results) and query_notes (one query,
+// Markdown with each ```query block replaced by its results) and query_notes (one query,
 // run in a space or in a note, which it then reads as `this`). Results are Markdown tables
 // whose first column is each note's file path, so the model can read_file any row.
 import type { SQL } from "bun";
@@ -51,12 +51,12 @@ export function resultTable(result: QueryResult, tree: SpaceTree): string {
     return lines.join("\n");
 }
 
-/** What a query block becomes: its source as written, then its results (or its mistake). */
+/** What a query block becomes: its results, or its mistake. */
 function outcomeText(outcome: QueryOutcome, tree: SpaceTree): string {
     return outcome.ok ? resultTable(outcome.result, tree) : `This query has a mistake: ${outcome.error}`;
 }
 
-/** `source` with each query block (in containers and callouts too) followed by what it gives. */
+/** `source` with each query block (in containers and callouts too) replaced by what it gives. */
 function withResults(source: string, run: (query: string) => string, depth = 0): string {
     if (depth > MAX_DEPTH) return source;
     const blocks = findBlocks(source, QUERY_FENCE);
@@ -72,7 +72,8 @@ function withResults(source: string, run: (query: string) => string, depth = 0):
 function rewrite(source: string, block: Block, run: (query: string) => string, depth: number): string {
     const written = source.slice(block.from, block.to);
     if (block.kind === "fence") {
-        return `${written}\n\n${run(block.content)}`;
+        // Its results in its place, as on the note's page; read_file has the query as written.
+        return run(block.content);
     }
     const inner = withResults(block.content, run, depth + 1);
     if (inner === block.content) return written;
@@ -86,7 +87,7 @@ function rewrite(source: string, block: Block, run: (query: string) => string, d
 }
 
 export const queryTools = {
-    /** A note as its readers see it: front-matter-free Markdown, each query followed by its results. */
+    /** A note as its readers see it: front-matter-free Markdown, each query replaced by its results. */
     async renderNote(db: SQL, viewer: SessionUser, path: string): Promise<ToolText> {
         const found = await locate(db, viewer, path);
         if (found.kind !== "note") {

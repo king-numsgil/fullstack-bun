@@ -153,7 +153,7 @@ test("the query tools: a query run in a space, and a note shown with its results
         isError: false,
     });
     expect((await callTool(client, "render_note", { path: "/Aldor/Port.md" })).text).toBe(
-        "```query\nlist Berths where Berths\n```\n\n1 note:\n\n| Note | Berths |\n| --- | --- |\n| /Aldor/Docks.md | 12 |",
+        "1 note:\n\n| Note | Berths |\n| --- | --- |\n| /Aldor/Docks.md | 12 |",
     );
     // A mistake reaches the model as an error it can read.
     const mistake = await callTool(client, "query_notes", { path: "/Aldor", query: "list sort" });

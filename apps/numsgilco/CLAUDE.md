@@ -55,8 +55,8 @@ something of the proxy.
   `frontmatter.ts`). The procedures are `app/routes/api/(authed)/fs/`, named like the reference filesystem server's
   tools, each field `.describe()`d for the model; `tests/fs.test.ts` covers them over HTTP, `tests/mcp.test.ts`
   over MCP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
-  Two tools of our own beside them, in `queries.ts`: `render_note` (a note's Markdown, each ```query block followed
-  by its results) and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown
+  Two tools of our own beside them, in `queries.ts`: `render_note` (a note's Markdown, each ```query block replaced
+  by its results, as on its page) and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown
   tables whose first column is each note's path (so `read_file` can follow), capped at `MAX_ROWS`; they reuse the
   query layers (load, `evaluateQuery`), never the HTML. Tests: `tests/fs-queries.test.ts`.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.

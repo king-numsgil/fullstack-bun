@@ -91,14 +91,12 @@ afterAll(async () => {
     await database.drop();
 });
 
-test("render_note: the note's Markdown, each query followed by its results, in callouts and containers too", async () => {
-    const text = await tool(owner, "render_note", { path: "/Bestiary/Index.md" });
-    // No front matter; the query as written, then its table: paths first, `this` read, a link followed.
-    expect(text).toStartWith("Monsters worth the trip:\n\n```query\ntable Level,");
-    expect(text).toContain(
+test("render_note: the note's Markdown, each query replaced by its results, in callouts and containers too", async () => {
+    // No front matter, no query as written: as on the note's page. Paths first, `this` read, a link followed;
+    // in a callout, quoted like the rest of it; in a container, inside it; a mistake says so in place.
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Index.md" })).toBe(
         [
-            "sort Level",
-            "```",
+            "Monsters worth the trip:",
             "",
             "2 notes:",
             "",
@@ -106,30 +104,24 @@ test("render_note: the note's Markdown, each query followed by its results, in c
             "| --- | --- | --- | --- |",
             "| /Bestiary/Trolls.md | 5 | 25 | high |",
             "| /Bestiary/Secret.md | 9 |  |  |",
-        ].join("\n"),
-    );
-    // In a callout, quoted like the rest of it.
-    expect(text).toContain(
-        [
+            "",
             "> [!note] The weak",
-            "> ```query",
-            "> list where Level < 3",
-            "> ```",
-            ">",
             "> 1 note:",
             ">",
             "> | Note |",
             "> | --- |",
             "> | /Bestiary/Goblins.md |",
+            "",
+            ":::aside Heavy",
+            "1 note:",
+            "",
+            "| Note |",
+            "| --- |",
+            "| /Bestiary/Trolls.md |",
+            ":::",
+            "",
+            'This query has a mistake: Line 1, column 11: Expected a #tag or a [[note]], found "nowhere"',
         ].join("\n"),
-    );
-    // In a container, inside it.
-    expect(text).toMatch(
-        /:::aside Heavy\n```query\nlist where Weight > 3\n```\n\n1 note:\n\n\| Note \|\n\| --- \|\n\| \/Bestiary\/Trolls\.md \|\n+:::/,
-    );
-    // A mistake says so in place.
-    expect(text).toContain(
-        '```query\nlist from nowhere\n```\n\nThis query has a mistake: Line 1, column 11: Expected a #tag or a [[note]], found "nowhere"',
     );
 });
 
