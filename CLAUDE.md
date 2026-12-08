@@ -20,6 +20,14 @@ system's in `packages/design/CLAUDE.md`, the testbed's tests in `apps/testbed/CL
   `apps/testbed/node_modules/solid-js/types` and `node_modules/.bun/@solidjs+signals@*/` (`dist/types`), not memory.
 - **Check installed versions over memory** for Bun too: `apps/testbed/node_modules/@types/bun` leads to `bun-types`,
   whose `docs/**/*.mdx` and `bun.d.ts` (in `node_modules/.bun/bun-types@*/`) document exactly the Bun in use.
+- **WebStorm's tools, when connected** (`mcp__webstorm__*`). Use `search_symbol`, `get_symbol_info` and
+  `analyze_calls` to find definitions and usages across packages (they resolve `@/` aliases, entries and re-exports),
+  `rename_refactoring` for renames that cross files, and `get_file_problems` for quick feedback on a file you just edited.
+  They do not see names made from paths: moving a procedure still needs `bun run codegen` and a search for its string
+  key (`"todos.add"`). `bun check` decides when WebStorm disagrees. Do not use `reformat_file` or `optimize_imports`
+  (`bun fmt` formats) or the tools that duplicate your own (file reads and edits, search, terminal, git). The
+  `numsgilco@tunnel` data source is the live numsgil.co database, marked read-only in the IDE: query it with
+  `execute_sql_query` and `preview_table_data`; it accepts no writes.
 - **Measure claims about performance.** Loading behavior was decided with `Bun.WebView` probes under simulated
   latency (`view.cdp("Network.emulateNetworkConditions", ...)`); on localhost everything looks instant.
 - **Spikes live in `.spike-*/` folders** at the root, with a throwaway server or script driven by `Bun.WebView`. Delete
