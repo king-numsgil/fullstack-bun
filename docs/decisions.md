@@ -346,8 +346,9 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
   Markdown rendered on the server, and a rich-text model would round-trip the text and need every custom syntax
   built twice. No Vim mode.
 - **The editor's layout** (2026-12-03): like the note's page, the text on the left and the rail (portrait,
-  properties, tags, where it lives, who reads it) on the right; Write / Split / Preview over the text, remembered
-  per browser. Live preview in Write is drawn in the browser (math by Temml, as on the server); the Preview pane is
+  properties, tags, where it lives, who reads it) on the right, above the text on narrow screens (2026-12-08, from
+  testing on a phone; the page and History too); Write / Split / Preview over the text, Write by default
+  (2026-12-08), remembered per browser. Live preview in Write is drawn in the browser (math by Temml, as on the server); the Preview pane is
   the server's rendering, so it stays the reference. Ctrl+S saves.
 - **The editor's bar sticks, with an Insert menu** (2026-12-03): the view, Insert, Image, Cancel and Save in one
   bar under the app's, so saving never needs scrolling up. Insert is a menu of templates (callouts, columns, tabs,

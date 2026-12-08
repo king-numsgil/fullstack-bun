@@ -96,20 +96,16 @@ test("start a space, write a note with math and a link to a note to come", async
     await type("#note-title-input", "Schrödinger");
     await type("#note-tags", "quantum, #waves, Quantum");
     await writeText("Evolves by $i\\hbar\\,\\partial_t\\psi = \\hat H\\psi$, see [[Hamiltonian]].");
-    // The preview is the server's rendering, links and math included.
-    await waitFor(
-        `!!${q("#note-preview math")} && ${q("#note-preview a.wikilink.missing")}?.textContent === "Hamiltonian"`,
-    );
-    // Split (the default): beside the Preview pane, the text shows as written.
-    expect(await view.evaluate(`!${q("#note-body-input .cm-math")}`)).toBe(true);
-    // Write: live preview in the editor itself, the math rendered, the link a chip marked missing.
-    await clickText("#note-editor [role=group] button", "Write");
+    // Write (the default): live preview in the editor itself, the math rendered, the link a chip marked missing.
     await waitFor(
         `!!${q("#note-body-input .cm-math math")} && ${q("#note-body-input .cm-wikilink-missing")}?.textContent === "Hamiltonian"`,
     );
-    // Back to Split for the tests after (the view is remembered).
+    // Split, which the tests after keep (the view is remembered): the text as written, beside the Preview pane,
+    // the server's rendering, links and math included.
     await clickText("#note-editor [role=group] button", "Split");
-    await waitFor(`!${q("#note-body-input .cm-math")}`);
+    await waitFor(
+        `!${q("#note-body-input .cm-math")} && !!${q("#note-preview math")} && ${q("#note-preview a.wikilink.missing")}?.textContent === "Hamiltonian"`,
+    );
     await click("#note-save");
 
     await waitFor(`${q("#note-title")}?.textContent === "Schrödinger"`);

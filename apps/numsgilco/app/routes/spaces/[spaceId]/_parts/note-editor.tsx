@@ -82,7 +82,7 @@ const styles = {
 
 function storedMode(): Mode {
     const stored = localStorage.getItem(MODE_KEY);
-    return stored === "write" || stored === "preview" ? stored : "split";
+    return stored === "split" || stored === "preview" ? stored : "write";
 }
 
 /** The editor's address for a note not saved yet: `/spaces/<id>/edit/new`. */
