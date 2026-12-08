@@ -77,7 +77,7 @@ export function startServer(options: ServerOptions) {
     });
     const onSessionEnded = (sessionId: string) => rpc.disconnect(`session:${sessionId}`);
     // Discord is the only way in: the password routes do not exist, logout stays.
-    const auth = createAuthRoutes({ db: options.db, onSessionEnded, passwords: false });
+    const auth = createAuthRoutes({ db: options.db, onSessionEnded, allowedOrigins, passwords: false });
     const discord = createDiscordLogin({
         db: options.db,
         onSessionEnded,

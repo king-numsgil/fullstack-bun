@@ -202,6 +202,12 @@ test("behind a proxy, `origin` is the public address: OAuth's URLs, the Discord 
             });
         expect((await post("https://notes.example")).status).toBe(200);
         expect((await post("https://evil.example")).status).toBe(403);
+
+        // Logging out too (an HTTP route, not a procedure).
+        const logout = (origin: string) =>
+            fetch(at("/auth/logout"), { method: "POST", headers: { Cookie: user.cookie, Origin: origin }, body: "{}" });
+        expect((await logout("https://evil.example")).status).toBe(403);
+        expect((await logout("https://notes.example")).status).toBe(200);
     } finally {
         await proxied.stop(true);
     }
