@@ -78,10 +78,34 @@ Quieter than a callout.
 
 ## Queries
 
-Notes tagged `starter`, with their Status property:
+A query lists notes of this space, picked and ordered as it says; it never lists the note it is in. Notes tagged
+`starter`, with their Status property:
 
 ```query
 table Status
 from #starter
 sort file.title
+```
+
+What a table shows can be computed: arithmetic, and functions like `upper`, `length`, `round` and `choice`.
+
+```query
+table Reading as Minutes, Reading * 60 as Seconds, upper(Status), length(file.title) as Letters,
+    choice(Reading > 5, "long", "short") as Read
+from #starter
+```
+
+A property naming a note leads to it: [[Start here]]'s `Next` is this note, so `Next.Status` is this note's Status.
+
+```query
+table Next, Next.Status as "Its status"
+where Next
+```
+
+`this` is the note the query is in. This note's `MinReading` property is 2, so this lists the notes that take at
+least that long to read. Change the property, and the query follows.
+
+```query
+list Reading
+where Reading >= this.MinReading
 ```

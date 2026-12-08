@@ -20,13 +20,23 @@ export async function addStarterNotes(db: SQL, owner: SessionUser, spaceId: Ulid
         title: STARTER_TITLES.guide,
         body: startHere,
         parentId: null,
-        properties: [{ key: "Status", value: "guide" }],
+        // Reading and Next are for the kitchen sink's queries: a number to compute with, and
+        // a note named by its title (followed as `Next.Status`).
+        properties: [
+            { key: "Status", value: "guide" },
+            { key: "Reading", value: "3" },
+            { key: "Next", value: STARTER_TITLES.kitchenSink },
+        ],
     });
     await notes.create(db, owner, spaceId, {
         ...common,
         title: STARTER_TITLES.kitchenSink,
         body: kitchenSink,
         parentId: guide.id,
-        properties: [{ key: "Status", value: "example" }],
+        // Read by its own query as `this.MinReading`.
+        properties: [
+            { key: "Status", value: "example" },
+            { key: "MinReading", value: "2" },
+        ],
     });
 }

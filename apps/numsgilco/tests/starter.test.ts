@@ -73,6 +73,14 @@ test("the starter notes render: links resolve, the query finds the guide", async
     }
     expect(sink).toContain(">Start here<");
     expect(sink).not.toContain("wikilink missing");
+    expect(sink).not.toContain("This query has a mistake");
+    // Its queries show what its text says: computed values, a field of the note `Next` names,
+    // and the guide kept by `this.MinReading`.
+    const row = (cells: string[]) => cells.map((cell) => `<td>${cell}</td>`).join("");
+    expect(sink).toContain("<th>Minutes</th><th>Seconds</th><th>upper(Status)</th><th>Letters</th><th>Read</th>");
+    expect(sink).toContain(row(["3", "180", "GUIDE", "10", "short"]));
+    expect(sink).toContain(row(["Kitchen sink", "example"]));
+    expect(sink).toContain('>Start here</a> <span class="md-query-values">3</span></li>');
 
     const guide = await html("Start here");
     expect(guide).toContain("<math");
