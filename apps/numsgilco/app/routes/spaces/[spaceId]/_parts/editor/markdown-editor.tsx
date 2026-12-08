@@ -8,13 +8,22 @@ import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/sea
 import { Compartment, EditorState } from "@codemirror/state";
 import { drawSelection, dropCursor, EditorView, keymap, placeholder } from "@codemirror/view";
 import { createEffect, onCleanup, untrack } from "solid-js";
+import type { RulesKind } from "@/app/markdown/rules-links.ts";
 import type { Snippet } from "@/app/markdown/snippets.ts";
+import { rpc } from "@/app/rpc.ts";
 import { blockLines } from "./blocks.ts";
 import { completeConstructs, completeLinks, completeQuery } from "./complete.ts";
 import { livePreview, setNoteTitles } from "./live-preview.ts";
 import { editorHighlighting, editorTheme } from "./theme.ts";
 import { insertSnippet } from "./insert.ts";
 import { pasteAndDrop, uploadInto, type UploadFn } from "./uploads.ts";
+
+/** The names of the spells or feats whose name holds `name`, for completing [[spell:…]]. */
+async function searchRules(kind: RulesKind, name: string): Promise<string[]> {
+    const input = { name: name || undefined, limit: 30 };
+    const found = kind === "spell" ? await rpc.api.rules.spells.search(input) : await rpc.api.rules.feats.search(input);
+    return found.data.map((entry) => entry.name);
+}
 
 /** What the form around the editor can do to it. */
 export interface MarkdownEditorApi {
@@ -76,7 +85,11 @@ export function MarkdownEditor(props: {
                     search({ top: true }),
                     highlightSelectionMatches(),
                     autocompletion({
-                        override: [completeLinks(() => titles), completeConstructs, completeQuery(() => tags)],
+                        override: [
+                            completeLinks(() => titles, searchRules),
+                            completeConstructs,
+                            completeQuery(() => tags),
+                        ],
                         icons: false,
                     }),
                     // No Mod-s here: Ctrl+S bubbles to the form, which saves.

@@ -352,11 +352,20 @@ export const spells = {
             patrons: byClassLevel(patrons, (row) => evenClassLevel(row.level)),
             mysteries: byClassLevel(mysteries, (row) => evenClassLevel(row.level)),
             disciplines: byClassLevel(disciplines, (row) => disciplineLevel(row.level)),
-            prose: proseSections([
-                [null, spell.description],
-                ["Mythic", spell.mythic_text],
-                ...spell.extra.map((section): [string, string] => [section.label, section.value]),
-            ]),
+            prose: proseSections(
+                spellText({ description: spell.description, mythicText: spell.mythic_text, extra: spell.extra }),
+            ),
         };
     },
 };
+
+/** A spell's text as the codex writes it (Markdown): its description, the mythic text, the extra sections. */
+export function spellText(
+    spell: Pick<SpellDetail, "description" | "mythicText" | "extra">,
+): [label: string | null, text: string | null | undefined][] {
+    return [
+        [null, spell.description],
+        ["Mythic", spell.mythicText],
+        ...spell.extra.map((section): [string, string] => [section.label, section.value]),
+    ];
+}

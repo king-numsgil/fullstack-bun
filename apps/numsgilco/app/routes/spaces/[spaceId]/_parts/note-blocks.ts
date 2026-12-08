@@ -205,5 +205,35 @@ export const noteBlocks = css({
         borderBlockStartWidth: "thin",
     },
     "& .attachment-size": { color: "muted", fontSize: "sm" },
+
+    // A rules entry alone on its line (![[spell:Fireball]], server/rules/links.ts): its name
+    // and kind, its facts as a grid of label and value, its text, its source.
+    "& .rules-embed": {
+        display: "flow-root",
+        marginBlock: "4",
+        padding: "4",
+        background: "raised",
+        borderWidth: "thin",
+        borderStyle: "solid",
+        borderColor: "line",
+        borderInlineStartWidth: "thick",
+        borderInlineStartColor: "accent",
+    },
+    "& .rules-embed > header": { display: "flex", flexWrap: "wrap", alignItems: "baseline", columnGap: "3" },
+    "& .rules-embed-name": { textStyle: "title", fontSize: "lg", letterSpacing: "normal", textTransform: "none" },
+    "& .rules-embed-meta": { fontSize: "sm", color: "muted" },
+    "& .rules-embed-facts": {
+        display: "grid",
+        gridTemplateColumns: "auto minmax(0, 1fr)",
+        columnGap: "3",
+        rowGap: "1",
+        marginBlock: "3",
+        fontSize: "sm",
+    },
+    "& .rules-embed-facts > dt": { textStyle: "label", fontSize: "xs", color: "muted" },
+    "& .rules-embed-facts > dd": { margin: "0" },
+    "& .rules-embed-text > :first-child": { marginBlockStart: "0" },
+    "& .rules-embed-label": { textStyle: "label", fontSize: "xs", color: "muted", marginBlockEnd: "1" },
+    "& .rules-embed-source": { fontSize: "xs", color: "muted", marginBlockEnd: "0" },
     // Code's colors: code-theme.ts.
 });

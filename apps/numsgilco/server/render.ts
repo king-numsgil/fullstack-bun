@@ -6,6 +6,7 @@ import type { SessionUser } from "@numsgil/framework/server";
 import { loadAttachments } from "./attachments.ts";
 import type { RenderData } from "./markdown.ts";
 import { runQueries, type QuerySelf } from "./query/run.ts";
+import { loadRulesEntries } from "./rules/links.ts";
 import type { Ulid } from "./ulid.ts";
 
 /**
@@ -19,9 +20,10 @@ export async function loadRenderData(
     self: QuerySelf | null,
     body: string,
 ): Promise<Required<RenderData>> {
-    const [queries, attachments] = await Promise.all([
+    const [queries, attachments, rules] = await Promise.all([
         runQueries(db, viewer, spaceId, self, body),
         loadAttachments(db, spaceId, body),
+        loadRulesEntries(db, body),
     ]);
-    return { queries, attachments };
+    return { queries, attachments, rules };
 }

@@ -10,6 +10,7 @@ import { StateEffect, StateField, type EditorState, type Range } from "@codemirr
 import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
 import type { SyntaxNode, Tree } from "@lezer/common";
 import { findMath } from "@/app/markdown/math.ts";
+import { isRulesTarget, rulesTarget } from "@/app/markdown/rules-links.ts";
 import { ImageWidget, MathWidget, UploadingWidget, WikilinkWidget } from "./widgets.ts";
 
 /** The space's note titles, lowercased, so [[links]] to notes that do not exist show it. Null: not known yet. */
@@ -136,8 +137,13 @@ function build(state: EditorState): DecorationSet {
             const to = from + match[0].length;
             if (touched(from, to) || inCode(from)) continue;
             const target = match[1]!.trim();
-            const label = match[3]?.trim() || target + (match[2] ?? "");
-            const missing = titles !== null && target !== "" && !titles.has(target.toLowerCase());
+            // A link to the rules shows the entry as written, without its kind (only the server
+            // knows whether it exists); a kind the rules do not have shows as missing.
+            const rules = rulesTarget(target);
+            const label = match[3]?.trim() || (rules ? rules.name : target + (match[2] ?? ""));
+            const missing = isRulesTarget(target)
+                ? rules === null
+                : titles !== null && target !== "" && !titles.has(target.toLowerCase());
             replace(from, to, Decoration.replace({ widget: new WikilinkWidget(label, missing) }));
         }
     }

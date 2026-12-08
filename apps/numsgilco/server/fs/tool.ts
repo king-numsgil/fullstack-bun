@@ -15,8 +15,9 @@ export const FS_INSTRUCTIONS = `The user's notes on numsgil.co, served as Markdo
 
 - Each of the user's spaces is a folder at the root: list_directory on "/" lists them.
 - A note is "/<space>/<parents...>/<title>.md". A note with children is also a folder of the same name that holds them ("Start here.md" next to "Start here/").
-- Titles are unique in a space, ignoring case, so a note is found by its file name even when the folders in its path are wrong. Titles cannot contain [ ] | # / or \\.
+- Titles are unique in a space, ignoring case, so a note is found by its file name even when the folders in its path are wrong. Titles cannot contain [ ] | # : / or \\.
 - A file starts with YAML front matter: visibility (private: the owner and editors; members: everyone in the space; shared: the readers it is shared with), tags, and every other key is one of the note's properties (a list for a property with several values). A property's name is letters and digits, starting with a letter (hitPoints, not "Hit points"). Then the note's Markdown.
 - Notes link to each other with [[Title]] or [[Title|label]]; renaming a note with move_file updates the links to it.
+- [[spell:Fireball]] and [[feat:Power Attack]] link to the Pathfinder 1E rules (by name, or by the entry's key such as spell:fireball); ![[spell:Fireball]] alone on its line shows the whole entry. render_note shows embedded entries' text.
 - A \`\`\`query block in a note lists other notes of its space (a Dataview-like language). read_file shows the query as written; render_note shows what it finds. query_notes runs a query of your own.
 - Readers of a space can read only what is visible to them, and cannot change anything.`;

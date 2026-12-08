@@ -9,6 +9,8 @@ like. Everything a note can show is in [[Kitchen sink]], a child of this one.
 - **Link** to another note with its title in double brackets: `[[Kitchen sink]]`. `[[Kitchen sink|a label]]` shows
   other text, `[[Kitchen sink#Math]]` goes to a heading. A link to a note that does not exist yet, like
   [[A note to write later]], creates it when followed. Renaming a note updates the links to it.
+- **Link to the Pathfinder rules** the same way, with the kind first: `[[spell:Fireball]]`, `[[feat:Power Attack]]`.
+  `![[spell:Fireball]]` alone on its line shows the whole entry in the note.
 - **Arrange** notes as children of others with the **Parent** field: this space's sidebar shows them as a tree.
 - **Tag** them, and give them **properties** (a name and a value, like `Status: draft`; a name is letters and
   digits, like `hitPoints`). Queries use both, and can compute with properties (`round(Gold / Weight, 1)`), read

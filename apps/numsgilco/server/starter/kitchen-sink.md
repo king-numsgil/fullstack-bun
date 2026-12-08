@@ -109,3 +109,10 @@ least that long to read. Change the property, and the query follows.
 list Reading
 where Reading >= this.MinReading
 ```
+
+## Pathfinder rules
+
+A link to an entry of the rules shows its name: [[spell:fireball]], [[feat:Power Attack|a label]]. An embed alone
+on its line shows the whole entry:
+
+![[spell:Magic Missile]]

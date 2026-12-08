@@ -74,7 +74,12 @@ through TAMS) moves onto numsgil.co. Open:
 Everything from the old Worker is ported: the rules, characters and spellbooks, their pages, and the one-off
 spellbook import. Left:
 
-- **MCP tools** for the rules, and `[[links]]` from notes to rules entries.
+- **MCP tools** for the rules.
+- **Links to the rules' other kinds** (`[[class:wizard]]`, domains, deities...): only spells and feats have pages
+  today, so only they link and embed.
+- **Embeds of notes** (`![[Note]]`): not built (recursion, visibility per embedded note, refreshing the embedding
+  note when the embedded one changes). In the editor, a rules embed is a link chip after its `!`; the card shows
+  only in the rendered note.
 - **Optimistic updates** on the spellbook, which the old app had: a tap waits for the server, then the live query's
   refetch. Worth measuring on a phone under latency if it feels slow at the table.
 - **Searchable selects**: the long lists (filters, the character form's class and sources) are plain selects, where

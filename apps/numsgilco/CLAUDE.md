@@ -88,7 +88,16 @@ something of the proxy.
   link with its size. Code is colored on the server by Lezer's grammars (`tok-*` classes; the colors, Catppuccin Mocha and
   Latte, the user's choice, are in `_parts/code-theme.ts`); a language is a line in `highlight.ts`'s `PARSERS`.
 - `server/render.ts`: `loadRenderData`, what a body needs from the database before `renderMarkdown` (synchronous)
-  runs: its queries' results and the attachments it names. Every caller of `renderMarkdown` uses it.
+  runs: its queries' results, the attachments it names and the rules entries it links to. Every caller of
+  `renderMarkdown` uses it.
+- **Links to the rules**: a link whose target has a `:` names the rules, never a note (titles cannot hold one):
+  `[[spell:Fireball]]`, `[[feat:power-attack|PA]]` (`app/markdown/rules-links.ts`, shared with the editor; kinds
+  are spells and feats, the two with pages). An entry is found by its codex key or its name, any case: keys are
+  not the name slugified (`spell:abadars-truthtelling`). A link without a label shows the entry's name; an unknown
+  entry or kind is plain text. `![[spell:Fireball]]` alone on its line (a callout's too) is the whole entry
+  (`server/rules/links.ts` builds it as HTML, styled in `note-blocks.ts`, and as Markdown for `render_note`);
+  inside a sentence it is a link. Embeds of notes (`![[Note]]`) do not exist. Links to the rules are not in
+  `note_links` and are never hidden from readers (the rules are public). Tests: `tests/rules-links.test.ts`.
 - `app/markdown/`: Markdown code shared by the server and the browser (no Bun or DOM APIs). `math.ts` finds the
   math; the renderer and the editor's live preview both use it, so they agree on what is math. `blocks.ts` is the
   generic block syntax every extension uses (`:::name` containers, Obsidian callouts, named fences);
@@ -124,7 +133,7 @@ something of the proxy.
   `editor-rail.tsx`, `tag-input.tsx` and `places.ts` (the rail), `editor/` (CodeMirror 6: `markdown-editor.tsx` wraps it,
   `insert.ts` puts blocks on lines of their own,
   `live-preview.ts` draws math, images and `[[links]]` in place of their source when the cursor is elsewhere,
-  `complete.ts` completes `[[`, `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
+  `complete.ts` completes `[[` (after `spell:` or `feat:`, from the rules' search procedures), `:::` and `> [!`, `blocks.ts` draws blocks' lines (a bar per nesting level, callouts
   in their tone), `uploads.ts` pastes and drops files (`fileMarkdown` in `app/upload.ts` writes each kind's
   Markdown), `theme.ts` uses the design system's CSS variables). The Preview pane is the server's rendering. The viewer preloads the editor for those who can edit.
   One route edits both new and existing notes: `edit/[noteId]/`, with `new` as the id (`?title=`, `?parent=`).

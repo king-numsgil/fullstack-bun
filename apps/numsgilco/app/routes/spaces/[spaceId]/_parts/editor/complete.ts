@@ -1,4 +1,5 @@
 // Completion: `[[` offers the space's note titles (closing the link unless it already is),
+// and `spell:` / `feat:`, after which it offers the rules' entries by name;
 // `:::` at the start of a line the constructs, `> [!` the callout types, and inside a
 // ```query block the query language's words and the space's #tags.
 import type { Completion, CompletionContext, CompletionResult } from "@codemirror/autocomplete";
@@ -7,6 +8,7 @@ import type { SyntaxNode } from "@lezer/common";
 import { CALLOUT_TYPES } from "@/app/markdown/callouts.ts";
 import { CONTAINERS } from "@/app/markdown/constructs.ts";
 import { FILE_FIELDS, FUNCTIONS, OUTPUT_KINDS } from "@/app/markdown/query.ts";
+import { RULES_KINDS, type RulesKind } from "@/app/markdown/rules-links.ts";
 
 const QUERY_WORDS: Completion[] = [
     ...OUTPUT_KINDS.map((kind) => ({ label: kind, detail: "output, first", type: "keyword" })),
@@ -84,20 +86,56 @@ export function completeConstructs(context: CompletionContext): CompletionResult
     };
 }
 
-/** A completion source for `[[`, reading the titles when it is asked (they change live). */
-export function completeLinks(titles: () => readonly string[]) {
-    return (context: CompletionContext): CompletionResult | null => {
+/** What `spell:` and `feat:` complete to, before a name is typed. */
+const RULES_OPTIONS: Completion[] = RULES_KINDS.map((kind) => ({
+    label: `${kind}:`,
+    detail: `a Pathfinder ${kind}`,
+    type: "keyword",
+    boost: -1,
+}));
+
+/**
+ * A completion source for `[[`, reading the titles when it is asked (they change live). After
+ * `spell:` or `feat:`, the rules entries whose name holds what is typed, from `searchRules`.
+ */
+export function completeLinks(
+    titles: () => readonly string[],
+    searchRules: (kind: RulesKind, name: string) => Promise<string[]>,
+) {
+    return async (context: CompletionContext): Promise<CompletionResult | null> => {
         const typed = context.matchBefore(/\[\[[^\]|#\n]*$/);
         if (!typed) {
             return null;
         }
         const from = typed.from + 2;
         const closed = context.state.sliceDoc(context.pos, context.pos + 2) === "]]";
-        const options: Completion[] = titles().map((title) => ({
-            label: title,
-            type: "text",
-            apply: closed ? title : `${title}]]`,
-        }));
-        return { from, options, validFor: /^[^\]|#\n]*$/ };
+        const close = (text: string) => (closed ? text : `${text}]]`);
+        const colon = typed.text.indexOf(":");
+        const kind =
+            colon === -1 ? undefined : RULES_KINDS.find((k) => k === typed.text.slice(2, colon).trim().toLowerCase());
+        if (kind) {
+            // Asked again on every keystroke (no validFor): the server does the matching.
+            let names: string[];
+            try {
+                names = await searchRules(kind, typed.text.slice(colon + 1).trim());
+            } catch {
+                return null;
+            }
+            if (context.aborted) return null;
+            return {
+                from,
+                options: names.map((name) => ({
+                    label: `${kind}:${name}`,
+                    type: "text",
+                    apply: close(`${kind}:${name}`),
+                })),
+                filter: false,
+            };
+        }
+        const options: Completion[] = [
+            ...titles().map((title) => ({ label: title, type: "text", apply: close(title) })),
+            ...RULES_OPTIONS,
+        ];
+        return { from, options, validFor: /^[^\]|#\n:]*$/ };
     };
 }

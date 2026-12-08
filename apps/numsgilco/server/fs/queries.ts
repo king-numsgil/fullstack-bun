@@ -1,12 +1,15 @@
 // The query tools, for the MCP endpoint: render_note (a note as a reader sees it: its
-// Markdown with each ```query block replaced by its results) and query_notes (one query,
+// Markdown with each ```query block replaced by its results, and each embedded rules entry
+// by its text) and query_notes (one query,
 // run in a space or in a note, which it then reads as `this`). Results are Markdown tables
 // whose first column is each note's file path, so the model can read_file any row.
 import type { SQL } from "bun";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { findBlocks, type Block } from "@/app/markdown/blocks.ts";
+import { expandRulesEmbeds } from "../markdown.ts";
 import { notes } from "../notes.ts";
+import { loadRulesEntries } from "../rules/links.ts";
 import type { QueryContext, QueryResult } from "../query/evaluate.ts";
 import { loadQueryNotes } from "../query/load.ts";
 import { evaluateQuery, selfNote, type QueryOutcome } from "../query/run.ts";
@@ -98,12 +101,17 @@ export const queryTools = {
         }
         // For readers, links to notes they cannot see are already plain text.
         const note = await notes.source(db, viewer, found.note.id);
-        if (!note.body.includes("```")) {
-            return { text: note.body };
+        let text = note.body;
+        if (text.includes("```")) {
+            const all = await loadQueryNotes(db, viewer, note.spaceId);
+            const context: QueryContext = { notes: all, self: selfNote(all, { id: note.id }) };
+            text = withResults(text, (query) => outcomeText(evaluateQuery(query, context), found.tree));
         }
-        const all = await loadQueryNotes(db, viewer, note.spaceId);
-        const context: QueryContext = { notes: all, self: selfNote(all, { id: note.id }) };
-        return { text: withResults(note.body, (query) => outcomeText(evaluateQuery(query, context), found.tree)) };
+        // Embedded rules entries show their text, as on the page.
+        if (text.includes("![[")) {
+            text = expandRulesEmbeds(text, await loadRulesEntries(db, text));
+        }
+        return { text };
     },
 
     /** One query, in a space (no `this`) or in a note (`this`, never in its own results). */

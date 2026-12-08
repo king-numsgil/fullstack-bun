@@ -100,8 +100,9 @@ const title = z
     .trim()
     .min(1)
     .max(200)
-    // [ ] | # would break [[links]] to the note, / and \ its path as a file (the MCP tools).
-    .regex(/^[^[\]|#/\\]*$/, "A title cannot contain [ ] | # / or \\");
+    // [ ] | # would break [[links]] to the note, : is for links to the rules ([[spell:Fireball]]),
+    // / and \ would break its path as a file (the MCP tools).
+    .regex(/^[^[\]|#:/\\]*$/, "A title cannot contain [ ] | # : / or \\");
 const tags = z.array(z.string().trim().max(60)).transform((list) => {
     const seen = new Map<string, string>();
     for (const tag of list.map((t) => t.replace(/^#+/, "").trim()).filter((t) => t !== "")) {

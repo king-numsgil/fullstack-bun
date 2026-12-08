@@ -494,7 +494,13 @@ this fit without slugs.
   to it (`Start here.md` and `Start here/`), the "folder note" convention. A renamed note has a new path, like a
   renamed file; `move_file` renames and moves. Since a title is unique in its space, a path is found by its file
   name even when its folders are wrong.
-- **Titles cannot contain `/` or `\`** (user's call), like `[ ] | #` already: they would break paths.
+- **Titles cannot contain `/` or `\`** (user's call), like `[ ] | #` already: they would break paths. Nor `:`
+  (user's call, 2026-12-08, no live title had one): a link with a colon names the rules.
+- **Links to the rules** (2026-12-08, the user's call): `[[spell:Fireball]]` and `[[feat:Power Attack]]` link to
+  an entry's page, `![[spell:Fireball]]` shows the entry in the note (Obsidian's embed syntax), rules only: embeds
+  of notes were left for later as the bigger feature. Spells and feats only, the kinds with pages. An entry is
+  found by its codex key or its name (my choice: the user's pipeline makes keys that are not the name slugified,
+  so a slug of what was typed would miss `Abadar's Truthtelling`). `render_note` shows an embed's text.
 - **Tags, properties and visibility are YAML front matter** above the body, in `read_file` and `write_file` (user's
   call). Who a note is shared with stays in the app's UI.
 - **Writing under a missing parent creates it**, as an empty note (user's call), like `mkdir -p`. Writing to an

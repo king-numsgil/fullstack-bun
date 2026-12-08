@@ -4,8 +4,11 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
+import { importRules } from "../server/rules/import.ts";
+import { buildRows } from "../server/rules/rows.ts";
 import { folderStorage } from "../server/storage.ts";
 import { call, fakeDiscord, logInView, signUp, type TestUser } from "./auth-helpers.ts";
+import { smallCodex } from "./rules-codex.ts";
 
 const files = join(import.meta.dir, "..", ".data", "test-files", `browser-${crypto.randomUUID()}`);
 
@@ -17,6 +20,8 @@ let reader: TestUser;
 
 beforeAll(async () => {
     database = await createTestDatabase();
+    // The rules, for [[spell:…]] completion.
+    await importRules(database.db, buildRows(smallCodex()).rows);
     server = startServer({ port: 0, db: database.db, storage: folderStorage(files), discord: fakeDiscord.login });
     [owner, reader] = [await signUp(server.url), await signUp(server.url)];
     view = new Bun.WebView();
@@ -166,6 +171,11 @@ test("the editor completes [[links]] from the space's titles, and Ctrl+S saves a
     // interactionDelay), which a test hits and a person does not.
     await view.click(".cm-tooltip-autocomplete li");
     await waitFor(`${bodyValue} === "Energy: [[Hamiltonian]]"`);
+    // After `spell:`, the rules' spells by name, from the server.
+    await view.type(" [[spell:fire");
+    await waitFor(`${q(".cm-tooltip-autocomplete")}?.textContent.includes("spell:Fireball")`);
+    await view.click(".cm-tooltip-autocomplete li");
+    await waitFor(`${bodyValue} === "Energy: [[Hamiltonian]] [[spell:Fireball]]"`);
     const editing = (await view.evaluate("location.pathname")) as string;
     await view.press("s", { modifiers: ["Control"] });
     await waitFor(`${q("#note-saved")}?.textContent.startsWith("Saved")`);
@@ -184,6 +194,9 @@ test("the editor completes [[links]] from the space's titles, and Ctrl+S saves a
     // What Ctrl+S saved, not the discarded end.
     await waitFor(`${q("#note-body a.wikilink:not(.missing)")}?.textContent === "Hamiltonian"`);
     expect(await view.evaluate(`${q("#note-body")}.textContent.includes("more")`)).toBe(false);
+    expect(await view.evaluate(`${q("#note-body a.wikilink.rules")}?.getAttribute("href")`)).toBe(
+        "/pathfinder/spells/spell:fireball",
+    );
 });
 
 test("a note's History has the note in its breadcrumb", async () => {

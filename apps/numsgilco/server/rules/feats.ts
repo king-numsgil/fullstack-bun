@@ -137,19 +137,37 @@ export const feats = {
         if (!feat) {
             throw new RpcError("NOT_FOUND", `No feat ${id}`);
         }
-        const prose = proseSections([
-            ["Prerequisites", feat.prerequisites],
-            ["Benefit", feat.benefit],
-            ["Normal", feat.normal],
-            ["Special", feat.special],
-            ...feat.extra.map((section): [string, string] => [section.label, section.value]),
-            ["Goal", feat.goal],
-            ["Completion benefit", feat.completionBenefit],
-            ["Combat trick", feat.combatTrick],
-            ["Mythic prerequisites", feat.mythic?.prerequisites],
-            [feat.mythic?.name ?? "Mythic", feat.mythic?.benefit],
-            ["Mythic special", feat.mythic?.special],
-        ]);
+        const prose = proseSections(featText(feat));
         return { ...feat, requires: [...requires], requiredBy: [...requiredBy], prose };
     },
 };
+
+/** A feat's text as the codex writes it (Markdown), in the old app's order: Prerequisites... Mythic. */
+export function featText(
+    feat: Pick<
+        FeatDetail,
+        | "prerequisites"
+        | "benefit"
+        | "normal"
+        | "special"
+        | "extra"
+        | "goal"
+        | "completionBenefit"
+        | "combatTrick"
+        | "mythic"
+    >,
+): [label: string | null, text: string | null | undefined][] {
+    return [
+        ["Prerequisites", feat.prerequisites],
+        ["Benefit", feat.benefit],
+        ["Normal", feat.normal],
+        ["Special", feat.special],
+        ...feat.extra.map((section): [string, string] => [section.label, section.value]),
+        ["Goal", feat.goal],
+        ["Completion benefit", feat.completionBenefit],
+        ["Combat trick", feat.combatTrick],
+        ["Mythic prerequisites", feat.mythic?.prerequisites],
+        [feat.mythic?.name ?? "Mythic", feat.mythic?.benefit],
+        ["Mythic special", feat.mythic?.special],
+    ];
+}

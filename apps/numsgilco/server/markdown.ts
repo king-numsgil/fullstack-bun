@@ -5,11 +5,13 @@
 import temml from "temml";
 import { findBlocks } from "@/app/markdown/blocks.ts";
 import { extractMath, type MathRange } from "@/app/markdown/math.ts";
+import { isRulesTarget, rulesHref, rulesLookup, rulesTarget, type RulesTarget } from "@/app/markdown/rules-links.ts";
 import { attachmentBlock, attachmentInline, sizeNote, type Attachment, type Attachments } from "./attachments.ts";
 import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
 import type { BlockContext } from "./blocks/types.ts";
 import { highlight } from "./highlight.ts";
 import type { QueryResults } from "./query/run.ts";
+import type { RulesEntries, RulesEntry } from "./rules/links.ts";
 
 /**
  * What a body needs from the database to render, fetched before (rendering is synchronous):
@@ -20,6 +22,8 @@ export interface RenderData {
     queries?: QueryResults;
     /** The attachments it names, by address. */
     attachments?: Attachments;
+    /** The rules entries it links to or embeds, by `rulesLookup` (server/rules/links.ts). */
+    rules?: RulesEntries;
 }
 
 /** Where a [[link]] goes: a note, or the page that creates it. Null renders plain text. */
@@ -86,25 +90,52 @@ function isSafeUrl(raw: string, schemes: readonly string[]): boolean {
     }
 }
 
-/** The titles a note's body links to, as written (deduplicated ignoring case). */
-export function linkedTitles(body: string): string[] {
+/** Every [[link]]'s target in a body, as written (deduplicated ignoring case), embeds included. */
+function linkTargets(body: string): string[] {
     const html = Bun.markdown.html(extractMath(body, () => "").text, MARKDOWN_OPTIONS);
-    const titles = new Map<string, string>();
+    const targets = new Map<string, string>();
     new HTMLRewriter()
         .on("x-wikilink", {
             element(element) {
-                const title = linkTitle(decodeEntities(element.getAttribute("data-target") ?? ""));
-                if (title !== "" && !titles.has(title.toLowerCase())) {
-                    titles.set(title.toLowerCase(), title);
+                const target = linkTitle(decodeEntities(element.getAttribute("data-target") ?? ""));
+                if (target !== "" && !targets.has(target.toLowerCase())) {
+                    targets.set(target.toLowerCase(), target);
                 }
             },
         })
         .transform(html);
-    return [...titles.values()];
+    return [...targets.values()];
+}
+
+/** The titles of the notes a body links to, as written (deduplicated ignoring case). */
+export function linkedTitles(body: string): string[] {
+    return linkTargets(body).filter((target) => !isRulesTarget(target));
+}
+
+/** The rules entries a body links to or embeds ([[spell:Fireball]]), each once. */
+export function linkedRules(body: string): RulesTarget[] {
+    return linkTargets(body).flatMap((target) => rulesTarget(target) ?? []);
+}
+
+/** The rules entries a body embeds (![[spell:Fireball]]), outside code, each once (lookup keys). */
+export function embeddedRules(body: string): string[] {
+    const found = new Set<string>();
+    rewriteLinks(
+        extractMath(body, () => "").text,
+        (whole, target) => {
+            const rules = rulesTarget(target);
+            if (rules) found.add(rulesLookup(rules));
+            return whole;
+        },
+        EMBED,
+    );
+    return [...found];
 }
 
 /** `[[target]]`, `[[target#section]]`, `[[target|label]]`: the target, then the rest as written. */
 const WIKILINK = /\[\[([^\]|#]*)((?:#[^\]|]*)?(?:\|[^\]]*)?)\]\]/g;
+/** `![[target]]`, with a section or label like a link: an embed. */
+const EMBED = /!\[\[([^\]|#]*)((?:#[^\]|]*)?(?:\|[^\]]*)?)\]\]/g;
 
 /**
  * `body` with every [[link]] to `from` (ignoring case) pointing at `to` instead, sections
@@ -125,7 +156,8 @@ export function renameLinks(body: string, from: string, to: string): string {
  */
 export function hideLinks(body: string, visible: (title: string) => boolean): string {
     return rewriteLinks(body, (whole, target, rest) => {
-        if (target.trim() === "" || visible(target.trim())) {
+        // Links to the rules are for everyone (the rules are public).
+        if (target.trim() === "" || isRulesTarget(target) || visible(target.trim())) {
             return whole;
         }
         const bar = rest.indexOf("|");
@@ -133,10 +165,56 @@ export function hideLinks(body: string, visible: (title: string) => boolean): st
     });
 }
 
-/** Rewrites each [[link]] outside code: `change` gets the link, its target and the rest as written. */
-function rewriteLinks(body: string, change: (whole: string, target: string, rest: string) => string): string {
+/**
+ * `body` with each embed of the rules alone on its line (after any `>` of a callout) replaced
+ * by the entry as Markdown, quoted like its line; elsewhere an embed becomes a link. For the
+ * MCP's render_note, which shows a note as its readers see it. Embeds it cannot show stay as written.
+ */
+export function expandRulesEmbeds(body: string, rules: RulesEntries): string {
+    const embeds: { whole: string; target: string; rest: string; entry: RulesEntry }[] = [];
+    // A marker no note contains, for the line pass below.
+    const marker = (n: number) => `\u0000${n}\u0000`;
+    const marked = rewriteLinks(
+        body,
+        (whole, target, rest) => {
+            const entry = findEntry(rules, target);
+            return entry ? marker(embeds.push({ whole, target, rest, entry }) - 1) : whole;
+        },
+        EMBED,
+    );
+    if (embeds.length === 0) return body;
+    return marked
+        .split("\n")
+        .map((line) => {
+            const alone = line.match(/^([\s>]*)\u0000(\d+)\u0000\s*$/);
+            const embed = alone ? embeds[Number(alone[2])] : undefined;
+            if (alone && embed?.entry.markdown) {
+                const prefix = alone[1]!;
+                const quote = prefix.trimEnd();
+                return embed.entry.markdown
+                    .split("\n")
+                    .map((text) => (text === "" ? quote : prefix + text))
+                    .join("\n");
+            }
+            return line.replace(/\u0000(\d+)\u0000/g, (whole, n: string) => {
+                const found = embeds[Number(n)];
+                return found ? `[[${found.target}${found.rest}]]` : whole;
+            });
+        })
+        .join("\n");
+}
+
+/**
+ * Rewrites each [[link]] (or each match of `pattern`, the same shape) outside code: `change` gets
+ * the link, its target and the rest as written.
+ */
+function rewriteLinks(
+    body: string,
+    change: (whole: string, target: string, rest: string) => string,
+    pattern: RegExp = WIKILINK,
+): string {
     const rewrite = (text: string) =>
-        text.replace(WIKILINK, (whole: string, target: string, rest: string) => change(whole, target, rest));
+        text.replace(pattern, (whole: string, target: string, rest: string) => change(whole, target, rest));
 
     const out: string[] = [];
     let fence: string | null = null;
@@ -197,14 +275,14 @@ export function renderMarkdown(
     data: RenderData = {},
 ): string {
     const queries = data.queries ?? new Map();
-    const attachments = data.attachments ?? new Map();
+    const found: Found = { resolve, attachments: data.attachments ?? new Map(), rules: data.rules ?? new Map() };
     const run = crypto.randomUUID().slice(0, 8);
     let ids = 0;
 
     const renderAt = (source: string, depth: number): string => {
         const blocks = depth >= MAX_DEPTH ? [] : findBlocks(source, FENCE_NAMES);
         if (blocks.length === 0) {
-            return renderPlain(source, resolve, attachments);
+            return renderPlain(source, found);
         }
         const ctx: BlockContext = {
             render: (markdown) => renderAt(markdown, depth + 1),
@@ -228,7 +306,7 @@ export function renderMarkdown(
             parts.push(rendererFor(block).render(block, ctx));
         });
         text += source.slice(at);
-        return renderPlain(text, resolve, attachments).replace(
+        return renderPlain(text, found).replace(
             new RegExp(`<p>BLOCKx${nonce}x(\\d+)x</p>\\n?|BLOCKx${nonce}x(\\d+)x`, "g"),
             (_whole, inParagraph: string | undefined, bare: string | undefined) =>
                 parts[Number(inParagraph ?? bare)] ?? "",
@@ -240,15 +318,57 @@ export function renderMarkdown(
 /** A fenced code block as Bun.markdown writes it: its language, then its escaped text. */
 const CODE_BLOCK = /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g;
 
+/** What renderPlain looks [[links]], attachments and the rules up in. */
+interface Found {
+    resolve: (title: string) => LinkTarget | null;
+    attachments: Attachments;
+    rules: RulesEntries;
+}
+
+/** A link to the rules that names no entry, or a kind the rules do not have: its text, unlinked. */
+const unknownLink = (text: string) => `<span class="wikilink unknown">${escapeText(text)}</span>`;
+
+/**
+ * Embeds of the rules (![[spell:Fireball]]) outside code, each replaced by `token(n)`; links to the
+ * rules without a label get the entry's name as one ([[spell:fireball]] shows "Fireball").
+ */
+function prepareRules(text: string, rules: RulesEntries, token: (n: number) => string) {
+    const embeds: { target: string; label: string | null }[] = [];
+    const withTokens = rewriteLinks(
+        text,
+        (whole, target, rest) => {
+            if (!rulesTarget(target)) return whole;
+            const bar = rest.indexOf("|");
+            return token(embeds.push({ target: target.trim(), label: bar === -1 ? null : rest.slice(bar + 1) }) - 1);
+        },
+        EMBED,
+    );
+    const labelled = rewriteLinks(withTokens, (whole, target, rest) => {
+        const entry = findEntry(rules, target);
+        return entry && !rest.includes("|") ? `[[${target}${rest}|${entry.name}]]` : whole;
+    });
+    return { text: labelled, embeds };
+}
+
+/** The rules entry a link's target names, if it names one that exists. */
+function findEntry(rules: RulesEntries, target: string): RulesEntry | undefined {
+    const parsed = rulesTarget(target.trim());
+    return parsed ? rules.get(rulesLookup(parsed)) : undefined;
+}
+
 /** Markdown with [[links]], math, attachments and colored code, without blocks. */
-function renderPlain(body: string, resolve: (title: string) => LinkTarget | null, attachments: Attachments): string {
+function renderPlain(body: string, { resolve, attachments, rules }: Found): string {
     // A token no note can contain: letters and digits only, so Markdown leaves it alone.
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const token = (n: number) => `MATHx${nonce}x${n}x`;
     // Attachments written as images: each becomes a token, then a block when it is alone in
     // its paragraph, else a link.
     const embedded: { file: Attachment; label: string }[] = [];
-    const { text, math } = extractMath(body, token);
+    const extracted = extractMath(body, token);
+    const math = extracted.math;
+    // Embeds of the rules, likewise: the entry when alone in its paragraph, else a link.
+    const prepared = prepareRules(extracted.text, rules, (n) => `RULESx${nonce}x${n}x`);
+    const text = prepared.text;
     const pattern = new RegExp(`MATHx${nonce}x(\\d+)x`, "g");
     // Math in an attribute (an image's alt, a link's address) goes back to its TeX: MathML
     // only belongs in text.
@@ -272,8 +392,20 @@ function renderPlain(body: string, resolve: (title: string) => LinkTarget | null
         .on("x-wikilink", {
             element(element) {
                 const title = linkTitle(decodeEntities(element.getAttribute("data-target") ?? ""));
-                const target = title === "" ? null : resolve(title);
                 element.removeAttribute("data-target");
+                if (isRulesTarget(title)) {
+                    const entry = findEntry(rules, title);
+                    if (entry) {
+                        element.tagName = "a";
+                        element.setAttribute("href", rulesHref(entry.kind, entry.id));
+                        element.setAttribute("class", "wikilink rules");
+                    } else {
+                        element.tagName = "span";
+                        element.setAttribute("class", "wikilink unknown");
+                    }
+                    return;
+                }
+                const target = title === "" ? null : resolve(title);
                 if (target) {
                     element.tagName = "a";
                     element.setAttribute("href", target.href);
@@ -328,6 +460,24 @@ function renderPlain(body: string, resolve: (title: string) => LinkTarget | null
                     ? attachmentBlock(found.file, found.label)
                     : attachmentInline(found.file, found.label);
             },
+        )
+        .replace(
+            new RegExp(`<p>RULESx${nonce}x(\\d+)x</p>\\n?|RULESx${nonce}x(\\d+)x`, "g"),
+            (whole, alone: string | undefined, inline: string | undefined) => {
+                const embed = prepared.embeds[Number(alone ?? inline)];
+                if (!embed) return whole;
+                const entry = findEntry(rules, embed.target);
+                const label = asTex(embed.label ?? "").trim();
+                if (!entry) {
+                    const shown = unknownLink(label || embed.target);
+                    return alone !== undefined ? `<p>${shown}</p>\n` : shown;
+                }
+                if (alone !== undefined && entry.card !== null) {
+                    return entry.card;
+                }
+                const link = `<a href="${escapeAttribute(rulesHref(entry.kind, entry.id))}" class="wikilink rules">${escapeText(label || entry.name)}</a>`;
+                return alone !== undefined ? `<p>${link}</p>\n` : link;
+            },
         );
 
     return html.replace(pattern, (whole, n: string) => {
@@ -337,3 +487,4 @@ function renderPlain(body: string, resolve: (title: string) => LinkTarget | null
 }
 
 const escapeAttribute = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+const escapeText = escapeAttribute;
