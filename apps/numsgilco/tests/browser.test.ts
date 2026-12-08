@@ -393,7 +393,7 @@ test("a query reads its note as this: the preview follows the form's properties;
     await waitFor(`!!${q("#note-body-input .cm-content")}`);
     await type("#note-title-input", "Wanted");
     await click("#note-add-property");
-    const name = `document.querySelectorAll("#note-editor input[aria-label=Name]")[0]`;
+    const name = `document.querySelectorAll("#note-editor input[aria-label=Property]")[0]`;
     const value = `document.querySelectorAll("#note-editor input[aria-label=Value]")[0]`;
     const set = (input: string, text: string) =>
         view.evaluate(

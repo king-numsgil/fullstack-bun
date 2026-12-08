@@ -374,8 +374,10 @@ export function NoteEditor(props: {
                 ref={(element) => (titleInput = element)}
                 id="note-title-input"
                 class={styles.title}
-                aria-label="Title"
-                placeholder="Title"
+                // Not "Title": Dashlane reads it as an honorific (Mr, Ms) and fills it, whatever
+                // noAutofill says. Words it does not take for personal details keep it away.
+                aria-label="Heading"
+                placeholder="Heading"
                 required
                 value={title()}
                 onInput={(event) => {

@@ -133,8 +133,9 @@ export function EditorRail(props: {
                         <div class={styles.property}>
                             <input
                                 {...noAutofill}
-                                aria-label="Name"
-                                placeholder="Name"
+                                // Not "Name": Dashlane took it for the reader's name, whatever noAutofill says.
+                                aria-label="Property"
+                                placeholder="Property"
                                 // Letters and digits (PROPERTY_NAME): saving checks it, and says which name is wrong.
                                 title="Letters and digits, starting with a letter (like hitPoints)"
                                 value={property().key}
