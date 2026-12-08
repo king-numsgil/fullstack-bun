@@ -29,9 +29,7 @@ export default function EditNotePage(props: RouteProps<"/spaces/:spaceId/edit/:n
                 open.noteId === NEW_NOTE ? (
                     <NewNote spaceId={props.params.spaceId} onCreated={(id) => (created = id)} />
                 ) : (
-                    <Loading fallback={<p>Loading…</p>}>
-                        <ExistingNote noteId={open.noteId} />
-                    </Loading>
+                    <ExistingNote noteId={open.noteId} />
                 )
             }
         </Show>
@@ -65,10 +63,18 @@ function NewNote(props: { spaceId: string; onCreated: (id: string) => void }) {
 }
 
 function ExistingNote(props: { noteId: string }) {
+    // Made outside the <Loading> that waits for it. Form reads it while it is built: under a
+    // boundary that owns the query, that pending read made the boundary rebuild this
+    // component, and with it a new query, forever (production only: dev's hot reloading
+    // wraps components and hid it).
     const note = createLiveQuery(rpc, "notes.get", () => ({ noteId: props.noteId }));
     // Read in the JSX (a live query read elsewhere throws while it loads); the form starts
     // from it once, and later changes by others do not overwrite typing.
-    return <Form note={note()} />;
+    return (
+        <Loading fallback={<p>Loading…</p>}>
+            <Form note={note()} />
+        </Loading>
+    );
 }
 
 function Form(props: { note: Awaited<ReturnType<typeof rpc.api.notes.get>> }) {

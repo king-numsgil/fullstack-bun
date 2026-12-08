@@ -242,6 +242,10 @@ writes under `_test/<run id>/` and deletes what it wrote. Every other test that 
 - **A live query read untracked throws while it refetches** (`PENDING_ASYNC_UNTRACKED_READ`), which lands in the
   route's `error.tsx`. That includes the body of a `<For>` callback and event handlers: read live data in JSX only,
   and take ids for calls from `props.params`.
+- **Never make a live query inside the `<Loading>` that waits for it when a child reads it while being built**
+  (`untrack(() => props.x)`, `createSignal(props.x)`): in the production build the boundary rebuilds the component,
+  which makes a new query, forever. Make the query outside and put `<Loading>` around the reader
+  (`edit/[noteId]/page.tsx`). Dev and tests never show it: hot refresh wraps every component.
 - The first `Bun.WebView` of a run can take several seconds to start: give the `beforeAll` that opens it a longer
   timeout.
 - **Tests type into the editor** with `view.click` on `.cm-content` and `view.type` (`writeText` in
