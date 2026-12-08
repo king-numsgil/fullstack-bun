@@ -237,6 +237,11 @@ as an SSE stream (`tests/oauth.test.ts` reads it).
 so the bucket's part runs (over the network, about a second) whenever the keys are there, and is skipped otherwise. It
 writes under `_test/<run id>/` and deletes what it wrote. Every other test that stores files uses a folder.
 
+`tests/production.test.ts` builds the app, runs `server.js` as the droplet does, and opens every page in the
+browser: each must render, then send no WebSocket message for a second. It is the only test without hot refresh,
+which hides some bugs (Gotchas). The build knows only the real Discord, so it logs in with `createSession` (from
+`/testing`) and a cookie. A new page or route goes in its list.
+
 ## Gotchas
 
 - **A live query read untracked throws while it refetches** (`PENDING_ASYNC_UNTRACKED_READ`), which lands in the
@@ -245,7 +250,8 @@ writes under `_test/<run id>/` and deletes what it wrote. Every other test that 
 - **Never make a live query inside the `<Loading>` that waits for it when a child reads it while being built**
   (`untrack(() => props.x)`, `createSignal(props.x)`): in the production build the boundary rebuilds the component,
   which makes a new query, forever. Make the query outside and put `<Loading>` around the reader
-  (`edit/[noteId]/page.tsx`). Dev and tests never show it: hot refresh wraps every component.
+  (`edit/[noteId]/page.tsx`). Dev and the other tests never show it: hot refresh wraps every component. Only
+  `tests/production.test.ts` does.
 - The first `Bun.WebView` of a run can take several seconds to start: give the `beforeAll` that opens it a longer
   timeout.
 - **Tests type into the editor** with `view.click` on `.cm-content` and `view.type` (`writeText` in

@@ -44,11 +44,10 @@ The steps are in `apps/numsgilco/docs/deploy/README.md`; the user runs them.
 
 - **The old spellbooks** are imported on production then (the rules are in): `import-spellbooks`, `--dry-run`
   first, and read its warnings: anything it cannot map is left out.
-- **No test runs numsgil.co's production build.** Every test and the dev server compile Solid with hot refresh,
-  which wraps each component, and that hid a refetch loop the build had (the editor, fixed 2026-12-08: see
-  `apps/numsgilco/CLAUDE.md`, Gotchas). The testbed's `tests/production.test.ts` shows how: build into a temp
-  folder, run `server.js`, log in by writing a session row (Discord is real in the build), and visit each page
-  checking that it settles.
+- **Tab titles lose to the page around them.** On a space's New note and Trash pages the tab says the space's
+  name, and a spell opened over a spellbook shows either name, by timing: `@solidjs/meta` keeps the most recently
+  mounted `<Title>`, and the outer page's mounts after its data arrives, which can be after the inner one's.
+  Found by `apps/numsgilco/tests/production.test.ts` (it checks those pages by content); dev does it too.
 - **claude.ai** is untried (only Claude Code, in dev): once the droplet serves `/mcp`, add it as a custom connector.
   That is also how to learn the hosted apps' `client_id` URL, for `trustedClients`.
 
