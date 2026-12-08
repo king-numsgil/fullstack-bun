@@ -96,3 +96,44 @@ Against a throwaway authorization server (2026-12-04; CIMD and DCR offered, 2-mi
 - **Revoked grant**: the access token got a 401; Claude Code tried its refresh token, got `invalid_grant`, dropped
   its tokens, fetched the metadata again, got a 401 without a token, and left the server's tools out: the model was
   told there is no such tool. Interactively, `/mcp` offers to sign in again.
+
+## Long calls: tasks, progress, MCP Apps
+
+Researched 2026-12-08 for image generation (TAMS) from a cloud session, which cannot reach `modelcontextprotocol.io`:
+the extension text below comes from the spec repository through Context7 (SEP-2663 and
+`docs/extensions/tasks/overview.mdx`), not the rendered page. Check what you build on against it.
+
+- **Tasks are an extension in 2026-07-28** (`io.modelcontextprotocol/tasks`), no longer core. A server advertises it
+  in its `server/discover` capabilities; the client declares it in each request's capabilities, and the server must
+  never return a task to a client that did not. Task creation is the server's choice per request, with no opt-in
+  argument.
+- **Shape**: for a slow `tools/call` the server answers `resultType: "task"` with a flat body: `taskId`, `status`,
+  `statusMessage`, `createdAt`, `lastUpdatedAt`, `ttlMs`, `pollIntervalMs`. The task must be durably created before
+  the response goes out. Statuses: `working`, `input_required`, `completed`, `cancelled`, `failed`. `tasks/get` is
+  the poll; it carries `result` (what the call would have returned) on `completed`, `error` on `failed`,
+  `inputRequests` on `input_required`. `tasks/update` takes `inputResponses`; `tasks/cancel` is cooperative (the task
+  may still finish). `tasks/list` and the blocking `tasks/result` are gone.
+- **Claude's side** (changelog, not connector docs; the English entry says Beta, one article says GA on 2026-11-24,
+  unconfirmed): claude.ai and Claude Code on the web start background work from a connector's tool call and fetch the
+  result when ready; Claude Code lists them in `/tasks` and a remote task survives exiting the session. Our log shows
+  Claude Code declaring the extension on every call. Whether claude.ai's plain chat uses it is not known.
+- **The SDK has no runtime** (`@modelcontextprotocol/server` 2.4.0, the latest on npm, checked 2026-12-08): only the
+  deprecated 2025-era task types, kept for interop (their `CreateTaskResult` wraps the task in a `task` field, unlike
+  2026's flat body), and its source says the 2026 registry has no `Task*` methods. No `io.modelcontextprotocol/tasks`
+  string, no task store, no `tasks/get|update|cancel` handlers. `inputRequired` / `inputResponse` (mid-call input) are
+  a different mechanism. Building tasks means the job table, advertising the extension, reading per-request client
+  capabilities, returning the task body from a tool, and serving the three methods. **Unchecked**: whether
+  `createMcpHandler` lets us register custom methods or return a custom result body; that decides small addition or
+  fork. A spike against it comes first.
+- **Timeouts**: 240 s on claude.ai and Desktop (issues report Desktop on Windows hard-killing calls at about 4 minutes,
+  not configurable); Claude Code's `MCP_TOOL_TIMEOUT`. Whether progress notifications reset claude.ai's clock is not
+  verified, and neither is how long a TAMS render takes with `upscale` and `count: 4`. Measure both.
+- **MCP Apps (`ui`)** adds to the tool result, it does not replace it: the model still gets its content (an image
+  block) and the host also renders the linked UI for the user. It does not help with waiting, since the model's call
+  still blocks. From memory of the spec, not checked against the SDK; Claude Code declares `ui` only when the call
+  comes through claude.ai or Desktop.
+- **Plan leaning** (not a decision): the server owns the job (table; it finishes and saves the render itself). Then the
+  hybrid: `generate` waits up to about 200 s with progress notifications, and if the job is unfinished returns the job
+  ID; `get_job` waits the same budget. The old server's `wait` / `get_job` contract carries over. Tasks go on top once
+  the spike says the handler can take them, with the hybrid as the fallback for clients that do not declare the
+  extension.

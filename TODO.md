@@ -52,7 +52,8 @@ through TAMS) moves onto numsgil.co. Open:
 - **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`;
   `responseMode` "auto" upgrades to SSE when a handler sends one), and have the server finish and save the job on its
   own, so a dropped connection loses nothing. Claude's 240 s tool timeout caps that: a longer render needs tasks,
-  which are an extension the SDK has no runtime for yet. MCP Apps (`ui`) could show a render as it finishes, to the
+  which are an extension the SDK has no runtime for yet (checked on 2.4.0, 2026-12-08; see
+  `docs/mcp-clients.md`, "Long calls"). MCP Apps (`ui`) could show a render as it finishes, to the
   user only. TAMS credentials stay on the server; its images need the private bucket (Notes app follow-ups).
 - **More filesystem tools**: full-text search and the query language, with names of their own. Attachments
   (`![name](address)`) have no file of their own.
