@@ -1,7 +1,7 @@
 // ```query        A Dataview-like query (app/markdown/query.ts): its notes as a list, a table or
-// list from #x    cards. The queries ran before rendering (server/query/run.ts); this shows the
+// list from #x    cards. The queries ran before rendering (app/markdown/compute/outcomes.ts); this shows the
 // ```             outcome, or what is wrong with the query.
-import { OUTPUTS } from "../query/outputs.ts";
+import { OUTPUTS } from "@/app/markdown/compute/outputs.ts";
 import { escapeHtml, type BlockRenderer } from "./types.ts";
 
 export const query: BlockRenderer = {

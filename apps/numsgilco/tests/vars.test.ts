@@ -1,13 +1,13 @@
-// ```vars blocks (app/markdown/query/vars.ts), how they compute (server/query/evaluate.ts),
+// ```vars blocks (app/markdown/query/vars.ts), how they compute (app/markdown/compute/evaluate.ts),
 // and `= values` in the text (app/markdown/inline-values.ts): parsing, reading values like
 // properties, functions in their own note, and the limits that keep a note from running away.
 import { expect, test } from "bun:test";
 import { inlineValueSources, replaceInlineValues } from "../app/markdown/inline-values.ts";
 import { definitionNameProblem, noteVars, parseVars, varsProblems } from "../app/markdown/query.ts";
+import { MAX_DEPTH, type QueryContext } from "../app/markdown/compute/evaluate.ts";
+import type { QueryNote } from "../app/markdown/compute/note.ts";
+import { computeBody, evaluateQuery, evaluateValue, evaluateVars, selfNote } from "../app/markdown/compute/outcomes.ts";
 import { renderMarkdown } from "../server/markdown.ts";
-import { MAX_DEPTH, type QueryContext } from "../server/query/evaluate.ts";
-import type { QueryNote } from "../server/query/fields.ts";
-import { evaluateQuery, evaluateValue, evaluateVars, selfNote } from "../server/query/run.ts";
 
 /** A note whose body is `vars` (one ```vars block), as the loader makes it. */
 function note(id: string, title: string, vars: string[], properties: [string, string][] = []): QueryNote {
@@ -246,31 +246,21 @@ test("= values in the text: code spans starting with =, outside fences", () => {
     );
 });
 
-test("rendering: values in the text, a vars block as a table", () => {
+test("rendering: values in the text, a vars block as a table, computed from the body", () => {
     const body = [
         "Snik moves `= Speed` ft, carries `= Missing`, and `= Level >` is wrong.",
         "",
         "```vars",
         "Encumbrance = Gold / Weight",
+        "Speed = choice(Encumbrance > 20, 20, 30)",
         "double(x) = x * 2",
         "```",
     ].join("\n");
-    const ctx = context("S");
-    const html = renderMarkdown(body, () => null, {
-        values: {
-            inline: new Map(["Speed", "Missing", "Level >"].map((source) => [source, evaluateValue(source, ctx)])),
-            vars: new Map([
-                [
-                    "Encumbrance = Gold / Weight\ndouble(x) = x * 2",
-                    evaluateVars("Encumbrance = Gold / Weight\ndouble(x) = x * 2", ctx),
-                ],
-            ]),
-        },
-    });
+    const html = renderMarkdown(body, () => null, { computed: computeBody(NOTES, { id: "S" }, body) });
     expect(html).toContain('Snik moves <span class="md-value">20</span> ft');
     expect(html).toContain('carries <span class="md-value md-value-empty">—</span>');
     expect(html).toContain(
-        '<code class="md-value-error" title="Line 1, column 8: Expected a field or a value, found the end">= Level &#62;</code>',
+        '<code class="md-value-error" title="Line 1, column 8: Expected a field or a value, found the end">= Level &gt;</code>',
     );
     expect(html).toContain('<tr><th scope="row">Encumbrance</th><td><code>Gold / Weight</code></td><td>25</td></tr>');
     expect(html).toContain(

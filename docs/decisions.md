@@ -397,6 +397,22 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
     - **`= expression` in backticks** shows a value in the text: Dataview's inline syntax, so it reads the same in
       Obsidian.
     - **Failures** (cycles, limits) give nothing, as everywhere in queries, and a vars block's table says why.
+- **Widgets** (2026-12-09, the user's calls, after weighing a server round trip): knobs and the like are for people
+  only (the MCP never sees them), and they compute **in the browser**: a drag can update what follows it, and a
+  hostile note costs its own reader's tab, not the droplet. One evaluator, shared (`app/markdown/compute/`), in the
+  core bundle; the server still renders every page first with it. To keep what the browser loads small, a note's
+  vars live in their own column (`notes.vars`), so neither side reads bodies to know a note's values.
+    - **Recomputing** while dragging is throttled to every 200 ms, plus once on release, to be polite to the
+      reader's CPU.
+    - **Readers may move controls** to try values; only editors save, through a Save bar (never a write per
+      change: every save is a full version in History). A save writes only the note that is open.
+    - **Overrides live in memory** for the tab (`sessionStorage` is in TODO, to revisit).
+    - **Blocks are `key: value` lines**, YAML-like, which a model writes as reliably as people do; parsed by the
+      app rather than as YAML, so `max: [[Snik]].MaxLoad` needs no quotes. Fields that are values are expressions.
+    - **`render_note` leaves meters, plots and controls out**: they are for people.
+    - **Phases**: 0, vars in their column and the evaluator shared; 1, outputs that need no browser code (`bars` and
+      a read-only `kanban` query output, ` ```meter `, ` ```plot `), styled by the design system's
+      recipes; 2, controls; 3, editing other notes from a table or a kanban.
 - **The owner can delete a whole space, and only a person can** (2026-12-08, the user's call): everything goes at
   once, history, trash and stored files included, behind a loud confirmation (what goes, counted; the space's name
   typed exactly; the server checks the name again). It is a plain route, not a procedure, so no MCP client can

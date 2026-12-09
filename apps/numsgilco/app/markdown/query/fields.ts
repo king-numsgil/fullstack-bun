@@ -16,7 +16,7 @@ export function propertyNameProblem(name: string): string | null {
 
 /**
  * The `file.` fields (what the app knows of a note), as written in the reference; Dataview's
- * names after them. Names compare by `fieldKey`. server/query/fields.ts gives each a value
+ * names after them. Names compare by `fieldKey`. compute/note.ts gives each a value
  * (tests/query.test.ts keeps the two lists equal). Any other `file.` name is a mistake.
  */
 export const FILE_FIELDS: readonly string[] = ["title", "tags", "createdAt", "updatedAt", "parent", "owner"];

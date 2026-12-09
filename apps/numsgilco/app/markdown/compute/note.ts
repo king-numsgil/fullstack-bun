@@ -1,15 +1,20 @@
 // A note as queries see it, and what its fields hold.
-import { fieldKey, type Definition } from "@/app/markdown/query.ts";
-import type { Ulid } from "../ulid.ts";
+import { fieldKey, type Definition } from "../query.ts";
 import type { Value } from "./values.ts";
 
-/** A note as queries see it. */
+/** A property as a note stores it: written twice, a name holds a list. */
+export interface Property {
+    key: string;
+    value: string;
+}
+
+/** A note as queries see it. Ids are the server's ULIDs. */
 export interface QueryNote {
-    id: Ulid;
+    id: string;
     title: string;
     tags: string[];
-    properties: { key: string; value: string }[];
-    parentId: Ulid | null;
+    properties: Property[];
+    parentId: string | null;
     /** ISO 8601, from the id. */
     created: string;
     updated: string;
@@ -27,7 +32,7 @@ export interface QueryNote {
  * (app/markdown/query/fields.ts), which the parser checks. Every name without `file.` is a
  * property: a note's `Title` property is `Title`, its title `file.title`.
  */
-export const BUILTINS: Record<string, (note: QueryNote, byId: ReadonlyMap<Ulid, QueryNote>) => Value> = {
+export const BUILTINS: Record<string, (note: QueryNote, byId: ReadonlyMap<string, QueryNote>) => Value> = {
     title: (note) => note.title,
     name: (note) => note.title,
     tags: (note) => note.tags,

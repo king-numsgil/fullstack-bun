@@ -1,11 +1,10 @@
 // `from`: which notes a query starts from, by tag and by place in the tree.
-import type { Source } from "@/app/markdown/query.ts";
-import type { Ulid } from "../ulid.ts";
-import type { QueryNote } from "./fields.ts";
+import type { Source } from "../query.ts";
+import type { QueryNote } from "./note.ts";
 import { tagKey } from "./values.ts";
 
 /** Whether `note` is inside the note titled `title`, at any depth. */
-function isInside(note: QueryNote, title: string, byId: ReadonlyMap<Ulid, QueryNote>): boolean {
+function isInside(note: QueryNote, title: string, byId: ReadonlyMap<string, QueryNote>): boolean {
     const key = title.toLowerCase();
     let parentId = note.parentId;
     for (let depth = 0; parentId !== null && depth < 200; depth++) {
@@ -17,7 +16,7 @@ function isInside(note: QueryNote, title: string, byId: ReadonlyMap<Ulid, QueryN
     return false;
 }
 
-export function inSource(source: Source, note: QueryNote, byId: ReadonlyMap<Ulid, QueryNote>): boolean {
+export function inSource(source: Source, note: QueryNote, byId: ReadonlyMap<string, QueryNote>): boolean {
     switch (source.kind) {
         case "tag": {
             // Sub-tags too, as in Dataview: #place includes #place/city.

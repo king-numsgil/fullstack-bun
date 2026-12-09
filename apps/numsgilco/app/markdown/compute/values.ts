@@ -2,7 +2,7 @@
 // comparison treats both sides as numbers when both look like numbers, as dates when both
 // look like dates, else as text ignoring case. Arithmetic reads text that looks like a number
 // as that number. A missing value is null.
-import type { Operator } from "@/app/markdown/query.ts";
+import type { Operator } from "../query.ts";
 
 export type Value = null | string | number | boolean | readonly Value[];
 

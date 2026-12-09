@@ -1,7 +1,7 @@
 // What a Markdown construct is on the server: a function from its block to HTML. The block
 // syntax is generic (app/markdown/blocks.ts); a construct only decides what its block means.
 import type { Block } from "@/app/markdown/blocks.ts";
-import type { QueryOutcome, VarsOutcome } from "../query/run.ts";
+import type { BlockOutcome, QueryOutcome } from "@/app/markdown/compute/outcomes.ts";
 
 export type { Block } from "@/app/markdown/blocks.ts";
 
@@ -17,8 +17,8 @@ export interface BlockContext {
     id(prefix: string): string;
     /** The outcome of a ```query block with this source, run before rendering; undefined if it was not run. */
     query(source: string): QueryOutcome | undefined;
-    /** A ```vars block with this content, computed before rendering; undefined if it was not. */
-    vars(content: string): VarsOutcome | undefined;
+    /** What a computed construct (```vars...) with this fence name and content gave; undefined if it was not computed. */
+    computed(name: string, content: string): BlockOutcome | undefined;
 }
 
 /**
@@ -29,11 +29,7 @@ export interface BlockRenderer {
     render(block: Block, ctx: BlockContext): string;
 }
 
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-
-export function escapeHtml(text: string): string {
-    return text.replace(/[&<>"']/g, (char) => ESCAPES[char]!);
-}
+export { escapeHtml } from "@/app/markdown/compute/html.ts";
 
 /** A name safe in a class or data attribute: letters, digits and dashes. */
 export function slug(name: string): string {

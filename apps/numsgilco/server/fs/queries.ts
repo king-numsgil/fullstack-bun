@@ -11,25 +11,25 @@ import { replaceInlineValues } from "@/app/markdown/inline-values.ts";
 import { expandRulesEmbeds } from "../markdown.ts";
 import { notes } from "../notes.ts";
 import { loadRulesEntries } from "../rules/links.ts";
-import type { QueryResult } from "../query/evaluate.ts";
-import { loadQueryNotes } from "../query/load.ts";
+import type { QueryResult } from "@/app/markdown/compute/evaluate.ts";
 import {
+    blockKey,
+    COMPUTED_FENCES,
     evaluateQuery,
-    runBody,
     selfNote,
+    type BlockOutcome,
     type QueryOutcome,
     type ValueOutcome,
     type VarsOutcome,
-} from "../query/run.ts";
+} from "@/app/markdown/compute/outcomes.ts";
+import { loadQueryNotes } from "../query/load.ts";
+import { runBody } from "../query/run.ts";
 import type { Ulid } from "../ulid.ts";
 import { locate, type SpaceTree } from "./paths.ts";
 import type { ToolText } from "./tools.ts";
 
 /** Past this many rows, a result says how many it left out: a query without `limit` lists a whole space. */
 export const MAX_ROWS = 200;
-
-/** The fences render_note replaces with what they compute. */
-const COMPUTED_FENCES: ReadonlySet<string> = new Set(["query", "vars"]);
 /** As deep as the renderer goes (server/markdown.ts). */
 const MAX_DEPTH = 8;
 
@@ -70,9 +70,30 @@ function outcomeText(outcome: QueryOutcome | undefined, tree: SpaceTree): string
     return outcome.ok ? resultTable(outcome.result, tree) : `This query has a mistake: ${outcome.error}`;
 }
 
-/** What a ```vars block becomes: a table of its names, formulas and values, then its mistakes. */
-export function varsTable(outcome: VarsOutcome | undefined): string {
-    if (!outcome) return "This vars block was not computed.";
+/**
+ * What a computed construct becomes: a ```vars block a table of its names, formulas and
+ * values, then its mistakes. The ones only a person can use (meters, plots) are left out.
+ */
+export function blockText(computed: BlockOutcome | undefined): string {
+    if (!computed) return "This block was not computed.";
+    switch (computed.kind) {
+        case "vars":
+            return varsTable(computed.outcome);
+    }
+}
+
+/** What went wrong in a computed construct, for `computedProblems`: one line each. */
+function blockProblems(computed: BlockOutcome): string[] {
+    switch (computed.kind) {
+        case "vars":
+            return [
+                ...computed.outcome.rows.flatMap((row) => (row.error === null ? [] : [`${row.label}: ${row.error}`])),
+                ...computed.outcome.mistakes.map((mistake) => `A vars block: ${mistake}`),
+            ];
+    }
+}
+
+function varsTable(outcome: VarsOutcome): string {
     const lines: string[] = [];
     if (outcome.rows.length > 0) {
         lines.push("| Name | Formula | Value |", "| --- | --- | --- |");
@@ -141,13 +162,9 @@ export async function computedProblems(
     noteId: Ulid,
     body: string,
 ): Promise<string> {
-    const { queries, values, notices } = await runBody(db, viewer, spaceId, { id: noteId }, body);
-    const problems: string[] = [];
-    for (const outcome of values.vars.values()) {
-        for (const row of outcome.rows) if (row.error !== null) problems.push(`${row.label}: ${row.error}`);
-        for (const mistake of outcome.mistakes) problems.push(`A vars block: ${mistake}`);
-    }
-    for (const [source, outcome] of values.inline) if (!outcome.ok) problems.push(`\`= ${source}\`: ${outcome.error}`);
+    const { queries, inline, blocks, notices } = await runBody(db, viewer, spaceId, { id: noteId }, body);
+    const problems: string[] = [...blocks.values()].flatMap(blockProblems);
+    for (const [source, outcome] of inline) if (!outcome.ok) problems.push(`\`= ${source}\`: ${outcome.error}`);
     for (const outcome of queries.values()) if (!outcome.ok) problems.push(`A query: ${outcome.error}`);
     problems.push(...notices);
     if (problems.length === 0) return "";
@@ -174,10 +191,12 @@ export const queryTools = {
         const note = await notes.source(db, viewer, found.note.id);
         let text = note.body;
         if (text.includes("`") || text.includes("~~~")) {
-            const { queries, values } = await runBody(db, viewer, note.spaceId, { id: note.id }, note.body);
-            text = replaceInlineValues(text, (source, whole) => valueText(whole, values.inline.get(source)));
+            const { queries, inline, blocks } = await runBody(db, viewer, note.spaceId, { id: note.id }, note.body);
+            text = replaceInlineValues(text, (source, whole) => valueText(whole, inline.get(source)));
             text = withResults(text, (name, content) =>
-                name === "vars" ? varsTable(values.vars.get(content)) : outcomeText(queries.get(content), found.tree),
+                name === "query"
+                    ? outcomeText(queries.get(content), found.tree)
+                    : blockText(blocks.get(blockKey(name, content))),
             );
         }
         // Embedded rules entries show their text, as on the page.

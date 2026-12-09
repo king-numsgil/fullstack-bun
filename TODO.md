@@ -116,16 +116,20 @@ spellbook import. Left:
     - Each render with a query loads the space's visible notes (one query per render): fine at a person's scale,
       worth caching or narrowing in SQL if spaces get big.
     - `from [[Note]]` is the tree, not Dataview's "notes linking to it"; a `links([[Note]])` source could add that.
-    - **Widgets on vars** (the user's roadmap, from their dv-widgets Obsidian plugin in `F:\Programming\obsidian-plugins`):
-      knobs, sliders, toggles and selects bound to a property, plots of a function over a range, progress meters and
-      stat tiles, bars and a kanban of notes. Inputs need the constructs with browser code (above): a
-      knob's release would re-render on the server with the property overridden, as Preview does with the form, and
-      saving writes the property (properties are the only state). Bars and a read-only kanban are query outputs and
-      need no browser code.
+    - **Widgets, phase 2: controls** (the plan and its decisions: `docs/decisions.md`, "Widgets"). The constructs
+      with browser code (above), first used here; a ` ```controls ` block (knob, slider, toggle, select,
+      number) bound to the note's own properties; a procedure giving the page the reader's visible notes as
+      `QueryNote`s, fetched only on pages with controls and live on the space's tag; overrides held in memory,
+      recomputed in the browser with `computeBody` at most every 200 ms while dragging and once on release; a Save
+      bar for editors. Before building it, measure that payload at 2000 seeded notes and a page's recompute time.
+      The evaluator goes into the core bundle (about 10 KB gzipped, measured 2026-12-09).
+    - **Widgets, phase 3**: editable table columns and dragging kanban cards (they write other notes), hover
+      tooltips on plots, several series in one plot.
+    - **Overrides across a reload**: kept in memory only for now; `sessionStorage` per note would keep a reader's
+      tried values through a reload (the user's idea, to revisit).
     - Renaming a note does not rewrite `[[links]]` in code: a `from [[Note]]` query, a vars block, a `= value`.
     - The editor does not complete or highlight inside vars blocks and `= values` (as with queries).
-    - Each render loads the space's notes again, vars bodies included; a note's vars are parsed on every load
-      (cacheable by id and version if spaces get big).
+    - A note's vars are parsed again on every load (cacheable by id and version if spaces get big).
 - **Code**: the editor does not color code inside fences (the rendered note does); languages without a Lezer
   grammar stay plain (`server/highlight.ts`); a text file over 256 KB shows as a card, not code.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.

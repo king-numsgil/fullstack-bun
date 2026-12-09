@@ -1,6 +1,7 @@
 // Running a parsed query (app/markdown/query.ts) over a space's notes: which match, in what
 // order, and what each column shows. The result is data (rows of cells), not HTML: outputs.ts
-// draws it in a note, and any other caller can show it its own way.
+// draws it in a note, and any other caller can show it its own way. Shared: the server runs it
+// to render a page, and the browser will run it to recompute one (no Bun or DOM APIs).
 //
 // Expressions also read the notes' ```vars (app/markdown/query/vars.ts): a value reads like a
 // property and is computed in its own note, once per context; a function runs in its note with
@@ -15,10 +16,9 @@ import {
     type Definition,
     type Expression,
     type Query,
-} from "@/app/markdown/query.ts";
-import type { Ulid } from "../ulid.ts";
-import { BUILTINS, DAYS, propertyValue, type QueryNote } from "./fields.ts";
-import { IMPLEMENTATIONS } from "./functions.ts";
+} from "../query.ts";
+import { IMPLEMENTATIONS } from "./implementations.ts";
+import { BUILTINS, DAYS, propertyValue, type QueryNote } from "./note.ts";
 import { inSource } from "./sources.ts";
 import { compareText, isEmpty, items, matches, toNumber, toText, truthy, type Value } from "./values.ts";
 
@@ -62,7 +62,7 @@ export class EvaluationFailure extends Error {
 
 /** The notes by id and by title (ignoring case: titles are unique in a space), and what evaluating keeps. */
 interface Scope {
-    byId: ReadonlyMap<Ulid, QueryNote>;
+    byId: ReadonlyMap<string, QueryNote>;
     byTitle: ReadonlyMap<string, QueryNote>;
     self: QueryNote | null;
     /** Values computed, per note object (`this` in the editor's Preview is not the stored note). */

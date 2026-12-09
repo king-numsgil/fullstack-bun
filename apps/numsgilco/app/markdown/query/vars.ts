@@ -11,7 +11,7 @@
 // A line that starts with a space or a tab carries on the definition above it. A value reads
 // like a property, everywhere (`Speed`, `Owner.Speed`, `this.Speed`); a function is called
 // `drag(v, 0.3)` in its note and `[[Physics]].drag(v, 0.3)` elsewhere. Both are computed in
-// their own note (server/query/evaluate.ts). Parsed here (shared), so the server and, one day,
+// their own note (app/markdown/compute/evaluate.ts). Parsed here (shared), so the server and
 // the browser read them alike.
 import { findBlocks } from "../blocks.ts";
 import { QueryError, type Expression } from "./ast.ts";
@@ -142,9 +142,22 @@ export function varsBlocks(body: string, lineOffset = 0, depth = 0): { content: 
  * each with its line in the body.
  */
 export function noteVars(body: string): { definitions: Map<string, Definition>; mistakes: QueryError[] } {
+    return mergeBlocks(varsBlocks(body));
+}
+
+/**
+ * What a note's ```vars blocks define, from their contents alone (the `notes.vars` column):
+ * the same as `noteVars` of its body, without the body.
+ */
+export function storedVars(contents: readonly string[]): Map<string, Definition> {
+    return mergeBlocks(contents.map((content) => ({ content, line: 0 }))).definitions;
+}
+
+/** Blocks' definitions together, by key (the first of a name wins); mistakes with `line` added. */
+function mergeBlocks(blocks: readonly { content: string; line: number }[]) {
     const definitions = new Map<string, Definition>();
     const mistakes: QueryError[] = [];
-    for (const block of varsBlocks(body)) {
+    for (const block of blocks) {
         const parsed = parseVars(block.content);
         // The block's own line 1 is the body's line after its fence.
         for (const mistake of parsed.mistakes)

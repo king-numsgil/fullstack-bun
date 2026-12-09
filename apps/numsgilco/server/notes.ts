@@ -5,8 +5,8 @@ import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { hideLinks, linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
-import { propertyNameProblem, varsProblems } from "@/app/markdown/query.ts";
-import type { QuerySelf } from "./query/run.ts";
+import { propertyNameProblem, varsBlocks, varsProblems } from "@/app/markdown/query.ts";
+import type { QuerySelf } from "@/app/markdown/compute/outcomes.ts";
 import { loadRenderData } from "./render.ts";
 import {
     canEdit,
@@ -198,13 +198,18 @@ export async function linkResolver(
     };
 }
 
-/** Replaces a note's links and shares to match what was just saved (or restored from the trash). */
+/**
+ * Replaces a note's links and shares, and its `vars` (each ```vars block's content), to match
+ * what was just saved (or restored from the trash).
+ */
 export async function saveLinksAndShares(
     tx: SQL,
     id: Ulid,
     spaceId: Ulid,
     fields: Pick<NoteFields, "body" | "visibility" | "sharedWith">,
 ): Promise<void> {
+    const vars = varsBlocks(fields.body).map((block) => block.content);
+    await tx`update notes set vars = ${vars}::text[] where id = ${id}`;
     await tx`delete from note_links where from_id = ${id}`;
     const titles = [...new Set(linkedTitles(fields.body).map((t) => t.toLowerCase()))];
     if (titles.length > 0) {

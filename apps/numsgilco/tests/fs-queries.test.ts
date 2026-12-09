@@ -6,7 +6,7 @@ import { parseQuery } from "../app/markdown/query.ts";
 import { startServer } from "../server.ts";
 import { MAX_ROWS, resultTable } from "../server/fs/queries.ts";
 import { SpaceTree } from "../server/fs/paths.ts";
-import type { QueryNote } from "../server/query/fields.ts";
+import type { QueryNote } from "../app/markdown/compute/note.ts";
 import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 
 let database: TestDatabase;
@@ -206,6 +206,29 @@ test("edit_file: a dry run says when saving would be refused; the edit itself is
         path: "/Bestiary/Ledger.md",
         edits: [{ oldText: "Share = Share + 1", newText: "Share = perHead(2)" }],
     });
+});
+
+test("a note's vars blocks are kept in its vars column, through the trash too", async () => {
+    const stored = async () =>
+        (await database.db<{ id: string; vars: string[] }[]>`select id, vars from notes where title = 'Physics'`)[0]!;
+    const physics = await stored();
+    expect(physics.vars).toEqual(["Rho = 1.225\ndrag(v, cd) = 0.5 * Rho * pow(v, 2) * cd"]);
+    const ledger = () => tool(owner, "render_note", { path: "/Bestiary/Ledger.md" });
+
+    // Deleted, its values are gone; restored from the trash, they are back.
+    expect((await call(server.url, owner, "notes.remove", { noteId: physics.id })).ok).toBe(true);
+    expect(await ledger()).toContain("drag at 10 m/s is —.");
+    expect((await call(server.url, owner, "trash.restore", { noteId: physics.id })).ok).toBe(true);
+    expect((await stored()).vars).toEqual(physics.vars);
+    expect(await ledger()).toContain("drag at 10 m/s is 61.25.");
+
+    // A save without vars empties it.
+    const scratch = async (content: string) => {
+        await tool(owner, "write_file", { path: "/Bestiary/Scratch.md", content });
+        return (await database.db<{ vars: string[] }[]>`select vars from notes where title = 'Scratch'`)[0]!.vars;
+    };
+    expect(await scratch("```vars\nA = 1\n```\n> [!note]\n> ```vars\n> B = 2\n> ```")).toEqual(["A = 1", "B = 2"]);
+    expect(await scratch("No more vars.")).toEqual([]);
 });
 
 test("write_file refuses a vars block that does not read, or that names a property", async () => {

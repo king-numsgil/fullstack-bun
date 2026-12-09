@@ -119,20 +119,26 @@ something of the proxy.
       parsed query is; columns, `where` and `sort` are all `Expression`s), `tokens.ts`, `parse.ts`
       (`expressionParser` is shared by queries, vars and `parseExpression`), `fields.ts` (`file.` names, and
       `PROPERTY_NAME`, the rule `noteFields` enforces on save), `functions.ts` (names and arguments;
-      `server/query/functions.ts` runs them, and a test keeps the two lists equal), `vars.ts` (` ```vars ` blocks:
-      `parseVars`, `noteVars` for a body, `checkCalls`, and `varsProblems`, what saving refuses, in the editor and
-      `noteFields` alike). `app/markdown/inline-values.ts` finds `` `= expression` `` code spans outside fences;
-    - load: `server/query/load.ts`, the space's notes through `notesVisibleTo`, one read; a body comes along only
-      when it may hold a ` ```vars ` block, parsed into `QueryNote.vars`; everything after is in memory;
-    - execute: `server/query/evaluate.ts`, a `Query` over a `QueryContext` (the notes, and `this`) to a `QueryResult`,
-      rows of text cells, and single values (`evaluateInNote`, `definedValue`); `values.ts` (what values are, how they
-      compare), `fields.ts` (`QueryNote`, `file.` values, properties written twice as lists), `sources.ts` (`from`);
-    - run: `server/query/run.ts`, `evaluateQuery`, `evaluateValue`, `evaluateVars` (a mistake is an outcome, never a
-      throw) and `runBody`, everything a body computes before it renders, over one load and one context (through
-      `loadRenderData`, whose `QuerySelf` is `this`: the stored note, the editor's form in Preview, an old version in
-      History; its vars come from the body being rendered);
-    - show: `server/query/outputs.ts`, list, table and cards from a result (a new output kind is an entry there);
-      `server/blocks/vars.ts` the vars table; `= values` in `renderPlain` (`server/markdown.ts`).
+      `compute/implementations.ts` runs them, and a test keeps the two lists equal), `vars.ts` (` ```vars ` blocks:
+      `parseVars`, `noteVars` for a body, `storedVars` for the column, `checkCalls`, and `varsProblems`, what saving
+      refuses, in the editor and `noteFields` alike). `app/markdown/inline-values.ts` finds `` `= expression` `` code
+      spans outside fences;
+    - load: `server/query/load.ts`, the space's notes through `notesVisibleTo`, one read, never their bodies: a
+      note's values come from `notes.vars` (each ` ```vars ` block's content, kept in step by `saveLinksAndShares`,
+      which every body write calls), parsed into `QueryNote.vars`. Everything after is in memory, and shared;
+    - execute, in `app/markdown/compute/` (shared: no Bun or DOM APIs, so the browser can recompute a page with the
+      same code; the editor's import of `query.ts` does not pull it in): `evaluate.ts`, a `Query` over a
+      `QueryContext` (the notes, and `this`) to a `QueryResult`, rows of text cells, and single values
+      (`evaluateInNote`, `definedValue`); `values.ts` (what values are, how they compare), `note.ts` (`QueryNote`,
+      `file.` values, properties written twice as lists), `sources.ts` (`from`), `implementations.ts`;
+    - compute: `compute/outcomes.ts`, `computeBody(notes, self, body)`, everything a body computes (queries,
+      `= values`, and the computed constructs in its `COMPUTED` registry, ` ```vars ` and the others) over one
+      context; `evaluateQuery`, `evaluateValue`, `evaluateVars` (a mistake is an outcome, never a throw). On the
+      server, `server/query/run.ts`'s `runBody` loads the notes and calls it (through `loadRenderData`, whose
+      `QuerySelf` is `this`: the stored note, the editor's form in Preview, an old version in History; its vars come
+      from the body being rendered);
+    - show: `compute/outputs.ts`, the HTML of each output kind (`OUTPUTS`), `= values` and the vars table, used by
+      `server/blocks/` and `renderPlain` (`server/markdown.ts`); `compute/html.ts`'s `escapeHtml`.
 
     Queries never list the note they are in; results stay live because those procedures follow the space's tag.
     Properties are text: `<` and `>` compare two numbers, two dates or two texts, never a mix; arithmetic reads text
@@ -141,7 +147,7 @@ something of the proxy.
 
     **Vars are code anyone with edit rights writes and every reader runs**, on the server, with no sandbox: the
     language is the sandbox. Keep it so: no loops, no I/O, nothing that reaches beyond the context's notes. What
-    keeps a note from running away is in `evaluate.ts`: a value or function on the evaluation stack twice is a
+    keeps a note from running away is in `compute/evaluate.ts`: a value or function on the evaluation stack twice is a
     cycle (cached as a failure: it fails the same way wherever it is asked), `MAX_DEPTH`, `MAX_STEPS` per context
     (a note built to exhaust it costs about 160 ms per render, measured 2026-12-09) and `MAX_TEXT`. A new function
     that can grow a value (a list, a text) must stay under them. A value is computed once per context, per note
@@ -249,15 +255,21 @@ adds behavior to the static HTML and returns a cleanup that runs when the HTML i
 `NoteBody` too, so it behaves the same. Build this with the first construct that needs it.
 
 **A query output** (a timeline, a calendar of notes): its name in `OUTPUT_KINDS` (`app/markdown/query/ast.ts`; the
-parser and the editor's completion follow) and a renderer in `OUTPUTS` (`server/query/outputs.ts`), plus a test in
-`tests/query.test.ts` and its entry in `docs/queries.md`.
+parser and the editor's completion follow) and a renderer in `OUTPUTS` (`app/markdown/compute/outputs.ts`), plus a
+test in `tests/query.test.ts` and its entry in `docs/queries.md`.
+
+**A computed construct** (a block whose content computes in the note, like ` ```vars `): a `BlockOutcome` kind and
+its entry in `COMPUTED` (`app/markdown/compute/outcomes.ts`: its content and the context to an outcome, never a
+throw), its HTML from the outcome in shared code (the browser will redraw it), a `server/blocks/` renderer reading
+`ctx.computed(name, content)`, and what `render_note` and `computedProblems` make of it (`server/fs/queries.ts`).
+Then the steps of an HTML construct above.
 
 **A query function**: its name, arguments and summary in `FUNCTIONS` (`app/markdown/query/functions.ts`; the parser
-and the editor's completion follow), what it does in `IMPLEMENTATIONS` (`server/query/functions.ts`: never throw,
-give null), a test in `tests/query.test.ts`, and a row in `docs/queries.md`.
+and the editor's completion follow), what it does in `IMPLEMENTATIONS` (`app/markdown/compute/implementations.ts`:
+never throw, give null), a test in `tests/query.test.ts`, and a row in `docs/queries.md`.
 
 **A kind of value in queries** (in-world dates, distances): `kindOf`, `compareText`, `toNumber` and `toText` in
-`server/query/values.ts` decide what a property's text is, how two values compare and how they show. A fantasy calendar's dates
+`app/markdown/compute/values.ts` decide what a property's text is, how two values compare and how they show. A fantasy calendar's dates
 belong there, read through the space's calendar. Where a space keeps such settings is not decided yet: ask. Then
 `docs/queries.md`.
 

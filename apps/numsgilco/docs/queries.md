@@ -4,7 +4,7 @@ A ` ```query ` block in a note lists other notes of the same space, picked and o
 subset of Obsidian Dataview's query language (DQL), so simple Dataview queries work as written.
 
 > **Keep this file up to date.** Any change to the language (`app/markdown/query.ts`), to how queries select and
-> compare (`server/query/evaluate.ts`) or to what they show (`server/query/outputs.ts`) updates this reference in
+> compare (`app/markdown/compute/evaluate.ts`) or to what they show (`app/markdown/compute/outputs.ts`) updates this reference in
 > the same commit.
 
 ````markdown

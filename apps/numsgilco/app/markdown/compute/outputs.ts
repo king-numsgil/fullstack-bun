@@ -1,10 +1,50 @@
-// How a query's rows show in a note, by output kind: list, table, cards. A new kind is an
-// entry here and in OUTPUT_KINDS (app/markdown/query/ast.ts), and its look in
-// `_parts/note-blocks.ts`.
-import type { OutputKind } from "@/app/markdown/query.ts";
-import { escapeHtml } from "../blocks/types.ts";
+// How what a note computes shows in it, as HTML: a query's rows by output kind (list, table,
+// cards), a `= value`, a ```vars block. A new output kind is an entry in OUTPUTS and in
+// OUTPUT_KINDS (app/markdown/query/ast.ts), and its look in `_parts/note-blocks.ts` or a
+// recipe. Shared, so the browser draws a recomputed piece exactly as the server did.
+import type { OutputKind } from "../query.ts";
 import type { QueryResult } from "./evaluate.ts";
-import type { QueryNote } from "./fields.ts";
+import { escapeHtml } from "./html.ts";
+import type { QueryNote } from "./note.ts";
+import type { ValueOutcome, VarsOutcome } from "./outcomes.ts";
+
+/** A `= value` in the text: its value (a dash when it has none), or the code as written, marked, with its mistake. */
+export function valueHtml(source: string, outcome: ValueOutcome): string {
+    if (!outcome.ok) {
+        return `<code class="md-value-error" title="${escapeHtml(outcome.error)}">= ${escapeHtml(source)}</code>`;
+    }
+    return outcome.text === ""
+        ? `<span class="md-value md-value-empty">—</span>`
+        : `<span class="md-value">${escapeHtml(outcome.text)}</span>`;
+}
+
+/** A mistake box, in place of what a block would show. */
+export function mistakeHtml(title: string, mistakes: readonly string[]): string {
+    const lines = mistakes.map((mistake) => `<code>${escapeHtml(mistake)}</code>`).join("<br />");
+    return `<div class="md-query-error"><p class="md-query-error-title">${escapeHtml(title)}</p>${lines}</div>\n`;
+}
+
+/** A ```vars block: each name, its formula and its value (a function shows "function"), then its mistakes. */
+export function varsHtml(outcome: VarsOutcome): string {
+    const count = outcome.mistakes.length;
+    const mistakes =
+        count === 0
+            ? ""
+            : mistakeHtml(`This vars block has ${count === 1 ? "a mistake" : "mistakes"}`, outcome.mistakes);
+    if (outcome.rows.length === 0) return mistakes;
+    const rows = outcome.rows
+        .map((row) => {
+            const value =
+                row.error !== null
+                    ? `<td class="md-vars-error">${escapeHtml(row.error)}</td>`
+                    : row.value === null
+                      ? `<td class="md-vars-function">function</td>`
+                      : `<td>${row.value === "" ? "—" : escapeHtml(row.value)}</td>`;
+            return `<tr><th scope="row">${escapeHtml(row.label)}</th><td><code>${escapeHtml(row.formula)}</code></td>${value}</tr>`;
+        })
+        .join("\n");
+    return `<table class="md-vars">\n<thead><tr><th>Name</th><th>Formula</th><th>Value</th></tr></thead>\n<tbody>\n${rows}\n</tbody>\n</table>\n${mistakes}`;
+}
 
 export type OutputRenderer = (result: QueryResult) => string;
 

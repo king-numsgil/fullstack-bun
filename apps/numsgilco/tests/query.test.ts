@@ -11,10 +11,10 @@ import {
     QueryError,
 } from "../app/markdown/query.ts";
 import { renderMarkdown } from "../server/markdown.ts";
-import { execute } from "../server/query/evaluate.ts";
-import { BUILTINS, type QueryNote } from "../server/query/fields.ts";
-import { IMPLEMENTATIONS } from "../server/query/functions.ts";
-import { evaluateQuery, selfNote, type QueryResults } from "../server/query/run.ts";
+import { execute } from "../app/markdown/compute/evaluate.ts";
+import { IMPLEMENTATIONS } from "../app/markdown/compute/implementations.ts";
+import { BUILTINS, type QueryNote } from "../app/markdown/compute/note.ts";
+import { evaluateQuery, selfNote, type QueryOutcome } from "../app/markdown/compute/outcomes.ts";
 
 /** A small space: a party of characters, a place, and the note that holds the party. */
 function note(id: string, title: string, more: Partial<QueryNote> = {}): QueryNote {
@@ -368,8 +368,8 @@ test("property names: letters and digits, starting with a letter", () => {
 test("rendering: list, table and cards; an empty result; a mistake", () => {
     const render = (source: string, self: string | null = null) => {
         const body = `\`\`\`query\n${source}\n\`\`\``;
-        const results: QueryResults = new Map([[source, { ok: true, result: run(source, self) }]]);
-        return renderMarkdown(body, () => null, { queries: results });
+        const queries = new Map<string, QueryOutcome>([[source, { ok: true, result: run(source, self) }]]);
+        return renderMarkdown(body, () => null, { computed: { queries, inline: new Map(), blocks: new Map() } });
     };
     expect(render("list Class from [[Party]]")).toBe(
         '<ul class="md-query md-query-list"><li><a href="/n/A">Aldric</a> <span class="md-query-values">Fighter</span></li><li><a href="/n/B">Bryn</a> <span class="md-query-values">Wizard</span></li></ul>\n',
@@ -390,7 +390,11 @@ test("rendering: list, table and cards; an empty result; a mistake", () => {
     expect(render('table "<b>" + Class where Class = "rogue"')).toContain("<td>&lt;b&gt;rogue</td>");
 
     const broken = renderMarkdown("```query\nlist from nowhere\n```", () => null, {
-        queries: new Map([["list from nowhere", { ok: false, error: "Line 1, column 11: oops <b>" }]]),
+        computed: {
+            queries: new Map([["list from nowhere", { ok: false, error: "Line 1, column 11: oops <b>" }]]),
+            inline: new Map(),
+            blocks: new Map(),
+        },
     });
     expect(broken).toContain("This query has a mistake");
     expect(broken).toContain("oops &lt;b&gt;");

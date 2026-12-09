@@ -11,7 +11,8 @@ import { attachmentBlock, attachmentInline, sizeNote, type Attachment, type Atta
 import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
 import type { BlockContext } from "./blocks/types.ts";
 import { highlight } from "./highlight.ts";
-import type { QueryResults, ValueOutcome, ValueResults } from "./query/run.ts";
+import { blockKey, type BodyOutcomes, type ValueOutcome } from "@/app/markdown/compute/outcomes.ts";
+import { valueHtml } from "@/app/markdown/compute/outputs.ts";
 import type { RulesEntries, RulesEntry } from "./rules/links.ts";
 
 /**
@@ -19,10 +20,8 @@ import type { RulesEntries, RulesEntry } from "./rules/links.ts";
  * `loadRenderData` in server/render.ts. Missing parts render as if the body had none.
  */
 export interface RenderData {
-    /** The outcomes of its ```query blocks, by source. */
-    queries?: QueryResults;
-    /** What its `= values` and ```vars blocks compute, by source. */
-    values?: ValueResults;
+    /** What its ```query blocks, `= values` and computed constructs gave (`computeBody`). */
+    computed?: Omit<BodyOutcomes, "notices">;
     /** The attachments it names, by address. */
     attachments?: Attachments;
     /** The rules entries it links to or embeds, by `rulesLookup` (server/rules/links.ts). */
@@ -277,13 +276,12 @@ export function renderMarkdown(
     resolve: (title: string) => LinkTarget | null,
     data: RenderData = {},
 ): string {
-    const queries = data.queries ?? new Map();
-    const vars = data.values?.vars ?? new Map();
+    const computed = data.computed ?? { queries: new Map(), inline: new Map(), blocks: new Map() };
     const found: Found = {
         resolve,
         attachments: data.attachments ?? new Map(),
         rules: data.rules ?? new Map(),
-        values: data.values?.inline ?? new Map(),
+        values: computed.inline,
     };
     const run = crypto.randomUUID().slice(0, 8);
     let ids = 0;
@@ -302,8 +300,8 @@ export function renderMarkdown(
                     .replace(/^<p>([\s\S]*)<\/p>$/, "$1"),
             blocks: (markdown) => findBlocks(markdown, FENCE_NAMES),
             id: (prefix) => `${prefix}-${run}-${++ids}`,
-            query: (source) => queries.get(source),
-            vars: (content) => vars.get(content),
+            query: (source) => computed.queries.get(source),
+            computed: (name, content) => computed.blocks.get(blockKey(name, content)),
         };
         // Letters and digits only, so Markdown leaves the token alone.
         const nonce = crypto.randomUUID().replaceAll("-", "");
@@ -334,16 +332,6 @@ interface Found {
     attachments: Attachments;
     rules: RulesEntries;
     values: ReadonlyMap<string, ValueOutcome>;
-}
-
-/** A `= value` in the text: its value (a dash when it has none), or the code as written, marked, with its mistake. */
-function valueHtml(source: string, outcome: ValueOutcome): string {
-    if (!outcome.ok) {
-        return `<code class="md-value-error" title="${escapeAttribute(outcome.error)}">= ${escapeText(source)}</code>`;
-    }
-    return outcome.text === ""
-        ? `<span class="md-value md-value-empty">—</span>`
-        : `<span class="md-value">${escapeText(outcome.text)}</span>`;
 }
 
 /** A link to the rules that names no entry, or a kind the rules do not have: its text, unlinked. */

@@ -5,7 +5,8 @@ import type { SQL } from "bun";
 import type { SessionUser } from "@numsgil/framework/server";
 import { loadAttachments } from "./attachments.ts";
 import type { RenderData } from "./markdown.ts";
-import { runBody, type QuerySelf } from "./query/run.ts";
+import type { QuerySelf } from "@/app/markdown/compute/outcomes.ts";
+import { runBody } from "./query/run.ts";
 import { loadRulesEntries } from "./rules/links.ts";
 import type { Ulid } from "./ulid.ts";
 
@@ -25,5 +26,5 @@ export async function loadRenderData(
         loadAttachments(db, spaceId, body),
         loadRulesEntries(db, body),
     ]);
-    return { queries: computed.queries, values: computed.values, attachments, rules };
+    return { computed, attachments, rules };
 }

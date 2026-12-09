@@ -1,5 +1,5 @@
 // The functions a query can call, by name: how many arguments each takes (the parser checks)
-// and what it does (the editor's completion shows it). server/query/functions.ts runs them
+// and what it does (the editor's completion shows it). compute/implementations.ts runs them
 // (tests/query.test.ts keeps the two lists equal); docs/queries.md lists them for the user.
 
 export interface FunctionSpec {
