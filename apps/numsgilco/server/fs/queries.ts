@@ -21,6 +21,7 @@ import {
     type ValueOutcome,
     type VarsOutcome,
 } from "../query/run.ts";
+import type { Ulid } from "../ulid.ts";
 import { locate, type SpaceTree } from "./paths.ts";
 import type { ToolText } from "./tools.ts";
 
@@ -125,6 +126,37 @@ function rewrite(source: string, block: Block, run: (name: string, content: stri
     // A callout: its first line, then its content quoted again line by line.
     const [header] = written.split("\n");
     return [header, ...inner.split("\n").map((line) => (line === "" ? ">" : `> ${line}`))].join("\n");
+}
+
+/**
+ * What a saved body computes that went wrong, as lines to add to a tool's answer: values of its
+ * ```vars blocks that could not be computed, `= values` and queries with a mistake, and calls
+ * into other notes that missed. Empty when all is well, or when it computes nothing. Saving
+ * refuses only what can be known without running (`varsProblems`); this is the rest.
+ */
+export async function computedProblems(
+    db: SQL,
+    viewer: SessionUser,
+    spaceId: Ulid,
+    noteId: Ulid,
+    body: string,
+): Promise<string> {
+    const { queries, values, notices } = await runBody(db, viewer, spaceId, { id: noteId }, body);
+    const problems: string[] = [];
+    for (const outcome of values.vars.values()) {
+        for (const row of outcome.rows) if (row.error !== null) problems.push(`${row.label}: ${row.error}`);
+        for (const mistake of outcome.mistakes) problems.push(`A vars block: ${mistake}`);
+    }
+    for (const [source, outcome] of values.inline) if (!outcome.ok) problems.push(`\`= ${source}\`: ${outcome.error}`);
+    for (const outcome of queries.values()) if (!outcome.ok) problems.push(`A query: ${outcome.error}`);
+    problems.push(...notices);
+    if (problems.length === 0) return "";
+    return [
+        "",
+        "",
+        "Saved, but what it computes has problems (render_note shows them in place):",
+        ...problems.map((problem) => `- ${problem}`),
+    ].join("\n");
 }
 
 export const queryTools = {

@@ -10,6 +10,7 @@
 import {
     checkCalls,
     fieldKey,
+    signature,
     type Arithmetic,
     type Definition,
     type Expression,
@@ -69,6 +70,8 @@ interface Scope {
     /** The values and functions being computed, outermost first. */
     stack: { note: QueryNote; definition: Definition }[];
     steps: number;
+    /** Calls into other notes that gave nothing because the function is not there as called (`noticesOf`). */
+    notices: Set<string>;
 }
 
 /**
@@ -93,6 +96,7 @@ function scopeOf(context: QueryContext): Scope {
             computed: new WeakMap(),
             stack: [],
             steps: MAX_STEPS,
+            notices: new Set(),
         };
         scopes.set(context, scope);
     }
@@ -159,7 +163,17 @@ function varValue(note: QueryNote, definition: Definition, scope: Scope): Value 
 /** A function `note` defines, run in it with `args`; nothing when it has none of that name, or takes other arguments. */
 function callFunction(note: QueryNote, name: string, args: readonly Value[], scope: Scope): Value {
     const definition = note.vars?.get(fieldKey(name));
-    if (!definition || definition.params === null || definition.params.length !== args.length) return null;
+    if (!definition || definition.params === null) {
+        scope.notices.add(`${note.title} has no function "${name}"`);
+        return null;
+    }
+    if (definition.params.length !== args.length) {
+        const count = definition.params.length;
+        scope.notices.add(
+            `${note.title}.${signature(definition)} takes ${count} argument${count === 1 ? "" : "s"}, given ${args.length}`,
+        );
+        return null;
+    }
     const bound = new Map(definition.params.map((param, i) => [fieldKey(param), args[i]!]));
     return within(note, definition, scope, () =>
         evaluate(definition.expression, { row: note, self: note, args: bound }, scope),
@@ -290,6 +304,13 @@ export function definedValue(definition: Definition, context: QueryContext): Com
     if (self === null) return { ok: true, value: null };
     return attempt(() => varValue(self, definition, scopeOf(context)));
 }
+
+/**
+ * The calls into other notes that gave nothing in this context so far because the function
+ * was missing or given other arguments (`[[Physics]] has no function "dargh"`): wrong, but
+ * only known when they run. Saving through the MCP tools reports them.
+ */
+export const noticesOf = (context: QueryContext): string[] => [...scopeOf(context).notices];
 
 /** A column's value as its cell shows it: `file.createdAt` and the like as days. */
 function cell(expression: Expression, value: Value): string {

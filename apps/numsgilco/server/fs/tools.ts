@@ -9,6 +9,7 @@ import { diffLines } from "@/app/markdown/diff.ts";
 import { noteFields, notes, refusal, type NoteFields, type NoteSource, type NoteSummary } from "../notes.ts";
 import type { Ulid } from "../ulid.ts";
 import { fromFile, toFile } from "./frontmatter.ts";
+import { computedProblems } from "./queries.ts";
 import { EXTENSION, locate, locateForWrite, openSpace, type SpaceTree } from "./paths.ts";
 
 /** What a tool answers: the text the model reads. Changes also say which space they touched. */
@@ -26,18 +27,32 @@ export interface TreeEntry {
     children?: TreeEntry[];
 }
 
+/** Fields checked as the app checks them: the fields to save, or why it would refuse them. */
+function verdict(fields: NoteFields): { ok: true; fields: NoteFields } | { ok: false; reasons: string } {
+    const result = noteFields.safeParse(fields);
+    if (result.success) return { ok: true, fields: result.data };
+    const reasons = result.error.issues
+        .map((issue) => (issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message))
+        .join("; ");
+    return { ok: false, reasons };
+}
+
 /** Fields checked as the app checks them; a refusal is INVALID_INPUT with the reasons. */
 function checked(fields: NoteFields): NoteFields {
-    const result = noteFields.safeParse(fields);
-    if (!result.success) {
-        throw new RpcError(
-            "INVALID_INPUT",
-            result.error.issues
-                .map((issue) => (issue.path.length > 0 ? `${issue.path.join(".")}: ${issue.message}` : issue.message))
-                .join("; "),
-        );
-    }
-    return result.data;
+    const found = verdict(fields);
+    if (!found.ok) throw new RpcError("INVALID_INPUT", found.reasons);
+    return found.fields;
+}
+
+/** A note's fields with its file's new content: the body, and the front matter's, when it has some. */
+function withContent(note: NoteSource, content: string): NoteFields {
+    const { meta, body } = fromFile(content);
+    return {
+        ...fieldsOf(note),
+        body,
+        ...(meta && { tags: meta.tags, properties: meta.properties }),
+        visibility: meta?.visibility ?? note.visibility,
+    };
 }
 
 /** The fields of a note as it is, ready to change and save. */
@@ -299,14 +314,10 @@ export const fsTools = {
         const spaceId = target.tree.folder.space.id;
         if (target.existing) {
             const note = await editable(db, viewer, target.existing.id);
-            const fields: NoteFields = {
-                ...fieldsOf(note),
-                body,
-                ...(meta && { tags: meta.tags, properties: meta.properties }),
-                visibility: meta?.visibility ?? note.visibility,
-            };
-            await notes.update(db, viewer, note.id, checked(fields), { baseVersion: note.version });
-            return { text: `Wrote ${target.tree.path(target.existing)}`, spaceId };
+            const fields = checked(withContent(note, content));
+            await notes.update(db, viewer, note.id, fields, { baseVersion: note.version });
+            const problems = await computedProblems(db, viewer, spaceId, note.id, fields.body);
+            return { text: `Wrote ${target.tree.path(target.existing)}${problems}`, spaceId };
         }
         const visibility = meta?.visibility ?? "private";
         // The note's own fields are checked before any parent is created.
@@ -324,7 +335,11 @@ export const fsTools = {
         const note = await notes.create(db, viewer, spaceId, { ...fields, parentId });
         const where = [target.tree.root, ...target.parents.map((title) => target.tree.find(title)?.title ?? title)];
         const madeParents = created.length > 0 ? `, and the empty parent note(s) ${created.join(", ")}` : "";
-        return { text: `Created ${[...where, `${note.title}${EXTENSION}`].join("/")}${madeParents}`, spaceId };
+        const problems = await computedProblems(db, viewer, spaceId, note.id, fields.body);
+        return {
+            text: `Created ${[...where, `${note.title}${EXTENSION}`].join("/")}${madeParents}${problems}`,
+            spaceId,
+        };
     },
 
     /**
@@ -368,17 +383,18 @@ export const fsTools = {
         }
         const notePath = found.tree.path(found.note);
         const diff = unifiedDiff(notePath, before, after);
-        if (!dryRun && after !== before) {
-            const { meta, body } = fromFile(after);
-            const fields: NoteFields = {
-                ...fieldsOf(note),
-                body,
-                ...(meta && { tags: meta.tags, properties: meta.properties }),
-                visibility: meta?.visibility ?? note.visibility,
-            };
-            await notes.update(db, viewer, note.id, checked(fields), { baseVersion: note.version });
+        if (after === before)
+            return { text: dryRun ? `Dry run, nothing saved:\n${diff}` : diff, spaceId: note.spaceId };
+        if (dryRun) {
+            // What the real edit would answer: refused, with the same reasons, or saved.
+            const check = verdict(withContent(note, after));
+            const refused = check.ok ? "" : ` (saving it would be refused: ${check.reasons})`;
+            return { text: `Dry run, nothing saved${refused}:\n${diff}`, spaceId: note.spaceId };
         }
-        return { text: dryRun ? `Dry run, nothing saved:\n${diff}` : diff, spaceId: note.spaceId };
+        const fields = checked(withContent(note, after));
+        await notes.update(db, viewer, note.id, fields, { baseVersion: note.version });
+        const problems = await computedProblems(db, viewer, note.spaceId, note.id, fields.body);
+        return { text: `${diff}${problems}`, spaceId: note.spaceId };
     },
 
     /**

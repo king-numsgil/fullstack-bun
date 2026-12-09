@@ -20,7 +20,7 @@ import {
 } from "@/app/markdown/query.ts";
 import type { Property } from "../notes.ts";
 import type { Ulid } from "../ulid.ts";
-import { definedValue, evaluateInNote, execute, type QueryContext, type QueryResult } from "./evaluate.ts";
+import { definedValue, evaluateInNote, execute, noticesOf, type QueryContext, type QueryResult } from "./evaluate.ts";
 import type { QueryNote } from "./fields.ts";
 import { loadQueryNotes } from "./load.ts";
 import { toText } from "./values.ts";
@@ -156,6 +156,8 @@ export function querySources(body: string, depth = 0): string[] {
 export interface BodyResults {
     queries: QueryResults;
     values: ValueResults;
+    /** Calls into other notes that missed (`noticesOf`); nothing shows them on the page. */
+    notices: string[];
 }
 
 /** Runs what `body` computes for `viewer`, in `spaceId`; `self` is the note it is, if any. */
@@ -172,12 +174,14 @@ export async function runBody(
     const querySet = [...new Set(querySources(body))];
     const valueSet = inlineValueSources(body);
     const varsSet = [...new Set(varsBlocks(body).map((block) => block.content))];
+    let notices: string[] = [];
     if (querySet.length + valueSet.length + varsSet.length > 0) {
         const notes = await loadQueryNotes(db, viewer, spaceId);
         const context: QueryContext = { notes, self: selfNote(notes, self, body) };
         for (const source of querySet) queries.set(source, evaluateQuery(source, context));
         for (const source of valueSet) inline.set(source, evaluateValue(source, context));
         for (const content of varsSet) vars.set(content, evaluateVars(content, context));
+        notices = noticesOf(context);
     }
-    return { queries, values: { inline, vars } };
+    return { queries, values: { inline, vars }, notices };
 }

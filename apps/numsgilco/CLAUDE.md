@@ -54,7 +54,11 @@ something of the proxy.
   `tool` option, and `FS_INSTRUCTIONS`, what the model is told on connecting: keep it true to `paths.ts` and
   `frontmatter.ts`). The procedures are `app/routes/api/(authed)/fs/`, named like the reference filesystem server's
   tools, each field `.describe()`d for the model; `tests/fs.test.ts` covers them over HTTP, `tests/mcp.test.ts`
-  over MCP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
+  over MCP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched. Writes check
+  their fields as the editor does (`checked`, through `noteFields`; an `edit_file` dry run reports the refusal
+  instead of throwing), and after saving, `write_file` and `edit_file` add what the note computes that went wrong
+  (`computedProblems` in `queries.ts`: failed vars values, mistaken `= values` and queries, calls into other
+  notes that missed, which `noticesOf` collects while evaluating).
   Two tools of our own beside them, in `queries.ts`: `render_note` (a note's Markdown, each ` ```query ` block
   replaced by its results, each ` ```vars ` block by its table and each `` `= value` `` by its value, as on its page)
   and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown

@@ -139,6 +139,75 @@ test("query_notes: values read like properties, and the note's functions run in 
     );
 });
 
+test("write_file saves, then lists what the note computes that went wrong", async () => {
+    const content = [
+        "Level `= Level >`.",
+        "",
+        "```query",
+        "list from nowhere",
+        "```",
+        "",
+        "```vars",
+        "a = b + 1",
+        "b = a + 1",
+        "Missing = [[Physics]].dargh(1)",
+        "Short = [[Physics]].drag(1)",
+        "Fine = [[Physics]].drag(2, 1)",
+        "```",
+    ].join("\n");
+    expect(await tool(owner, "write_file", { path: "/Bestiary/Broken.md", content })).toBe(
+        [
+            "Created /Bestiary/Broken.md",
+            "",
+            "Saved, but what it computes has problems (render_note shows them in place):",
+            "- a: cycle: a → b → a",
+            "- b: cycle: a → b → a",
+            "- `= Level >`: Line 1, column 8: Expected a field or a value, found the end",
+            '- A query: Line 1, column 11: Expected a #tag or a [[note]], found "nowhere"',
+            '- Physics has no function "dargh"',
+            "- Physics.drag(v, cd) takes 2 arguments, given 1",
+        ].join("\n"),
+    );
+    // Nothing wrong: the answer as before.
+    expect(await tool(owner, "write_file", { path: "/Bestiary/Broken.md", content: "```vars\nFine = 1\n```" })).toBe(
+        "Wrote /Bestiary/Broken.md",
+    );
+});
+
+test("edit_file: a dry run says when saving would be refused; the edit itself is refused, saving nothing", async () => {
+    const edit = {
+        path: "/Bestiary/Ledger.md",
+        edits: [{ oldText: "Share = perHead(2)", newText: "Share = perHead(2" }],
+    };
+    const reason = 'body: In a vars block: Line 6, column 18: Expected ")"';
+    expect(await tool(owner, "edit_file", { ...edit, dryRun: true })).toStartWith(
+        `Dry run, nothing saved (saving it would be refused: ${reason}):\n`,
+    );
+    expect(await failure(owner, "edit_file", edit)).toEqual({ code: "INVALID_INPUT", message: reason });
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Ledger.md" })).toContain(
+        "| Share | `perHead(2)` | 65 |",
+    );
+    // A dry run of an edit that would save says nothing more.
+    const fine = {
+        path: "/Bestiary/Ledger.md",
+        edits: [{ oldText: "perHead(2)", newText: "perHead(5)" }],
+        dryRun: true,
+    };
+    expect(await tool(owner, "edit_file", fine)).toStartWith("Dry run, nothing saved:\n");
+    // An edit that saves, and breaks a value: listed after the diff.
+    const cycle = {
+        path: "/Bestiary/Ledger.md",
+        edits: [{ oldText: "Share = perHead(2)", newText: "Share = Share + 1" }],
+    };
+    expect(await tool(owner, "edit_file", cycle)).toEndWith(
+        "\n\nSaved, but what it computes has problems (render_note shows them in place):\n- Share: cycle: Share → Share",
+    );
+    await tool(owner, "edit_file", {
+        path: "/Bestiary/Ledger.md",
+        edits: [{ oldText: "Share = Share + 1", newText: "Share = perHead(2)" }],
+    });
+});
+
 test("write_file refuses a vars block that does not read, or that names a property", async () => {
     const refused = (content: string) => failure(owner, "write_file", { path: "/Bestiary/Draft.md", content });
     expect(await refused("---\nGold: 1\n---\n```vars\nGold = 2\n```")).toEqual({
