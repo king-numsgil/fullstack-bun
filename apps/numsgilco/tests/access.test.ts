@@ -353,6 +353,28 @@ test("queries list only the notes the reader may see, in notes and in the space'
     expect(await described(other)).toContain(">Public lore</a>");
 });
 
+test("vars and = values read only the notes the reader may see", async () => {
+    await create("Hoard", { visibility: "private", body: "```vars\nGold = 1000\n```" });
+    await create("Purse", { visibility: "members", body: "```vars\nGold = 7\n```" });
+    const body = [
+        "Hoard `= [[Hoard]].Gold`, purse `= [[Purse]].Gold`.",
+        "",
+        "```vars",
+        "Total = default([[Hoard]].Gold, 0) + [[Purse]].Gold",
+        "```",
+    ].join("\n");
+    await create("Sums", { visibility: "members", body });
+    const html = async (user: TestUser) => (await as<Note>(user, "notes.get", { noteId: ids.Sums })).html;
+    const owners = await html(owner);
+    expect(owners).toContain('Hoard <span class="md-value">1000</span>, purse <span class="md-value">7</span>');
+    expect(owners).toContain("<td>1007</td>");
+    const readers = await html(reader);
+    expect(readers).toContain(
+        'Hoard <span class="md-value md-value-empty">—</span>, purse <span class="md-value">7</span>',
+    );
+    expect(readers).toContain("<td>7</td>");
+});
+
 test("a site admin has no say in someone else's space", async () => {
     const { setRole } = await import("@numsgil/framework/db");
     expect(await setRole(database.db, outsider.username, "admin")).toBe(true);

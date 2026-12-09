@@ -17,4 +17,7 @@ export const CONTAINERS: readonly ConstructName[] = [
 ];
 
 /** Named fences (```` ```name ````). */
-export const FENCES: readonly ConstructName[] = [{ name: "query", detail: "notes found by a Dataview-like query" }];
+export const FENCES: readonly ConstructName[] = [
+    { name: "query", detail: "notes found by a Dataview-like query" },
+    { name: "vars", detail: "named values and functions, read like properties" },
+];

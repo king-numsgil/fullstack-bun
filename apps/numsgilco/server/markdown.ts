@@ -4,13 +4,14 @@
 // comes out escaped: raw HTML is off, and links and images keep safe addresses only.
 import temml from "temml";
 import { findBlocks } from "@/app/markdown/blocks.ts";
+import { replaceInlineValues } from "@/app/markdown/inline-values.ts";
 import { extractMath, type MathRange } from "@/app/markdown/math.ts";
 import { isRulesTarget, rulesHref, rulesLookup, rulesTarget, type RulesTarget } from "@/app/markdown/rules-links.ts";
 import { attachmentBlock, attachmentInline, sizeNote, type Attachment, type Attachments } from "./attachments.ts";
 import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
 import type { BlockContext } from "./blocks/types.ts";
 import { highlight } from "./highlight.ts";
-import type { QueryResults } from "./query/run.ts";
+import type { QueryResults, ValueOutcome, ValueResults } from "./query/run.ts";
 import type { RulesEntries, RulesEntry } from "./rules/links.ts";
 
 /**
@@ -20,6 +21,8 @@ import type { RulesEntries, RulesEntry } from "./rules/links.ts";
 export interface RenderData {
     /** The outcomes of its ```query blocks, by source. */
     queries?: QueryResults;
+    /** What its `= values` and ```vars blocks compute, by source. */
+    values?: ValueResults;
     /** The attachments it names, by address. */
     attachments?: Attachments;
     /** The rules entries it links to or embeds, by `rulesLookup` (server/rules/links.ts). */
@@ -275,7 +278,13 @@ export function renderMarkdown(
     data: RenderData = {},
 ): string {
     const queries = data.queries ?? new Map();
-    const found: Found = { resolve, attachments: data.attachments ?? new Map(), rules: data.rules ?? new Map() };
+    const vars = data.values?.vars ?? new Map();
+    const found: Found = {
+        resolve,
+        attachments: data.attachments ?? new Map(),
+        rules: data.rules ?? new Map(),
+        values: data.values?.inline ?? new Map(),
+    };
     const run = crypto.randomUUID().slice(0, 8);
     let ids = 0;
 
@@ -294,6 +303,7 @@ export function renderMarkdown(
             blocks: (markdown) => findBlocks(markdown, FENCE_NAMES),
             id: (prefix) => `${prefix}-${run}-${++ids}`,
             query: (source) => queries.get(source),
+            vars: (content) => vars.get(content),
         };
         // Letters and digits only, so Markdown leaves the token alone.
         const nonce = crypto.randomUUID().replaceAll("-", "");
@@ -318,11 +328,22 @@ export function renderMarkdown(
 /** A fenced code block as Bun.markdown writes it: its language, then its escaped text. */
 const CODE_BLOCK = /<pre><code(?: class="language-([^"]*)")?>([\s\S]*?)<\/code><\/pre>/g;
 
-/** What renderPlain looks [[links]], attachments and the rules up in. */
+/** What renderPlain looks [[links]], attachments, the rules and `= values` up in. */
 interface Found {
     resolve: (title: string) => LinkTarget | null;
     attachments: Attachments;
     rules: RulesEntries;
+    values: ReadonlyMap<string, ValueOutcome>;
+}
+
+/** A `= value` in the text: its value (a dash when it has none), or the code as written, marked, with its mistake. */
+function valueHtml(source: string, outcome: ValueOutcome): string {
+    if (!outcome.ok) {
+        return `<code class="md-value-error" title="${escapeAttribute(outcome.error)}">= ${escapeText(source)}</code>`;
+    }
+    return outcome.text === ""
+        ? `<span class="md-value md-value-empty">—</span>`
+        : `<span class="md-value">${escapeText(outcome.text)}</span>`;
 }
 
 /** A link to the rules that names no entry, or a kind the rules do not have: its text, unlinked. */
@@ -357,7 +378,7 @@ function findEntry(rules: RulesEntries, target: string): RulesEntry | undefined 
 }
 
 /** Markdown with [[links]], math, attachments and colored code, without blocks. */
-function renderPlain(body: string, { resolve, attachments, rules }: Found): string {
+function renderPlain(body: string, { resolve, attachments, rules, values }: Found): string {
     // A token no note can contain: letters and digits only, so Markdown leaves it alone.
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const token = (n: number) => `MATHx${nonce}x${n}x`;
@@ -368,7 +389,13 @@ function renderPlain(body: string, { resolve, attachments, rules }: Found): stri
     const math = extracted.math;
     // Embeds of the rules, likewise: the entry when alone in its paragraph, else a link.
     const prepared = prepareRules(extracted.text, rules, (n) => `RULESx${nonce}x${n}x`);
-    const text = prepared.text;
+    // `= values` computed before rendering: each becomes a token, then its value. Those not
+    // computed (no data) stay code.
+    const shown: string[] = [];
+    const text = replaceInlineValues(prepared.text, (source, whole) => {
+        const outcome = values.get(source);
+        return outcome ? `VALUEx${nonce}x${shown.push(valueHtml(source, outcome)) - 1}x` : whole;
+    });
     const pattern = new RegExp(`MATHx${nonce}x(\\d+)x`, "g");
     // Math in an attribute (an image's alt, a link's address) goes back to its TeX: MathML
     // only belongs in text.
@@ -480,10 +507,12 @@ function renderPlain(body: string, { resolve, attachments, rules }: Found): stri
             },
         );
 
-    return html.replace(pattern, (whole, n: string) => {
-        const piece = math[Number(n)];
-        return piece ? renderMath(piece) : whole;
-    });
+    return html
+        .replace(pattern, (whole, n: string) => {
+            const piece = math[Number(n)];
+            return piece ? renderMath(piece) : whole;
+        })
+        .replace(new RegExp(`VALUEx${nonce}x(\\d+)x`, "g"), (whole, n: string) => shown[Number(n)] ?? whole);
 }
 
 const escapeAttribute = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);

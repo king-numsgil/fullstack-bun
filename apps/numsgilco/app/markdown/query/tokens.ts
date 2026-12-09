@@ -71,6 +71,13 @@ export function tokenize(source: string): Token[] {
             i += op[0].length;
             continue;
         }
+        // `[[Snik]].Faction`, `[[Physics]].drag(v)`: a dot right after a link reaches into the note.
+        const previous = tokens.at(-1);
+        if (char === "." && previous?.kind === "link" && previous.end === i) {
+            push("punct", ".", i, 1);
+            i++;
+            continue;
+        }
         if ("(),-".includes(char)) {
             push("punct", char, i, 1);
             i++;

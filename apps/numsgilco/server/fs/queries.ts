@@ -1,25 +1,34 @@
 // The query tools, for the MCP endpoint: render_note (a note as a reader sees it: its
-// Markdown with each ```query block replaced by its results, and each embedded rules entry
-// by its text) and query_notes (one query,
+// Markdown with each ```query block replaced by its results, each ```vars block by its values,
+// each `= value` by its value, and each embedded rules entry by its text) and query_notes (one query,
 // run in a space or in a note, which it then reads as `this`). Results are Markdown tables
 // whose first column is each note's file path, so the model can read_file any row.
 import type { SQL } from "bun";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { findBlocks, type Block } from "@/app/markdown/blocks.ts";
+import { replaceInlineValues } from "@/app/markdown/inline-values.ts";
 import { expandRulesEmbeds } from "../markdown.ts";
 import { notes } from "../notes.ts";
 import { loadRulesEntries } from "../rules/links.ts";
-import type { QueryContext, QueryResult } from "../query/evaluate.ts";
+import type { QueryResult } from "../query/evaluate.ts";
 import { loadQueryNotes } from "../query/load.ts";
-import { evaluateQuery, selfNote, type QueryOutcome } from "../query/run.ts";
+import {
+    evaluateQuery,
+    runBody,
+    selfNote,
+    type QueryOutcome,
+    type ValueOutcome,
+    type VarsOutcome,
+} from "../query/run.ts";
 import { locate, type SpaceTree } from "./paths.ts";
 import type { ToolText } from "./tools.ts";
 
 /** Past this many rows, a result says how many it left out: a query without `limit` lists a whole space. */
 export const MAX_ROWS = 200;
 
-const QUERY_FENCE: ReadonlySet<string> = new Set(["query"]);
+/** The fences render_note replaces with what they compute. */
+const COMPUTED_FENCES: ReadonlySet<string> = new Set(["query", "vars"]);
 /** As deep as the renderer goes (server/markdown.ts). */
 const MAX_DEPTH = 8;
 
@@ -55,14 +64,43 @@ export function resultTable(result: QueryResult, tree: SpaceTree): string {
 }
 
 /** What a query block becomes: its results, or its mistake. */
-function outcomeText(outcome: QueryOutcome, tree: SpaceTree): string {
+function outcomeText(outcome: QueryOutcome | undefined, tree: SpaceTree): string {
+    if (!outcome) return "This query was not run.";
     return outcome.ok ? resultTable(outcome.result, tree) : `This query has a mistake: ${outcome.error}`;
 }
 
-/** `source` with each query block (in containers and callouts too) replaced by what it gives. */
-function withResults(source: string, run: (query: string) => string, depth = 0): string {
+/** What a ```vars block becomes: a table of its names, formulas and values, then its mistakes. */
+export function varsTable(outcome: VarsOutcome | undefined): string {
+    if (!outcome) return "This vars block was not computed.";
+    const lines: string[] = [];
+    if (outcome.rows.length > 0) {
+        lines.push("| Name | Formula | Value |", "| --- | --- | --- |");
+        for (const row of outcome.rows) {
+            const value = row.error !== null ? `(${row.error})` : row.value === null ? "function" : row.value || "—";
+            lines.push(`| ${[row.label, `\`${row.formula}\``, value].map(cell).join(" | ")} |`);
+        }
+    }
+    for (const mistake of outcome.mistakes) {
+        if (lines.length > 0) lines.push("");
+        lines.push(`This vars block has a mistake: ${mistake}`);
+    }
+    return lines.join("\n");
+}
+
+/** A `= value` in the text: its value (a dash when it has none), or the code as written and its mistake. */
+function valueText(whole: string, outcome: ValueOutcome | undefined): string {
+    if (!outcome) return whole;
+    if (!outcome.ok) return `${whole} (this value has a mistake: ${outcome.error})`;
+    return outcome.text === "" ? "—" : outcome.text;
+}
+
+/**
+ * `source` with each query block and ```vars block (in containers and callouts too) replaced
+ * by what it gives: `run` gets the block's fence name and content.
+ */
+function withResults(source: string, run: (name: string, content: string) => string, depth = 0): string {
     if (depth > MAX_DEPTH) return source;
-    const blocks = findBlocks(source, QUERY_FENCE);
+    const blocks = findBlocks(source, COMPUTED_FENCES);
     let out = "";
     let at = 0;
     for (const block of blocks) {
@@ -72,11 +110,11 @@ function withResults(source: string, run: (query: string) => string, depth = 0):
     return out + source.slice(at);
 }
 
-function rewrite(source: string, block: Block, run: (query: string) => string, depth: number): string {
+function rewrite(source: string, block: Block, run: (name: string, content: string) => string, depth: number): string {
     const written = source.slice(block.from, block.to);
     if (block.kind === "fence") {
-        // Its results in its place, as on the note's page; read_file has the query as written.
-        return run(block.content);
+        // Its results in its place, as on the note's page; read_file has the block as written.
+        return run(block.name, block.content);
     }
     const inner = withResults(block.content, run, depth + 1);
     if (inner === block.content) return written;
@@ -99,13 +137,16 @@ export const queryTools = {
                 `"${path}" is ${found.kind === "root" ? "the root" : "a space"}, not a note: list it with list_directory`,
             );
         }
-        // For readers, links to notes they cannot see are already plain text.
+        // For readers, links to notes they cannot see are already plain text (not in code, where
+        // queries, vars and values are, so those read the notes as written).
         const note = await notes.source(db, viewer, found.note.id);
         let text = note.body;
-        if (text.includes("```")) {
-            const all = await loadQueryNotes(db, viewer, note.spaceId);
-            const context: QueryContext = { notes: all, self: selfNote(all, { id: note.id }) };
-            text = withResults(text, (query) => outcomeText(evaluateQuery(query, context), found.tree));
+        if (text.includes("`") || text.includes("~~~")) {
+            const { queries, values } = await runBody(db, viewer, note.spaceId, { id: note.id }, note.body);
+            text = replaceInlineValues(text, (source, whole) => valueText(whole, values.inline.get(source)));
+            text = withResults(text, (name, content) =>
+                name === "vars" ? varsTable(values.vars.get(content)) : outcomeText(queries.get(content), found.tree),
+            );
         }
         // Embedded rules entries show their text, as on the page.
         if (text.includes("![[")) {

@@ -5,7 +5,7 @@ import * as z from "zod";
 import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { hideLinks, linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
-import { propertyNameProblem } from "@/app/markdown/query.ts";
+import { propertyNameProblem, varsProblems } from "@/app/markdown/query.ts";
 import type { QuerySelf } from "./query/run.ts";
 import { loadRenderData } from "./render.ts";
 import {
@@ -121,19 +121,29 @@ const properties = z
     })
     .transform((list) => list.filter((p) => p.key !== ""));
 
-/** Everything a note's editor form sends. */
-export const noteFields = z.object({
-    title,
-    body: z.string().max(500_000),
-    parentId: noteId.nullable(),
-    tags,
-    properties,
-    visibility: z.enum(VISIBILITIES),
-    /** The readers a `shared` note is shared with; ignored for other visibilities. */
-    sharedWith: z.array(z.number().int()),
-    /** An image uploaded into the same space (`files`); left out means none. */
-    portraitId: ulidSchema.nullable().default(null),
-});
+/**
+ * Everything a note's editor form sends. Its ```vars blocks must read (app/markdown/query/vars.ts):
+ * no mistakes, no name that is also a property's, no call to a function the note lacks.
+ */
+export const noteFields = z
+    .object({
+        title,
+        body: z.string().max(500_000),
+        parentId: noteId.nullable(),
+        tags,
+        properties,
+        visibility: z.enum(VISIBILITIES),
+        /** The readers a `shared` note is shared with; ignored for other visibilities. */
+        sharedWith: z.array(z.number().int()),
+        /** An image uploaded into the same space (`files`); left out means none. */
+        portraitId: ulidSchema.nullable().default(null),
+    })
+    .superRefine((fields, ctx) => {
+        const names = fields.properties.map((property) => property.key);
+        for (const problem of varsProblems(fields.body, names)) {
+            ctx.addIssue({ code: "custom", message: problem, path: ["body"] });
+        }
+    });
 export type NoteFields = z.output<typeof noteFields>;
 
 const conflict = (title: string) => new RpcError("CONFLICT", `A note called "${title}" already exists in this space`);

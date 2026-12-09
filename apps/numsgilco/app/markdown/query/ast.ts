@@ -24,7 +24,14 @@ export type Expression =
     | { kind: "literal"; value: string | number | boolean }
     /** A property by name, or with `file`, what the app knows of the note (`file.title`). */
     | { kind: "field"; of: FieldOf; name: string; file: boolean }
+    /** A function of the language (functions.ts), by its lowercase name. */
     | { kind: "call"; name: string; args: Expression[] }
+    /**
+     * A function a note defines in a ```vars block (vars.ts): `drag(v)` is the note the
+     * expression is in (`this`), `[[Physics]].drag(v)` or `Owner.drag(v)` the note a value names.
+     * `line` and `column` say where it is written, for the mistake when there is no such function.
+     */
+    | { kind: "apply"; of: FieldOf; name: string; args: Expression[]; line: number; column: number }
     | { kind: "negate"; operand: Expression }
     | { kind: "arithmetic"; op: Arithmetic; left: Expression; right: Expression }
     | { kind: "compare"; op: Operator; left: Expression; right: Expression }
@@ -54,10 +61,11 @@ export interface Query {
 /** A mistake in a query, with where it is (1-based). */
 export class QueryError extends Error {
     constructor(
-        message: string,
+        /** What is wrong, without where. */
+        readonly detail: string,
         readonly line: number,
         readonly column: number,
     ) {
-        super(`Line ${line}, column ${column}: ${message}`);
+        super(`Line ${line}, column ${column}: ${detail}`);
     }
 }

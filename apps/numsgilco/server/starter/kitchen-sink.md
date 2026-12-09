@@ -110,6 +110,22 @@ list Reading
 where Reading >= this.MinReading
 ```
 
+## Values and functions
+
+A `vars` block names values and functions, computed in the note, one per line. A value reads like a property, in
+this note's queries and from other notes (`[[Kitchen sink]].Seconds`); a function runs here with what it is given,
+and other notes call it as `[[Kitchen sink]].perMinute(...)`.
+
+```vars
+// The guide's reading time, in seconds.
+Seconds = [[Start here]].Reading * 60
+perMinute(words) = words / [[Start here]].Reading
+Pace = perMinute(600)
+```
+
+Code that starts with `=` shows a value in the text: the guide takes `= Seconds` seconds to read, at `= Pace` words
+a minute.
+
 ## Pathfinder rules
 
 A link to an entry of the rules shows its name: [[spell:fireball]], [[feat:Power Attack|a label]]. An embed alone

@@ -55,8 +55,9 @@ something of the proxy.
   `frontmatter.ts`). The procedures are `app/routes/api/(authed)/fs/`, named like the reference filesystem server's
   tools, each field `.describe()`d for the model; `tests/fs.test.ts` covers them over HTTP, `tests/mcp.test.ts`
   over MCP. Their answers are `{ text }` for a model, and changes add the `spaceId` they touched.
-  Two tools of our own beside them, in `queries.ts`: `render_note` (a note's Markdown, each ```query block replaced
-  by its results, as on its page) and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown
+  Two tools of our own beside them, in `queries.ts`: `render_note` (a note's Markdown, each ` ```query ` block
+  replaced by its results, each ` ```vars ` block by its table and each `` `= value` `` by its value, as on its page)
+  and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown
   tables whose first column is each note's path (so `read_file` can follow), capped at `MAX_ROWS`; they reuse the
   query layers (load, `evaluateQuery`), never the HTML. Tests: `tests/fs-queries.test.ts`.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
@@ -111,22 +112,36 @@ something of the proxy.
   **updated in the same commit as any change to the language, its matching or its outputs**). Layers, each usable
   alone (an `evaluate(space, query)` MCP tool is meant to reuse all but the HTML):
     - parse: `app/markdown/query.ts` (shared, the editor's completion too), the entry for `query/`: `ast.ts` (what a
-      parsed query is; columns, `where` and `sort` are all `Expression`s), `tokens.ts`, `parse.ts`, `fields.ts`
-      (`file.` names, and `PROPERTY_NAME`, the rule `noteFields` enforces on save), `functions.ts` (names and
-      arguments; `server/query/functions.ts` runs them, and a test keeps the two lists equal);
-    - load: `server/query/load.ts`, the space's notes through `notesVisibleTo`, one read; everything after is in memory;
+      parsed query is; columns, `where` and `sort` are all `Expression`s), `tokens.ts`, `parse.ts`
+      (`expressionParser` is shared by queries, vars and `parseExpression`), `fields.ts` (`file.` names, and
+      `PROPERTY_NAME`, the rule `noteFields` enforces on save), `functions.ts` (names and arguments;
+      `server/query/functions.ts` runs them, and a test keeps the two lists equal), `vars.ts` (` ```vars ` blocks:
+      `parseVars`, `noteVars` for a body, `checkCalls`, and `varsProblems`, what saving refuses, in the editor and
+      `noteFields` alike). `app/markdown/inline-values.ts` finds `` `= expression` `` code spans outside fences;
+    - load: `server/query/load.ts`, the space's notes through `notesVisibleTo`, one read; a body comes along only
+      when it may hold a ` ```vars ` block, parsed into `QueryNote.vars`; everything after is in memory;
     - execute: `server/query/evaluate.ts`, a `Query` over a `QueryContext` (the notes, and `this`) to a `QueryResult`,
-      rows of text cells; `values.ts` (what values are, how they compare), `fields.ts` (`QueryNote`, `file.` values,
-      properties written twice as lists), `sources.ts` (`from`);
-    - run: `server/query/run.ts`, `evaluateQuery(source, context)` (a mistake is an outcome, never a throw) and
-      `runQueries` for a body before it renders (through `loadRenderData`, whose `QuerySelf` is `this`: the stored
-      note, the editor's form in Preview, an old version in History);
-    - show: `server/query/outputs.ts`, list, table and cards from a result (a new output kind is an entry there).
+      rows of text cells, and single values (`evaluateInNote`, `definedValue`); `values.ts` (what values are, how they
+      compare), `fields.ts` (`QueryNote`, `file.` values, properties written twice as lists), `sources.ts` (`from`);
+    - run: `server/query/run.ts`, `evaluateQuery`, `evaluateValue`, `evaluateVars` (a mistake is an outcome, never a
+      throw) and `runBody`, everything a body computes before it renders, over one load and one context (through
+      `loadRenderData`, whose `QuerySelf` is `this`: the stored note, the editor's form in Preview, an old version in
+      History; its vars come from the body being rendered);
+    - show: `server/query/outputs.ts`, list, table and cards from a result (a new output kind is an entry there);
+      `server/blocks/vars.ts` the vars table; `= values` in `renderPlain` (`server/markdown.ts`).
 
     Queries never list the note they are in; results stay live because those procedures follow the space's tag.
     Properties are text: `<` and `>` compare two numbers, two dates or two texts, never a mix; arithmetic reads text
     that looks like a number as one. Nothing in a query throws at run time: what cannot be computed is null, an empty
     cell. No regular expressions: a pattern from a note would run on the server, where one slow pattern blocks it.
+
+    **Vars are code anyone with edit rights writes and every reader runs**, on the server, with no sandbox: the
+    language is the sandbox. Keep it so: no loops, no I/O, nothing that reaches beyond the context's notes. What
+    keeps a note from running away is in `evaluate.ts`: a value or function on the evaluation stack twice is a
+    cycle (cached as a failure: it fails the same way wherever it is asked), `MAX_DEPTH`, `MAX_STEPS` per context
+    (a note built to exhaust it costs about 160 ms per render, measured 2026-12-09) and `MAX_TEXT`. A new function
+    that can grow a value (a list, a text) must stay under them. A value is computed once per context, per note
+    object (`this` in Preview is not the stored note).
 
 - The note editor (`app/routes/spaces/[spaceId]/_parts/`): `note-editor.tsx` (the form, laid out like the note's
   page, with a sticky bar: the view, Insert, Attach, Cancel and Save), `insert-menu.tsx` (a `popover`),

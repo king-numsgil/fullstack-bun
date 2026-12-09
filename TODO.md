@@ -116,7 +116,16 @@ spellbook import. Left:
     - Each render with a query loads the space's visible notes (one query per render): fine at a person's scale,
       worth caching or narrowing in SQL if spaces get big.
     - `from [[Note]]` is the tree, not Dataview's "notes linking to it"; a `links([[Note]])` source could add that.
-    - Scripting (DataviewJS-like) in a sandbox, QuickJS-ng or similar: the user's idea, later.
+    - **Widgets on vars** (the user's roadmap, from their dv-widgets Obsidian plugin in `F:\Programming\obsidian-plugins`):
+      knobs, sliders, toggles and selects bound to a property, plots of a function over a range, progress meters and
+      stat tiles, bars and a kanban of notes. Inputs need the constructs with browser code (above): a
+      knob's release would re-render on the server with the property overridden, as Preview does with the form, and
+      saving writes the property (properties are the only state). Bars and a read-only kanban are query outputs and
+      need no browser code.
+    - Renaming a note does not rewrite `[[links]]` in code: a `from [[Note]]` query, a vars block, a `= value`.
+    - The editor does not complete or highlight inside vars blocks and `= values` (as with queries).
+    - Each render loads the space's notes again, vars bodies included; a note's vars are parsed on every load
+      (cacheable by id and version if spaces get big).
 - **Code**: the editor does not color code inside fences (the rendered note does); languages without a Lezer
   grammar stay plain (`server/highlight.ts`); a text file over 256 KB shows as a card, not code.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.

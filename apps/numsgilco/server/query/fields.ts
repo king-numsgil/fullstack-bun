@@ -1,5 +1,5 @@
 // A note as queries see it, and what its fields hold.
-import { fieldKey } from "@/app/markdown/query.ts";
+import { fieldKey, type Definition } from "@/app/markdown/query.ts";
 import type { Ulid } from "../ulid.ts";
 import type { Value } from "./values.ts";
 
@@ -17,6 +17,8 @@ export interface QueryNote {
     href: string;
     /** The username of who created it, if they still have an account. */
     owner: string | null;
+    /** What its ```vars blocks define, by key (`noteVars`); left out when it has none. */
+    vars?: ReadonlyMap<string, Definition>;
 }
 
 /**

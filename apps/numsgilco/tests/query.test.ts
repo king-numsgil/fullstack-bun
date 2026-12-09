@@ -125,8 +125,15 @@ test("mistakes say what and where", () => {
     expect(mistake('list where Class = "Fighter')).toBe("Line 1, column 20: This text has no closing quote");
     expect(mistake("from #x\ntable Class")).toBe('Line 2, column 1: "table" goes first, before the clauses');
     expect(mistake("list where (Level > 3")).toBe('Line 1, column 22: Expected ")"');
-    // Functions: known by name, with the right number of arguments.
-    expect(mistake("table frobnicate(Level)")).toBe('Line 1, column 7: No function "frobnicate"');
+    // Functions: known by name, with the right number of arguments. A name the language does not
+    // have is the note's own (a ```vars function), checked when the query runs (tests/vars.test.ts).
+    expect(evaluateQuery("table frobnicate(Level)", { notes: NOTES, self: null })).toEqual({
+        ok: false,
+        error: 'Line 1, column 7: No function "frobnicate"',
+    });
+    expect(mistake("table Owner.round(Level)")).toBe(
+        "Line 1, column 7: round is a function of the language, not of a note: write round(...) alone",
+    );
     expect(mistake("table round()")).toBe("Line 1, column 7: round takes 1 to 2 arguments, found 0");
     expect(mistake("table lower(a, b)")).toBe("Line 1, column 7: lower takes 1 argument, found 2");
     expect(mistake("table min()")).toBe("Line 1, column 7: min takes at least 1 argument, found 0");

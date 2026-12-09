@@ -5,13 +5,13 @@ import type { SQL } from "bun";
 import type { SessionUser } from "@numsgil/framework/server";
 import { loadAttachments } from "./attachments.ts";
 import type { RenderData } from "./markdown.ts";
-import { runQueries, type QuerySelf } from "./query/run.ts";
+import { runBody, type QuerySelf } from "./query/run.ts";
 import { loadRulesEntries } from "./rules/links.ts";
 import type { Ulid } from "./ulid.ts";
 
 /**
  * `body`'s data for `viewer`, in `spaceId`; `self` is the note it is, if any: its queries leave
- * it out, and read it as `this`.
+ * it out, and read it as `this`; its `= values` and ```vars are computed in it.
  */
 export async function loadRenderData(
     db: SQL,
@@ -20,10 +20,10 @@ export async function loadRenderData(
     self: QuerySelf | null,
     body: string,
 ): Promise<Required<RenderData>> {
-    const [queries, attachments, rules] = await Promise.all([
-        runQueries(db, viewer, spaceId, self, body),
+    const [computed, attachments, rules] = await Promise.all([
+        runBody(db, viewer, spaceId, self, body),
         loadAttachments(db, spaceId, body),
         loadRulesEntries(db, body),
     ]);
-    return { queries, attachments, rules };
+    return { queries: computed.queries, values: computed.values, attachments, rules };
 }

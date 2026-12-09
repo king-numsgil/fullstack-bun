@@ -273,6 +273,7 @@ sort Owner.Rank
 - Only notes the reader may read: one they cannot see gives nothing, as a missing note does.
 - A list follows each of its items: with two `Ally` lines, `Ally.Level` is both levels, `sum(Ally.Level)` their sum.
 - Chains work: `Owner.Ally.Class`.
+- A link leads there too, with no property in between: `[[Snik]].Faction`, `[[Snik]].file.title`.
 
 ### this
 
@@ -283,8 +284,8 @@ where Level >= this.MinLevel and Price <= this.Budget
 ```
 
 It is how a query takes a setting without being edited: change the note's property, and its query follows. In the
-editor's Preview, `this` is the form as it stands, saved or not. In a space's description, there is no `this`: its
-fields are missing.
+editor's Preview, `this` is the form as it stands, saved or not (its vars blocks included). In a space's
+description, there is no `this`: its fields are missing.
 
 ## sort
 
@@ -314,10 +315,64 @@ At most that many notes, after sorting. A whole number.
 A query that cannot be read shows its mistake in place of the result, with where it is:
 `Line 2, column 11: Expected a #tag or a [[note]], found "nowhere"`. The rest of the note renders as usual.
 
+## Values and functions: vars
+
+A ` ```vars ` block names values and functions of its note, one per line, each written in the same expressions as
+queries:
+
+````markdown
+```vars
+// Anything after // on its own line is a comment.
+Encumbrance = Gold / Weight
+Speed = choice(Encumbrance > 20, 20, 30)
+drag(v, cd) =
+    0.5 * 1.225 * pow(v, 2) * cd
+```
+````
+
+- **A line that starts with a space or a tab continues** the definition above it.
+- **A value reads like a property**, everywhere: `Speed` in the note's queries, `Owner.Speed` and
+  `[[Snik]].Speed` from other notes, `this.Speed` in its own note's queries, in `where` and `sort` too.
+- **It is computed in its own note**: the bare names in it are that note's properties and values, `this` is that
+  note. `Owner.Speed` is Snik's Speed as Snik's note computes it.
+- **A function** takes what it is given: `drag(10, 0.3)` in its own note (in its vars and its queries),
+  `[[Physics]].drag(10, 0.3)` or `Owner.drag(10, 0.3)` from any note. Its body sees its arguments (which hide fields
+  of the same name) and its own note, nothing else: a note of formulas is a library.
+- **Names** are letters and digits, starting with a letter, and ignore case, like properties'. A name cannot be a
+  word of the language (`from`, `and`, `this`, `file`...), a function of the language (`round`) or one of the note's
+  properties: a property is what the note stores, a value what it computes.
+- **Several blocks** in a note, in callouts and containers too, all count; a name defined twice is a mistake.
+- **Saving refuses** a block that cannot be read, a name that is also a property's, and a call to a function of its
+  own note that does not exist or takes other arguments. Calls into other notes are only known when they run: a
+  wrong one gives nothing.
+- **On the page**, the block is a table: each name, its formula, its value (a function shows "function").
+
+**What cannot be computed gives nothing**, as everywhere in queries, and the block's table says why:
+
+- A value that needs itself, through others or not (`a = b + 1`, `b = a + 1`), or a function that calls itself:
+  `cycle: a → b → a`. Everything that needs it gives nothing too.
+- More than 64 values waiting on each other; more than a million steps for a whole page (its queries, values and
+  blocks together): `this takes too long to compute`.
+- Text longer than 100,000 characters.
+
+## Values in the text
+
+Code starting with `=` shows a value where it is written, computed in the note (Dataview's inline queries, written
+the same way):
+
+```markdown
+Snik moves `= Speed` feet a round, and the party holds `= sum([[Party]].Gold)` gold.
+```
+
+- Bare names are the note's properties and values; `this` is the note; its functions are called bare.
+- A value it cannot compute shows a dash. A mistake shows the code, marked, with the mistake on hover.
+- In a space's description there is no note: only links reach values (`= [[Party]].Gold`).
+- Inside a fenced code block, it stays code.
+
 ## Not supported (yet)
 
 Compared with Dataview: no dates as values (`date(today)`, `dur(...)`, `dateformat(...)`), no regular expressions
 (`regextest`, `regexreplace`), no `links([[Note]])` or `file.inlinks` (notes linking to a note), no `flatten`,
-`group by`, `without id` or `task` queries, no inline `Field:: value` fields (properties only), no `-` in `where`
-for "not" (write `not`), no single quotes, no named values inside a query. Scripting (DataviewJS-like, in a
-sandbox) is a later idea.
+`group by`, `without id` or `task` queries, no inline `Field:: value` fields (properties only, and vars), no `-` in
+`where` for "not" (write `not`), no single quotes, no lambdas (functions are named, in vars). No scripting: vars
+cover what it was for, safely.

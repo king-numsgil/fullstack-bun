@@ -1,7 +1,7 @@
 // What a Markdown construct is on the server: a function from its block to HTML. The block
 // syntax is generic (app/markdown/blocks.ts); a construct only decides what its block means.
 import type { Block } from "@/app/markdown/blocks.ts";
-import type { QueryOutcome } from "../query/run.ts";
+import type { QueryOutcome, VarsOutcome } from "../query/run.ts";
 
 export type { Block } from "@/app/markdown/blocks.ts";
 
@@ -17,6 +17,8 @@ export interface BlockContext {
     id(prefix: string): string;
     /** The outcome of a ```query block with this source, run before rendering; undefined if it was not run. */
     query(source: string): QueryOutcome | undefined;
+    /** A ```vars block with this content, computed before rendering; undefined if it was not. */
+    vars(content: string): VarsOutcome | undefined;
 }
 
 /**

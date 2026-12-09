@@ -1,6 +1,6 @@
 // The parser: a query's text to a Query (ast.ts), or a QueryError saying what is wrong and
 // where. Expressions are the same everywhere a value goes: the output's fields, `where`
-// and `sort`.
+// and `sort`, a ```vars block's definitions (vars.ts) and the text's `= values`.
 //
 //   or  <  and  <  not  <  comparisons (= != < <= > >= contains like)  <  + -  <  * / %
 //   <  unary -  <  values: numbers, "text", true, false, #tag, [[note]], fields, calls, (...)
@@ -21,7 +21,7 @@ import { fieldKey, fileFieldKey, isFileField, unknownFileField } from "./fields.
 import { functionNamed } from "./functions.ts";
 import { tokenize, type Token } from "./tokens.ts";
 
-const KEYWORDS = new Set([
+export const KEYWORDS: ReadonlySet<string> = new Set([
     "list",
     "table",
     "cards",
@@ -45,9 +45,19 @@ const KEYWORDS = new Set([
 const CLAUSES = new Set(["from", "where", "sort", "limit"]);
 const DIRECTIONS = new Set(["asc", "desc", "ascending", "descending"]);
 
-const arguments_ = (count: number) => `${count} argument${count === 1 ? "" : "s"}`;
+export const arguments_ = (count: number) => `${count} argument${count === 1 ? "" : "s"}`;
 
-export function parseQuery(source: string): Query {
+/** How many arguments a function takes, as a mistake says it. */
+export function takes(min: number, max: number): string {
+    return min === max
+        ? arguments_(min)
+        : max === Infinity
+          ? `at least ${arguments_(min)}`
+          : `${min} to ${arguments_(max)}`;
+}
+
+/** The parser's pieces over `source`'s tokens: parseQuery, parseExpression and vars.ts build on them. */
+export function expressionParser(source: string) {
     const tokens = tokenize(source);
     let at = 0;
     const peek = (ahead = 0) => tokens[Math.min(at + ahead, tokens.length - 1)]!;
@@ -56,6 +66,7 @@ export function parseQuery(source: string): Query {
         throw new QueryError(message, token.line, token.column);
     };
     const isWord = (word: string, token = peek()) => token.kind === "word" && token.text.toLowerCase() === word;
+    const isPunct = (text: string, token = peek()) => token.kind === "punct" && token.text === text;
     // Output kinds end a clause too, so a misplaced one gets its own message.
     const isClause = (token = peek()) =>
         token.kind === "end" ||
@@ -66,24 +77,20 @@ export function parseQuery(source: string): Query {
         if (next().text !== text) fail(`Expected "${text}"`, tokens[at - 1]);
     };
 
-    const query: Query = { output: "list", columns: [], from: null, where: null, sort: [], limit: null };
-
     // ---------------------------------------------------------------------------------------
     // Fields.
 
-    /** A field written as one word: `Level`, `file.title`, `this.budget`, `owner.faction`. */
-    const fieldPath = (token: Token): Expression => {
+    const segmentsOf = (token: Token) => {
         const segments = token.text.split(".");
         if (segments.some((segment) => segment === "")) fail(`"${token.text}" is not a field name`, token);
-        let of: FieldOf = { kind: "row" };
-        let i = 0;
-        if (segments[0]!.toLowerCase() === "this") {
-            if (segments.length === 1)
-                fail('"this" is the note the query is in: name one of its fields, like this.budget', token);
-            of = { kind: "this" };
-            i = 1;
-        }
+        return segments;
+    };
+
+    /** Fields one after the other, from `start`: `Owner.Faction` is Faction of the note Owner names. */
+    const path = (token: Token, segments: string[], start: FieldOf): Expression => {
+        let of = start;
         let field: Expression | null = null;
+        let i = 0;
         while (i < segments.length) {
             const segment = segments[i]!;
             if (segment.toLowerCase() === "file" && i + 1 < segments.length) {
@@ -98,6 +105,15 @@ export function parseQuery(source: string): Query {
             of = { kind: "value", value: field };
         }
         return field!;
+    };
+
+    /** A field written as one word: `Level`, `file.title`, `this.budget`, `owner.faction`. */
+    const fieldPath = (token: Token): Expression => {
+        const segments = segmentsOf(token);
+        if (segments[0]!.toLowerCase() !== "this") return path(token, segments, { kind: "row" });
+        if (segments.length === 1)
+            fail('"this" is the note the query is in: name one of its fields, like this.budget', token);
+        return path(token, segments.slice(1), { kind: "this" });
     };
 
     /** A field written in double quotes (a column or a sort key that is only that): its name as is. */
@@ -166,7 +182,7 @@ export function parseQuery(source: string): Query {
         }
     };
     const unary = (): Expression => {
-        if (peek().text === "-" && peek().kind === "punct") {
+        if (isPunct("-")) {
             next();
             const operand = unary();
             // -3 is a number, not "3 negated": it reads better in a label, and is the same.
@@ -176,9 +192,8 @@ export function parseQuery(source: string): Query {
         }
         return value();
     };
-    const call = (token: Token): Expression => {
-        const spec = functionNamed(token.text);
-        if (!spec) return fail(`No function "${token.text}"`, token);
+    /** `(a, b, ...)`, after a function's name. */
+    const argumentList = (): Expression[] => {
         expect("(");
         const args: Expression[] = [];
         if (peek().text !== ")") {
@@ -189,20 +204,40 @@ export function parseQuery(source: string): Query {
             }
         }
         expect(")");
-        if (args.length < spec.min || args.length > spec.max) {
-            const takes =
-                spec.min === spec.max
-                    ? arguments_(spec.min)
-                    : spec.max === Infinity
-                      ? `at least ${arguments_(spec.min)}`
-                      : `${spec.min} to ${arguments_(spec.max)}`;
-            fail(`${token.text} takes ${takes}, found ${args.length}`, token);
+        return args;
+    };
+    /**
+     * A call, its name written as `token` (with what comes before it: `Owner.drag`, `this.drag`)
+     * and reached from `start` when it follows a link (`[[Physics]].drag`). A bare name is the
+     * language's function of that name, else one the note defines (a ```vars block).
+     */
+    const call = (token: Token, start: FieldOf | null): Expression => {
+        const segments = segmentsOf(token);
+        const name = segments.at(-1)!;
+        const prefix = segments.slice(0, -1);
+        const spec = functionNamed(name);
+        if (start === null && prefix.length === 0 && spec) {
+            const args = argumentList();
+            if (args.length < spec.min || args.length > spec.max)
+                fail(`${token.text} takes ${takes(spec.min, spec.max)}, found ${args.length}`, token);
+            return { kind: "call", name: name.toLowerCase(), args };
         }
-        return { kind: "call", name: token.text.toLowerCase(), args };
+        if (spec) fail(`${name} is a function of the language, not of a note: write ${name}(...) alone`, token);
+        let of: FieldOf;
+        if (start !== null) of = prefix.length === 0 ? start : { kind: "value", value: path(token, prefix, start) };
+        else if (prefix.length === 0) of = { kind: "this" };
+        else if (prefix[0]!.toLowerCase() !== "this")
+            of = { kind: "value", value: path(token, prefix, { kind: "row" }) };
+        else
+            of =
+                prefix.length === 1
+                    ? { kind: "this" }
+                    : { kind: "value", value: path(token, prefix.slice(1), { kind: "this" }) };
+        return { kind: "apply", of, name, args: argumentList(), line: token.line, column: token.column };
     };
     const value = (): Expression => {
         const token = peek();
-        if (token.text === "(" && token.kind === "punct") {
+        if (isPunct("(")) {
             next();
             const inner = expression();
             expect(")");
@@ -212,6 +247,16 @@ export function parseQuery(source: string): Query {
             next();
             return { kind: "literal", value: Number(token.text) };
         }
+        if (token.kind === "link" && isPunct(".", peek(1))) {
+            // Into the note: `[[Snik]].Faction`, `[[Physics]].drag(v)`.
+            next();
+            next();
+            const member = next();
+            if (member.kind !== "word")
+                fail(`Expected a field or a function after "[[${token.text}]].", found ${describe(member)}`, member);
+            const start: FieldOf = { kind: "value", value: { kind: "literal", value: token.text } };
+            return isPunct("(") ? call(member, start) : path(member, segmentsOf(member), start);
+        }
         if (token.kind === "string" || token.kind === "tag" || token.kind === "link") {
             next();
             return { kind: "literal", value: token.text };
@@ -220,9 +265,9 @@ export function parseQuery(source: string): Query {
             next();
             return { kind: "literal", value: token.text.toLowerCase() === "true" };
         }
-        if (token.kind === "word" && peek(1).text === "(" && peek(1).kind === "punct" && !token.text.includes(".")) {
+        if (token.kind === "word" && isPunct("(", peek(1))) {
             next();
-            return call(token);
+            return call(token, null);
         }
         if (token.kind === "word" && !KEYWORDS.has(token.text.toLowerCase())) {
             next();
@@ -248,8 +293,31 @@ export function parseQuery(source: string): Query {
             return { expression: quotedField(first), written: first.text };
         }
         const parsed = expression();
-        return { expression: parsed, written: source.slice(first.start, tokens[at - 1]!.end).replace(/\s+/g, " ") };
+        return { expression: parsed, written: written(first) };
     };
+
+    /** The source from `first` to the last token read, spaces collapsed. */
+    const written = (first: Token) => source.slice(first.start, tokens[at - 1]!.end).replace(/\s+/g, " ");
+
+    /** Fails unless every token was read. */
+    const end = () => {
+        if (peek().kind !== "end") fail(`Unexpected ${describe(peek())}`);
+    };
+
+    return { peek, next, fail, isWord, isPunct, isClause, describe, expect, expression, item, written, end };
+}
+
+/** One expression, alone: a ```vars definition's right side, a `= value` in the text. */
+export function parseExpression(source: string): Expression {
+    const parser = expressionParser(source);
+    const parsed = parser.expression();
+    parser.end();
+    return parsed;
+}
+
+export function parseQuery(source: string): Query {
+    const { peek, next, fail, isWord, isClause, describe, expect, expression, item } = expressionParser(source);
+    const query: Query = { output: "list", columns: [], from: null, where: null, sort: [], limit: null };
 
     // ---------------------------------------------------------------------------------------
     // The output, and the fields it shows.

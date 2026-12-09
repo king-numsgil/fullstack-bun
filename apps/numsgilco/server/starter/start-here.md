@@ -16,6 +16,9 @@ like. Everything a note can show is in [[Kitchen sink]], a child of this one.
   digits, like `hitPoints`). Queries use both, and can compute with properties (`round(Gold / Weight, 1)`), read
   them from linked notes (`Owner.Faction`) and from their own note (`this.Budget`). A tag on a note's page lists its
   other notes in the sidebar.
+- **Compute** in a `vars` block: values (`Speed = Level * 5`), read like properties everywhere, and functions
+  (`drag(v) = 0.5 * pow(v, 2)`), called from other notes as `[[Physics]].drag(10)`. Code starting with `=` shows a
+  value in the text.
 
 ## Who sees what
 

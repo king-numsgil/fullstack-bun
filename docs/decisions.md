@@ -379,6 +379,24 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
   Maths beyond Dataview's (2026-12-09, the user's call, taken from their dv-widgets Obsidian plugin): `sqrt`, `pow`,
   `exp`, `ln`, `log`, `log10`, trigonometry in radians, `pi()`. What has no real answer (`sqrt(-1)`, `ln(0)`) is
   empty like the rest, not NaN.
+- **Vars instead of scripting** (2026-12-09, the user's call): no sandboxed JavaScript. A sandbox safe enough for
+  anyone's code on the droplet is a project of its own, and the user's dv-widgets plugin already gave them what
+  they wanted from scripting (named values, pure functions, exporting) without one. So the query language grew
+  those, and stays the sandbox: no loops, no I/O, cycles refused, a budget of steps, a depth and a text length
+  (the numbers in `apps/numsgilco/CLAUDE.md`). The shape, each the user's choice or agreed with them:
+    - **Vars blocks** (` ```vars `) in the body, not computed properties in the rail: properties stay the only stored state
+      (the widgets to come write them). One definition per line, `name = expr` or `name(a, b) = expr`.
+    - **A value reads like a property**, with no `widget()` as the plugin needed (Dataview owned its language).
+      A name cannot also be a property of its note, so the two never compete; saving refuses it.
+    - **Computed in its own note** (the plugin's rule): `Owner.Speed` is Snik's Speed as Snik computes it. A
+      function's body sees its arguments and its note only, so any note is a library: `[[Physics]].drag(v)` from
+      anywhere (over the plugin's `call("drag", [[Physics]], v)`), `drag(v)` in its own note.
+    - **A mistake refuses the save** (like a bad property name) rather than showing on the page as a query's does,
+      and so does a call to a function of the same note that does not exist; calls into other notes give nothing
+      when wrong, being known only when they run.
+    - **`= expression` in backticks** shows a value in the text: Dataview's inline syntax, so it reads the same in
+      Obsidian.
+    - **Failures** (cycles, limits) give nothing, as everywhere in queries, and a vars block's table says why.
 - **The owner can delete a whole space, and only a person can** (2026-12-08, the user's call): everything goes at
   once, history, trash and stored files included, behind a loud confirmation (what goes, counted; the space's name
   typed exactly; the server checks the name again). It is a plain route, not a procedure, so no MCP client can

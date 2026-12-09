@@ -81,6 +81,15 @@ test("the starter notes render: links resolve, the query finds the guide", async
     expect(sink).toContain(row(["3", "180", "GUIDE", "10", "short"]));
     expect(sink).toContain(row(["Kitchen sink", "example"]));
     expect(sink).toContain('>Start here</a> <span class="md-query-values">3</span></li>');
+    // Its vars block and the values in its text: the guide's Reading is 3.
+    expect(sink).not.toContain("This vars block");
+    expect(sink).not.toContain("md-value-error");
+    expect(sink).toContain(
+        '<tr><th scope="row">Seconds</th><td><code>[[Start here]].Reading * 60</code></td><td>180</td></tr>',
+    );
+    expect(sink).toContain(
+        'takes <span class="md-value">180</span> seconds to read, at <span class="md-value">200</span> words',
+    );
 
     const guide = await html("Start here");
     expect(guide).toContain("<math");

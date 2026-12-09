@@ -84,6 +84,71 @@ beforeAll(async () => {
         await tool(owner, "write_file", { path: `/Bestiary/${title}.md`, content: `---\n${front}\n---\n${title}.` });
     }
     await tool(owner, "write_file", { path: "/Bestiary/Index.md", content: INDEX });
+    for (const [title, visibility, body] of [
+        ["Physics", "members", ["```vars", "Rho = 1.225", "drag(v, cd) = 0.5 * Rho * pow(v, 2) * cd", "```"]],
+        ["Vault", "private", ["```vars", "Hoard = 1000", "```"]],
+        ["Ledger", "members", LEDGER],
+    ] as const) {
+        const content = [`---\nvisibility: ${visibility}\n---`, ...body].join("\n");
+        await tool(owner, "write_file", { path: `/Bestiary/${title}.md`, content });
+    }
+});
+
+const LEDGER = [
+    "Trolls carry `= [[Trolls]].Gold` gold; drag at 10 m/s is `= [[Physics]].drag(10, 1)`. Hoard: `= [[Vault]].Hoard`.",
+    "",
+    "```vars",
+    "Total = [[Trolls]].Gold + [[Goblins]].Gold",
+    "perHead(n) = Total / n",
+    "Share = perHead(2)",
+    "```",
+];
+
+test("render_note: = values and ```vars blocks show what they compute, as the caller may see it", async () => {
+    const table = [
+        "| Name | Formula | Value |",
+        "| --- | --- | --- |",
+        "| Total | `[[Trolls]].Gold + [[Goblins]].Gold` | 130 |",
+        "| perHead(n) | `Total / n` | function |",
+        "| Share | `perHead(2)` | 65 |",
+    ];
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Ledger.md" })).toBe(
+        ["Trolls carry 100 gold; drag at 10 m/s is 61.25. Hoard: 1000.", "", ...table].join("\n"),
+    );
+    // The vault is the owner's alone: a reader gets nothing from it.
+    expect(await tool(reader, "render_note", { path: "/Bestiary/Ledger.md" })).toStartWith(
+        "Trolls carry 100 gold; drag at 10 m/s is 61.25. Hoard: —.",
+    );
+});
+
+test("query_notes: values read like properties, and the note's functions run in it", async () => {
+    expect(
+        await tool(reader, "query_notes", {
+            path: "/Bestiary/Ledger.md",
+            query: "table perHead(Level), [[Ledger]].Share, [[Vault]].Hoard from #monster sort Level",
+        }),
+    ).toBe(
+        [
+            "2 notes:",
+            "",
+            "| Note | perHead(Level) | [[Ledger]].Share | [[Vault]].Hoard |",
+            "| --- | --- | --- | --- |",
+            "| /Bestiary/Goblins.md | 130 | 65 |  |",
+            "| /Bestiary/Trolls.md | 26 | 65 |  |",
+        ].join("\n"),
+    );
+});
+
+test("write_file refuses a vars block that does not read, or that names a property", async () => {
+    const refused = (content: string) => failure(owner, "write_file", { path: "/Bestiary/Draft.md", content });
+    expect(await refused("---\nGold: 1\n---\n```vars\nGold = 2\n```")).toEqual({
+        code: "INVALID_INPUT",
+        message: "body: Gold is both a property and a vars name: rename one of them",
+    });
+    expect(await refused("Text\n```vars\nGold = (2\n```")).toEqual({
+        code: "INVALID_INPUT",
+        message: 'body: In a vars block: Line 3, column 10: Expected ")"',
+    });
 });
 
 afterAll(async () => {

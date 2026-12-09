@@ -10,10 +10,12 @@
 //   sort Level desc, file.title     the order. limit 20: how many.
 //
 // The pieces, each its own file under query/: ast.ts (what a parsed query is), tokens.ts,
-// parse.ts, fields.ts (field names, `file.` ones), functions.ts (names and arguments). A caller
-// that only parses, like the editor, needs nothing else; server/query/ runs what this parses.
+// parse.ts, fields.ts (field names, `file.` ones), functions.ts (names and arguments), vars.ts
+// (```vars blocks: a note's values and functions). A caller that only parses, like the editor,
+// needs nothing else; server/query/ runs what this parses.
 
 export * from "./query/ast.ts";
 export * from "./query/fields.ts";
 export * from "./query/functions.ts";
-export { parseQuery } from "./query/parse.ts";
+export * from "./query/vars.ts";
+export { parseExpression, parseQuery } from "./query/parse.ts";

@@ -5,7 +5,7 @@ import { css } from "@/styled-system/css";
 import { alert, bareButton, button } from "@/styled-system/recipes";
 import { RpcError } from "@numsgil/framework/errors";
 import { messageFor } from "@/app/errors.ts";
-import { propertyNameProblem } from "@/app/markdown/query.ts";
+import { propertyNameProblem, varsProblems } from "@/app/markdown/query.ts";
 import { formatTime } from "@/app/format.ts";
 import { beforeLeave, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
@@ -248,14 +248,14 @@ export function NoteEditor(props: {
      */
     async function save(stay: boolean, from = baseVersion()) {
         if (busy() || uploading()) return;
-        // The server refuses these too; saying so here names the property plainly.
-        const badName = properties()
+        // The server refuses these too; saying so here names the property, or the vars line, plainly.
+        const names = properties()
             .map((property) => property.key.trim())
-            .filter((key) => key !== "")
-            .map(propertyNameProblem)
-            .find((problem) => problem !== null);
-        if (badName) {
-            setError(badName);
+            .filter((key) => key !== "");
+        const problem =
+            names.map(propertyNameProblem).find((found) => found !== null) ?? varsProblems(body(), names)[0];
+        if (problem) {
+            setError(problem);
             return;
         }
         stayAfterSave = stay;
