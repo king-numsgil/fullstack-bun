@@ -123,8 +123,10 @@ spellbook import. Left:
       recomputed in the browser with `computeBody` at most every 200 ms while dragging and once on release; a Save
       bar for editors. Before building it, measure that payload at 2000 seeded notes and a page's recompute time.
       The evaluator goes into the core bundle (about 10 KB gzipped, measured 2026-12-09).
-    - **Widgets, phase 3**: editable table columns and dragging kanban cards (they write other notes), hover
-      tooltips on plots, several series in one plot.
+    - **Widgets, phase 3**: editable table columns and dragging kanban cards (they write other notes), several
+      series in one plot (with a legend), a styled plot tooltip that keyboard focus shows too (today a sample's
+      hover is the browser's own `<title>` tooltip, and keyboards read the Values table), an explicit column order
+      for a kanban (today the language's order).
     - **Overrides across a reload**: kept in memory only for now; `sessionStorage` per note would keep a reader's
       tried values through a reload (the user's idea, to revisit).
     - Renaming a note does not rewrite `[[links]]` in code: a `from [[Note]]` query, a vars block, a `= value`.

@@ -3,6 +3,7 @@
 import type { Block } from "@/app/markdown/blocks.ts";
 import { aside, infobox, plainBox } from "./boxes.ts";
 import { callout } from "./callout.ts";
+import { meter, plot } from "./charts.ts";
 import { columns } from "./columns.ts";
 import { query } from "./query.ts";
 import { tabs } from "./tabs.ts";
@@ -13,7 +14,7 @@ import { vars } from "./vars.ts";
 const CONTAINERS: Record<string, BlockRenderer> = { columns, tabs, infobox, aside };
 
 /** Named fences (```` ```name ````): raw content for constructs that are not Markdown. */
-const FENCES: Record<string, BlockRenderer> = { query, vars };
+const FENCES: Record<string, BlockRenderer> = { query, vars, meter, plot };
 
 /** The container names with a construct of their own (app/markdown/constructs.ts lists them for the editor). */
 export const CONTAINER_NAMES: readonly string[] = Object.keys(CONTAINERS);

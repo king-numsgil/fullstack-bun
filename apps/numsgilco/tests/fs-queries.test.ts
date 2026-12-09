@@ -231,6 +231,43 @@ test("a note's vars blocks are kept in its vars column, through the trash too", 
     expect(await scratch("No more vars.")).toEqual([]);
 });
 
+test("meters and plots are for people: render_note leaves them out, a save lists what fails in them", async () => {
+    const content = [
+        "Before.",
+        "",
+        "```meter",
+        "value: [[Trolls]].Level",
+        "max: 10",
+        "",
+        "label: Broken",
+        "value: nope(1)",
+        "max: 10",
+        "```",
+        "",
+        "```plot",
+        "y: x",
+        "to: [[Trolls]].Motto",
+        "```",
+        "",
+        "After.",
+    ].join("\n");
+    expect(await tool(owner, "write_file", { path: "/Bestiary/Gauges.md", content })).toBe(
+        [
+            "Created /Bestiary/Gauges.md",
+            "",
+            "Saved, but what it computes has problems (render_note shows them in place):",
+            '- The meter Broken: value: No function "nope"',
+            "- A plot: to is not a number",
+        ].join("\n"),
+    );
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Gauges.md" })).toBe("Before.\n\nAfter.");
+    // Alone in a note, or last in it: nothing left behind.
+    await tool(owner, "write_file", { path: "/Bestiary/Gauges.md", content: "```plot\ny: x\nto: 1\n```" });
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Gauges.md" })).toBe("");
+    await tool(owner, "write_file", { path: "/Bestiary/Gauges.md", content: "Text.\n\n```plot\ny: x\nto: 1\n```\n" });
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Gauges.md" })).toBe("Text.");
+});
+
 test("write_file refuses a vars block that does not read, or that names a property", async () => {
     const refused = (content: string) => failure(owner, "write_file", { path: "/Bestiary/Draft.md", content });
     expect(await refused("---\nGold: 1\n---\n```vars\nGold = 2\n```")).toEqual({

@@ -20,4 +20,6 @@ export const CONTAINERS: readonly ConstructName[] = [
 export const FENCES: readonly ConstructName[] = [
     { name: "query", detail: "notes found by a Dataview-like query" },
     { name: "vars", detail: "named values and functions, read like properties" },
+    { name: "meter", detail: "a value between a min and a max, as a gauge" },
+    { name: "plot", detail: "an expression in x, drawn as a line" },
 ];

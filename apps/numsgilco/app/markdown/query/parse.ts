@@ -341,6 +341,11 @@ export function parseQuery(source: string): Query {
             else if (!isClause())
                 fail(`Expected "," or a clause (from, where, sort, limit), found ${describe(peek())}`);
         }
+        // A bar is one number; a board groups by its first value.
+        if (query.output === "bars" && query.columns.length !== 1)
+            fail(`bars shows one value per note, like "bars Gold / Weight": found ${query.columns.length}`, first);
+        if (query.output === "kanban" && query.columns.length === 0)
+            fail('kanban needs the value to group the notes by, like "kanban Status"', first);
     }
 
     // ---------------------------------------------------------------------------------------

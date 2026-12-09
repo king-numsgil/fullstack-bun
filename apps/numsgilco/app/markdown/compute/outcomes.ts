@@ -6,7 +6,9 @@ import { findBlocks } from "../blocks.ts";
 import { inlineValueSources } from "../inline-values.ts";
 import { noteVars, parseExpression, parseQuery, parseVars, QueryError, signature } from "../query.ts";
 import { definedValue, evaluateInNote, execute, noticesOf, type QueryContext, type QueryResult } from "./evaluate.ts";
+import { evaluateMeters, type MeterOutcome } from "./meter.ts";
 import type { Property, QueryNote } from "./note.ts";
+import { evaluatePlot, type PlotOutcome } from "./plot.ts";
 import { toText } from "./values.ts";
 
 /** What a query gives: its rows, or what is wrong with it. */
@@ -31,11 +33,16 @@ export interface VarsOutcome {
 }
 
 /** What a computed construct gives, by its fence's name. */
-export type BlockOutcome = { kind: "vars"; outcome: VarsOutcome };
+export type BlockOutcome =
+    | { kind: "vars"; outcome: VarsOutcome }
+    | { kind: "meter"; outcome: MeterOutcome }
+    | { kind: "plot"; outcome: PlotOutcome };
 
 /** The computed constructs: a fence's name, and how its content computes in a context. */
 const COMPUTED: { [Name in BlockOutcome["kind"]]: (content: string, context: QueryContext) => BlockOutcome } = {
     vars: (content, context) => ({ kind: "vars", outcome: evaluateVars(content, context) }),
+    meter: (content, context) => ({ kind: "meter", outcome: evaluateMeters(content, context) }),
+    plot: (content, context) => ({ kind: "plot", outcome: evaluatePlot(content, context) }),
 };
 
 /** The fences that compute: ```query and the constructs in COMPUTED. */

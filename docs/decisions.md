@@ -413,6 +413,12 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
     - **Phases**: 0, vars in their column and the evaluator shared; 1, outputs that need no browser code (`bars` and
       a read-only `kanban` query output, ` ```meter `, ` ```plot `), styled by the design system's
       recipes; 2, controls; 3, editing other notes from a table or a kanban.
+    - **Drawn in the design system** (the user asked for it to be consistent): `meter` grew a label, a value and a
+      status; `barList`, `chart` and `kanban` are new recipes, on `/styleguide`. They follow the dataviz rules
+      (thin marks, hairline solid grid, text in text colors, a level shown with an icon and a word, a table view)
+      except where the system decides: bars are square, as every corner is, rather than rounded at the tip. A plot
+      is an SVG stretched to its column for the grid and the line, with every text in HTML around it, so labels
+      keep their size on a phone.
 - **The owner can delete a whole space, and only a person can** (2026-12-08, the user's call): everything goes at
   once, history, trash and stored files included, behind a loud confirmation (what goes, counted; the space's name
   typed exactly; the server checks the name again). It is a plain route, not a procedure, so no MCP client can

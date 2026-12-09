@@ -19,6 +19,8 @@ like. Everything a note can show is in [[Kitchen sink]], a child of this one.
 - **Compute** in a `vars` block: values (`Speed = Level * 5`), read like properties everywhere, and functions
   (`drag(v) = 0.5 * pow(v, 2)`), called from other notes as `[[Physics]].drag(10)`. Code starting with `=` shows a
   value in the text.
+- **Draw** with a `meter` block (a value between a min and a max) or a `plot` block (an expression in `x`, as a
+  line), and with queries: `bars` and `kanban`.
 
 ## Who sees what
 

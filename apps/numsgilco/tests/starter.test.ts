@@ -90,6 +90,14 @@ test("the starter notes render: links resolve, the query finds the guide", async
     expect(sink).toContain(
         'takes <span class="md-value">180</span> seconds to read, at <span class="md-value">200</span> words',
     );
+    // What draws: bars and a board from queries, a meter, a plot.
+    for (const mistake of ["This meter has", "This plot has", "Nothing to draw", "not computed here"]) {
+        expect(sink).not.toContain(mistake);
+    }
+    expect(sink).toContain('<span class="bar-list__value">3</span>');
+    expect(sink).toContain('<span class="md-kanban-name">guide</span><span class="kanban__count">1</span>');
+    expect(sink).toContain('aria-label="Reading the guide" aria-valuenow="3" aria-valuemin="0" aria-valuemax="10"');
+    expect(sink).toContain("<title>Words 900 · Words a minute 300</title>");
 
     const guide = await html("Start here");
     expect(guide).toContain("<math");

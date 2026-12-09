@@ -2,6 +2,7 @@ import { Logo } from "@numsgil/design";
 import { Title } from "@solidjs/meta";
 import { css } from "@/styled-system/css";
 import { panel, tag } from "@/styled-system/recipes";
+import { Charts } from "./_parts/charts.tsx";
 import { Buttons, Fields, Status } from "./_parts/controls.tsx";
 import { Dialog } from "./_parts/dialog.tsx";
 import { Initiative } from "./_parts/initiative.tsx";
@@ -67,6 +68,7 @@ export default function StyleGuide() {
                 <Buttons />
                 <Fields />
                 <Status />
+                <Charts />
                 <Dialog />
                 <Menus />
                 <Sidebar />

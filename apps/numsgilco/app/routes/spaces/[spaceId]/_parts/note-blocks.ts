@@ -177,6 +177,19 @@ export const noteBlocks = css({
     },
     "& .md-query-error-title": { margin: "0", marginBlockEnd: "1", fontWeight: "bold", color: "danger" },
 
+    // Query outputs drawn by the design system (bars: `barList`, kanban: `kanban`), spaced like
+    // the other blocks; the kanban stays within the note and scrolls sideways.
+    "& ul.md-query, & div.md-query:not(.md-query-cards)": { marginBlock: "4" },
+    // The note's own lists have bullets and room for them (note-body.tsx); these lists are drawn.
+    "& :is(.bar-list__root, .kanban__cards)": { paddingInlineStart: "0", listStyleType: "none" },
+    "& :is(.bar-list__root, .kanban__cards) > li + li": { marginBlockStart: "0" },
+    "& .md-kanban-name": { textStyle: "label", color: "fg" },
+
+    // ```meter: gauges one under the other (the design system's `meter`); ```plot: a `chart`.
+    "& .md-meters": { display: "grid", gap: "3", marginBlock: "4" },
+    "& .md-meter-error": { fontSize: "sm", color: "danger" },
+    "& figure": { marginBlock: "4" },
+
     // ```vars: the plain table look; a function's and a failure's value set apart.
     "& .md-vars th[scope=row]": { fontWeight: "normal", whiteSpace: "nowrap" },
     "& .md-vars-function": { color: "muted", fontStyle: "italic" },

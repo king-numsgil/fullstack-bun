@@ -298,6 +298,21 @@ export function evaluateInNote(expression: Expression, context: QueryContext): C
     return attempt(() => evaluate(expression, { row: context.self, self: context.self, args: null }, scope));
 }
 
+/**
+ * `expression` read in the context's note with `args` as variables, which bare names read
+ * first (a plot's `x`). Check its calls first with `checkCalls`: this does not, as it runs once
+ * per sample.
+ */
+export function evaluateWith(
+    expression: Expression,
+    context: QueryContext,
+    args: ReadonlyMap<string, Value>,
+): Computed {
+    const scope = scopeOf(context);
+    const bound = new Map([...args].map(([name, value]) => [fieldKey(name), value]));
+    return attempt(() => evaluate(expression, { row: context.self, self: context.self, args: bound }, scope));
+}
+
 /** A value the context's note (`this`) defines, computed, or why it could not be; nothing without a note. */
 export function definedValue(definition: Definition, context: QueryContext): Computed {
     const self = context.self;

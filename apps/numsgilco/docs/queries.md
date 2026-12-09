@@ -19,13 +19,13 @@ limit 20
 
 ## At a glance
 
-| Part                              | Says                                 | Default           |
-| --------------------------------- | ------------------------------------ | ----------------- |
-| `list`/`table`/`cards` and values | how the notes show, and what of them | `list`, no values |
-| `from`                            | where the notes come from            | the whole space   |
-| `where`                           | which of them                        | all of them       |
-| `sort`                            | in what order                        | by title          |
-| `limit`                           | how many                             | all of them       |
+| Part                                              | Says                                 | Default           |
+| ------------------------------------------------- | ------------------------------------ | ----------------- |
+| `list`/`table`/`cards`/`bars`/`kanban` and values | how the notes show, and what of them | `list`, no values |
+| `from`                                            | where the notes come from            | the whole space   |
+| `where`                                           | which of them                        | all of them       |
+| `sort`                                            | in what order                        | by title          |
+| `limit`                                           | how many                             | all of them       |
 
 What a table shows, what `where` tests and what `sort` orders by are all
 [expressions](#expressions): fields, values, arithmetic, functions, and fields of other notes.
@@ -49,7 +49,15 @@ list                     each note as a link (the default when the query starts 
 list Class, Level        each note, then its values: "Aldric  Fighter · 9"
 table Class, Level       a table: the note first, then a column per value
 cards Class, Level       cards: the portrait (when the note has one), the title, the values, the tags
+bars Gold / Weight       a bar per note, as long as its value against the largest, the value at its tip
+kanban Status, Level     columns by the first value, each note a card with its other values
 ```
+
+- **`bars`** takes exactly one value. A value that is no number (text, nothing) or not above 0 gets no bar; it
+  still shows at the tip (a dash when there is none). The order is the query's: `sort Gold desc` ranks them.
+- **`kanban`** takes the value to group by, then any values to show on the cards. Columns are in the language's
+  order (numbers as numbers, then text), notes without a value in a last column, "None"; cards keep the query's
+  order within each column. The board scrolls sideways when its columns outgrow the note.
 
 - Values are separated by commas, and each is any [expression](#expressions): `Level * 2`,
   `round(Gold / Weight, 1)`, `Owner.Faction`. One a note does not have is left out (`list`, `cards`) or empty
@@ -368,6 +376,79 @@ Snik moves `= Speed` feet a round, and the party holds `= sum([[Party]].Gold)` g
 - A value it cannot compute shows a dash. A mistake shows the code, marked, with the mistake on hover.
 - In a space's description there is no note: only links reach values (`= [[Party]].Gold`).
 - Inside a fenced code block, it stays code.
+
+## Meters and plots
+
+Two blocks draw values for people, computed in the note like `= values` (bare names are its properties and values,
+its functions are called bare, other notes through links). Each takes one setting per line, `name: value`; the
+value is the rest of the line, written as is (no quotes needed, even for `[[Note]].Field`). Names ignore case; a
+line starting with `//` is a comment. The MCP's `render_note` leaves both out.
+
+### meter
+
+````markdown
+```meter
+label: Load
+value: Gold / Weight
+max: [[Snik]].MaxLoad
+warn: 0.8 * [[Snik]].MaxLoad
+danger: [[Snik]].MaxLoad
+unit: kg
+
+label: Health
+value: HP
+max: MaxHP
+warn: MaxHP / 2
+danger: MaxHP / 4
+```
+````
+
+| Setting  | Is                                           | Default              |
+| -------- | -------------------------------------------- | -------------------- |
+| `value`  | an expression: what the gauge shows          | needed               |
+| `max`    | an expression: where the gauge is full       | needed               |
+| `min`    | an expression: where it is empty             | 0                    |
+| `warn`   | an expression: past it, gold, with "Warning" | none                 |
+| `danger` | an expression: past it, red, with "Danger"   | none                 |
+| `label`  | text, beside the value                       | the value as written |
+| `unit`   | text, after the numbers                      | none                 |
+
+- **A blank line starts another meter** in the same block.
+- **Past means up**, unless `danger` is below `warn`: then low values are the bad ones (fuel, health), as in the
+  second meter above.
+- A value that is no number shows a dash and an empty gauge. A mistake in the block, or one that cannot be computed
+  (a cycle, a missing function), says so in place.
+
+### plot
+
+````markdown
+```plot
+title: Drag on a sphere
+y: [[Physics]].drag(x, 0.47)
+from: 0
+to: 50
+xLabel: Speed (m/s)
+yLabel: Drag (N)
+```
+````
+
+| Setting   | Is                                                    | Default |
+| --------- | ----------------------------------------------------- | ------- |
+| `y`       | an expression in `x`: the line                        | needed  |
+| `to`      | an expression: where `x` ends                         | needed  |
+| `from`    | an expression: where `x` starts                       | 0       |
+| `samples` | a whole number: how many points, from 2 to 500        | 60      |
+| `min`     | an expression: the y axis reaches at least down to it | none    |
+| `max`     | an expression: the y axis reaches at least up to it   | none    |
+| `title`   | text, over the plot                                   | none    |
+| `xLabel`  | text, under the x axis                                | none    |
+| `yLabel`  | text, beside the title                                | none    |
+
+- **`x`** is a value only `y` sees, read before any field of that name.
+- **Where `y` has no value** (`sqrt(x)` below 0, text, a missing field), the line has a gap.
+- The axes round to clean numbers. Hover the plot for each point's values; **Values**, under it, opens them as a
+  table. The last point's value is written at the end of the line.
+- One line per plot.
 
 ## Not supported (yet)
 

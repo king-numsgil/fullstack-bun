@@ -79,8 +79,20 @@ export function blockText(computed: BlockOutcome | undefined): string {
     switch (computed.kind) {
         case "vars":
             return varsTable(computed.outcome);
+        case "meter":
+        case "plot":
+            return LEFT_OUT;
     }
 }
+
+/** Where a block was left out; the blank lines around it then become one paragraph break. */
+const LEFT_OUT = "\u0000left-out\u0000";
+
+/** `text` without the marks of blocks left out, and without the blank lines they leave behind. */
+const closeGaps = (text: string) =>
+    text.replace(/(?:\n[ \t>]*)*(?:\u0000left-out\u0000(?:[ \t>]*\n)*)+/g, (gap, offset: number) =>
+        offset === 0 || offset + gap.length === text.length ? "" : "\n\n",
+    );
 
 /** What went wrong in a computed construct, for `computedProblems`: one line each. */
 function blockProblems(computed: BlockOutcome): string[] {
@@ -89,6 +101,18 @@ function blockProblems(computed: BlockOutcome): string[] {
             return [
                 ...computed.outcome.rows.flatMap((row) => (row.error === null ? [] : [`${row.label}: ${row.error}`])),
                 ...computed.outcome.mistakes.map((mistake) => `A vars block: ${mistake}`),
+            ];
+        case "meter":
+            return [
+                ...computed.outcome.meters.flatMap((meter) =>
+                    meter.error === null ? [] : [`The meter ${meter.label}: ${meter.error}`],
+                ),
+                ...computed.outcome.mistakes.map((mistake) => `A meter block: ${mistake}`),
+            ];
+        case "plot":
+            return [
+                ...(computed.outcome.error === null ? [] : [`A plot: ${computed.outcome.error}`]),
+                ...computed.outcome.mistakes.map((mistake) => `A plot block: ${mistake}`),
             ];
     }
 }
@@ -193,10 +217,12 @@ export const queryTools = {
         if (text.includes("`") || text.includes("~~~")) {
             const { queries, inline, blocks } = await runBody(db, viewer, note.spaceId, { id: note.id }, note.body);
             text = replaceInlineValues(text, (source, whole) => valueText(whole, inline.get(source)));
-            text = withResults(text, (name, content) =>
-                name === "query"
-                    ? outcomeText(queries.get(content), found.tree)
-                    : blockText(blocks.get(blockKey(name, content))),
+            text = closeGaps(
+                withResults(text, (name, content) =>
+                    name === "query"
+                        ? outcomeText(queries.get(content), found.tree)
+                        : blockText(blocks.get(blockKey(name, content))),
+                ),
             );
         }
         // Embedded rules entries show their text, as on the page.

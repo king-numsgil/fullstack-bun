@@ -1,8 +1,8 @@
 // What a parsed query is. The parser (parse.ts) builds it; the server (server/query/) runs
 // it. Shared code: plain TypeScript, no Bun or DOM APIs.
 
-export type OutputKind = "list" | "table" | "cards";
-export const OUTPUT_KINDS: readonly OutputKind[] = ["list", "table", "cards"];
+export type OutputKind = "list" | "table" | "cards" | "bars" | "kanban";
+export const OUTPUT_KINDS: readonly OutputKind[] = ["list", "table", "cards", "bars", "kanban"];
 
 export type Source =
     | { kind: "tag"; tag: string }

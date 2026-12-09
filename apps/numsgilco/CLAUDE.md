@@ -137,8 +137,16 @@ something of the proxy.
       server, `server/query/run.ts`'s `runBody` loads the notes and calls it (through `loadRenderData`, whose
       `QuerySelf` is `this`: the stored note, the editor's form in Preview, an old version in History; its vars come
       from the body being rendered);
-    - show: `compute/outputs.ts`, the HTML of each output kind (`OUTPUTS`), `= values` and the vars table, used by
-      `server/blocks/` and `renderPlain` (`server/markdown.ts`); `compute/html.ts`'s `escapeHtml`.
+    - show: `compute/outputs.ts`, the HTML of each output kind (`OUTPUTS`: list, table, cards, bars, kanban),
+      `= values` and the vars table, used by `server/blocks/` and `renderPlain` (`server/markdown.ts`);
+      `compute/html.ts`'s `escapeHtml` and `mistakeHtml`;
+    - draw: `compute/meter.ts` and `compute/plot.ts`, the ` ```meter ` and ` ```plot ` constructs (settings, computing,
+      HTML; `server/blocks/charts.ts` renders them), over `compute/settings.ts` (`key: value` lines, read by the app,
+      not as YAML, so an expression needs no quotes). Their HTML, like bars and kanban, is the design system's
+      recipes (`meter`, `chart`, `barList`, `kanban`, `dataTable`), called from `@/styled-system/recipes` in this
+      shared code: Panda scans `app/`, so it emits the CSS of the calls it reads there. Write each variant's call
+      out whole (`meter({ level: "mid" })`), never with a value from a variable. Their spacing in a note is in
+      `_parts/note-blocks.ts`.
 
     Queries never list the note they are in; results stay live because those procedures follow the space's tag.
     Properties are text: `<` and `>` compare two numbers, two dates or two texts, never a mix; arithmetic reads text
