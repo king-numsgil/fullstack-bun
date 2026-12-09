@@ -223,29 +223,39 @@ where startswith(file.title, "Sir") and length(file.tags) > 1
 ```
 
 Names ignore case. Calling one with the wrong number of arguments is a mistake. A function given what it cannot use
-(text where a number goes, a missing field) gives nothing.
+(text where a number goes, a missing field) gives nothing, and so does one with no real answer: `sqrt(-1)`, `ln(0)`,
+`asin(2)`. Angles are in radians: degrees are `Angle * pi() / 180`.
 
-| Function                      | Gives                                                            |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `round(x)`, `round(x, n)`     | `x` rounded, to `n` places after the point                       |
-| `trunc(x)`                    | its whole part: `trunc(-2.7)` is -2                              |
-| `floor(x)`, `ceil(x)`         | rounded down, rounded up                                         |
-| `abs(x)`                      | without its sign                                                 |
-| `min(a, b, ...)`              | the smallest number; lists count item by item: `min(Ally.Level)` |
-| `max(a, b, ...)`              | the largest number, likewise                                     |
-| `sum(a, b, ...)`              | the numbers added up, likewise (0 when there are none)           |
-| `average(a, b, ...)`          | their mean, likewise                                             |
-| `number(x)`                   | the first number in a text: `number("18 years")` is 18           |
-| `length(x)`                   | how many items in a list, characters in a text; 0 when missing   |
-| `lower(x)`, `upper(x)`        | in lowercase, in uppercase                                       |
-| `contains(x, part)`           | whether the text holds `part` (ignoring case), the list the item |
-| `startswith(x, prefix)`       | whether the text begins with `prefix`, ignoring case             |
-| `endswith(x, suffix)`         | whether it ends with `suffix`, ignoring case                     |
-| `replace(x, old, new)`        | every `old` replaced by `new`, as written (case counts)          |
-| `join(list)`, `join(list, s)` | the items as one text, separated by `", "` or by `s`             |
-| `string(x)`                   | as text, as a table shows it                                     |
-| `choice(c, yes, no)`          | `yes` when `c` holds, else `no`                                  |
-| `default(x, fallback)`        | `fallback` when `x` is missing or empty, else `x`                |
+| Function                      | Gives                                                             |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `round(x)`, `round(x, n)`     | `x` rounded, to `n` places after the point                        |
+| `trunc(x)`                    | its whole part: `trunc(-2.7)` is -2                               |
+| `floor(x)`, `ceil(x)`         | rounded down, rounded up                                          |
+| `abs(x)`                      | without its sign                                                  |
+| `min(a, b, ...)`              | the smallest number; lists count item by item: `min(Ally.Level)`  |
+| `max(a, b, ...)`              | the largest number, likewise                                      |
+| `sum(a, b, ...)`              | the numbers added up, likewise (0 when there are none)            |
+| `average(a, b, ...)`          | their mean, likewise                                              |
+| `number(x)`                   | the first number in a text: `number("18 years")` is 18            |
+| `sqrt(x)`                     | the square root                                                   |
+| `pow(x, y)`                   | `x` to the power `y`: `pow(2, 10)` is 1024                        |
+| `exp(x)`                      | e to the power `x`                                                |
+| `ln(x)`, `log10(x)`           | the natural logarithm, the base-10 logarithm                      |
+| `log(x)`, `log(x, base)`      | the natural logarithm, or in `base`: `log(8, 2)` is 3             |
+| `sin(x)`, `cos(x)`, `tan(x)`  | of an angle in radians                                            |
+| `asin(x)`, `acos(x)`          | the angle, in radians, whose sine or cosine is `x`                |
+| `atan(x)`, `atan2(y, x)`      | the angle whose tangent is `x`; the angle of the point (`x`, `y`) |
+| `pi()`                        | π, 3.14159...                                                     |
+| `length(x)`                   | how many items in a list, characters in a text; 0 when missing    |
+| `lower(x)`, `upper(x)`        | in lowercase, in uppercase                                        |
+| `contains(x, part)`           | whether the text holds `part` (ignoring case), the list the item  |
+| `startswith(x, prefix)`       | whether the text begins with `prefix`, ignoring case              |
+| `endswith(x, suffix)`         | whether it ends with `suffix`, ignoring case                      |
+| `replace(x, old, new)`        | every `old` replaced by `new`, as written (case counts)           |
+| `join(list)`, `join(list, s)` | the items as one text, separated by `", "` or by `s`              |
+| `string(x)`                   | as text, as a table shows it                                      |
+| `choice(c, yes, no)`          | `yes` when `c` holds, else `no`                                   |
+| `default(x, fallback)`        | `fallback` when `x` is missing or empty, else `x`                 |
 
 ### Fields of other notes
 

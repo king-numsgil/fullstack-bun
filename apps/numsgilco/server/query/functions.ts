@@ -11,12 +11,24 @@ const numbers = (args: readonly Value[]) =>
         return n === null ? [] : [n];
     });
 
-/** A number function of one argument; null when it is not a number. */
+/** A number, or null for what is none (NaN, infinities): `sqrt(-1)`, `ln(0)`. */
+const finite = (n: number): Value => (Number.isFinite(n) ? n : null);
+
+/** A number function of one argument; null when it is not a number, or gives none. */
 const numeric =
     (f: (n: number) => number) =>
     ([x]: readonly Value[]): Value => {
         const n = toNumber(x ?? null);
-        return n === null ? null : f(n);
+        return n === null ? null : finite(f(n));
+    };
+
+/** A number function of two arguments; null when either is not a number, or it gives none. */
+const numeric2 =
+    (f: (a: number, b: number) => number) =>
+    ([x, y]: readonly Value[]): Value => {
+        const a = toNumber(x ?? null);
+        const b = toNumber(y ?? null);
+        return a === null || b === null ? null : finite(f(a, b));
     };
 
 /** A text function of one argument; null when it is missing. */
@@ -56,6 +68,22 @@ export const IMPLEMENTATIONS: Record<string, (args: readonly Value[]) => Value> 
         const found = /-?\d+(\.\d+)?/.exec(x);
         return found ? Number(found[0]) : null;
     },
+
+    sqrt: numeric(Math.sqrt),
+    pow: numeric2((x, y) => x ** y),
+    exp: numeric(Math.exp),
+    ln: numeric(Math.log),
+    log: (args) =>
+        args.length < 2 ? numeric(Math.log)(args) : numeric2((x, base) => Math.log(x) / Math.log(base))(args),
+    log10: numeric(Math.log10),
+    sin: numeric(Math.sin),
+    cos: numeric(Math.cos),
+    tan: numeric(Math.tan),
+    asin: numeric(Math.asin),
+    acos: numeric(Math.acos),
+    atan: numeric(Math.atan),
+    atan2: numeric2(Math.atan2),
+    pi: () => Math.PI,
 
     length([x]) {
         if (x === null || x === undefined) return 0;

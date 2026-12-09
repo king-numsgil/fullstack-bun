@@ -376,6 +376,9 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
   text, dates (`date(today)` would make a page change at midnight with no note changing). Regular expressions are
   left out: a pattern from a note runs on the server, and one slow one would block it. The layers (parse, load,
   execute to rows of cells, show as HTML) stand apart so an `evaluate(space, query)` MCP tool can reuse them.
+  Maths beyond Dataview's (2026-12-09, the user's call, taken from their dv-widgets Obsidian plugin): `sqrt`, `pow`,
+  `exp`, `ln`, `log`, `log10`, trigonometry in radians, `pi()`. What has no real answer (`sqrt(-1)`, `ln(0)`) is
+  empty like the rest, not NaN.
 - **The owner can delete a whole space, and only a person can** (2026-12-08, the user's call): everything goes at
   once, history, trash and stored files included, behind a loud confirmation (what goes, counted; the space's name
   typed exactly; the server checks the name again). It is a plain route, not a procedure, so no MCP client can

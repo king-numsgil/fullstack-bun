@@ -263,6 +263,29 @@ test("functions: numbers, text, lists and choices", () => {
     expect(cells("table round(Status), upper(Status), length(Status) from [[Party]]").Aldric).toEqual(["", "", "0"]);
 });
 
+test("maths functions: powers, logarithms, trigonometry; nothing where there is no number", () => {
+    const aldric = cells(
+        [
+            "table sqrt(Level), pow(Level, 2), pow(2, -1), round(exp(1), 4), ln(1), round(log(8, 2), 6), log10(1000)",
+            "round(log(exp(2)), 6), round(pi(), 5), sin(0), round(cos(pi()), 6), round(tan(pi() / 4), 6)",
+            "round(asin(1) * 2, 5), acos(1), round(atan(1) * 4, 5), round(atan2(1, 0) * 2, 5), sqrt(Level * Level)",
+        ].join(",\n") + '\nfrom [[Party]] where file.title = "Aldric"',
+    ).Aldric;
+    expect(aldric).toEqual([
+        ...["3", "81", "0.5", "2.7183", "0", "3", "3"],
+        ...["2", "3.14159", "0", "-1", "1"],
+        ...["3.14159", "0", "3.14159", "3.14159", "9"],
+    ]);
+    // No real answer (a negative root, the logarithm of 0, base 1), text, or a missing field: an empty cell.
+    expect(
+        cells("table sqrt(-1), ln(0), log(8, 1), asin(2), sqrt(Class), pow(Level, Status), ln(Status) from [[Party]]")
+            .Aldric,
+    ).toEqual(["", "", "", "", "", "", ""]);
+    // In where and sort too.
+    expect(titles("from #character where sqrt(Level) >= 3 sort pow(Level, 2) desc")).toEqual(["Bryn", "Aldric"]);
+    expect(mistake("table pi(1)")).toBe("Line 1, column 7: pi takes 0 arguments, found 1");
+});
+
 test("a property written twice is a list", () => {
     expect(cells("table Ally, length(Ally) where Ally").Cassia).toEqual(["[[Aldric]], Bryn", "2"]);
     expect(titles('where Ally = "Bryn"')).toEqual(["Cassia"]);
