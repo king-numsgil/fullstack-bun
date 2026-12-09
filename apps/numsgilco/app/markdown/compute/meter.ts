@@ -9,7 +9,7 @@ import { checkCalls, QueryError } from "../query.ts";
 import { evaluateInNote, type QueryContext } from "./evaluate.ts";
 import { escapeHtml, mistakeHtml } from "./html.ts";
 import { expressionOf, parseSettings, textOf, type SettingsItem } from "./settings.ts";
-import { formatNumber, toNumber } from "./values.ts";
+import { formatNumber, toNumber, withUnit } from "./values.ts";
 
 const SPEC = {
     label: { kind: "text" },
@@ -81,7 +81,7 @@ function computeMeter(item: SettingsItem, context: QueryContext): MeterRow {
     const low = min ?? 0;
     const shown = value === null || value === undefined ? "—" : formatNumber(value);
     const top = max === null || max === undefined ? "" : ` / ${formatNumber(max)}`;
-    const text = `${shown}${top}${unit ? ` ${unit}` : ""}`;
+    const text = withUnit(`${shown}${top}`, unit);
     if (value === null || value === undefined || max === null || max === undefined || max === low) {
         return { ...empty, text, error: null, value: value ?? null, min: low, max: max ?? null };
     }

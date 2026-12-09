@@ -116,13 +116,10 @@ spellbook import. Left:
     - Each render with a query loads the space's visible notes (one query per render): fine at a person's scale,
       worth caching or narrowing in SQL if spaces get big.
     - `from [[Note]]` is the tree, not Dataview's "notes linking to it"; a `links([[Note]])` source could add that.
-    - **Widgets, phase 2: controls** (the plan and its decisions: `docs/decisions.md`, "Widgets"). The constructs
-      with browser code (above), first used here; a ` ```controls ` block (knob, slider, toggle, select,
-      number) bound to the note's own properties; a procedure giving the page the reader's visible notes as
-      `QueryNote`s, fetched only on pages with controls and live on the space's tag; overrides held in memory,
-      recomputed in the browser with `computeBody` at most every 200 ms while dragging and once on release; a Save
-      bar for editors. Before building it, measure that payload at 2000 seeded notes and a page's recompute time.
-      The evaluator goes into the core bundle (about 10 KB gzipped, measured 2026-12-09).
+    - **Controls, follow-ups**: a page with controls fetches the space's notes again whenever its note is fetched
+      again (any change in the space): 1.2 MB of JSON at 2000 notes (116 KB gzipped). Fine at a person's scale;
+      narrow it (only the notes its parts can reach) or send changes only if spaces grow. The editor does not
+      complete the settings of meters, plots and controls. Controls stay disabled in the editor's Preview.
     - **Widgets, phase 3**: editable table columns and dragging kanban cards (they write other notes), several
       series in one plot (with a legend), a styled plot tooltip that keyboard focus shows too (today a sample's
       hover is the browser's own `<title>` tooltip, and keyboards read the Values table), an explicit column order

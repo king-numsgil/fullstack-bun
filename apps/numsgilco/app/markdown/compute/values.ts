@@ -16,6 +16,10 @@ export const kindOf = (text: string) =>
 /** A number as a table shows it: no float noise (0.1 + 0.2 is 0.3). */
 export const formatNumber = (n: number) => (Number.isInteger(n) ? String(n) : String(Number(n.toPrecision(12))));
 
+/** A number's text with its unit: after a space (`5 km`), or attached when the unit is a sign (`45°`, `80%`). */
+export const withUnit = (text: string, unit: string | null) =>
+    unit ? `${text}${/^\p{L}/u.test(unit) ? " " : ""}${unit}` : text;
+
 /** A value as text, as a table shows it: lists joined with ", ", null empty. */
 export function toText(value: Value): string {
     if (value === null) return "";
@@ -41,10 +45,14 @@ export const isEmpty = (value: Value) =>
     (typeof value === "string" && value.trim() === "") ||
     (Array.isArray(value) && value.length === 0);
 
-/** What a value counts as in `where`, `and`, `or` and `not`. */
+/**
+ * What a value counts as in `where`, `and`, `or` and `not`: the text "false" (any case) is
+ * false, as a toggle writes it and as YAML front matter means it.
+ */
 export function truthy(value: Value): boolean {
     if (typeof value === "boolean") return value;
     if (typeof value === "number") return value !== 0;
+    if (typeof value === "string" && value.trim().toLowerCase() === "false") return false;
     return !isEmpty(value);
 }
 

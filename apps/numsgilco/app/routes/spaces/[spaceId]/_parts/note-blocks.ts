@@ -185,6 +185,12 @@ export const noteBlocks = css({
     "& :is(.bar-list__root, .kanban__cards) > li + li": { marginBlockStart: "0" },
     "& .md-kanban-name": { textStyle: "label", color: "fg" },
 
+    // On a page with controls, each computed part is wrapped for the browser to find again
+    // (app/markdown/compute/redraw.ts): the wrapper takes no room of its own.
+    "& .md-computed": { display: "contents" },
+    // ```controls: the design system's `controlPanel`.
+    "& .md-controls": { marginBlock: "4" },
+
     // ```meter: gauges one under the other (the design system's `meter`); ```plot: a `chart`.
     "& .md-meters": { display: "grid", gap: "3", marginBlock: "4" },
     "& .md-meter-error": { fontSize: "sm", color: "danger" },

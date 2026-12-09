@@ -26,6 +26,7 @@ import authed_fs_read_multiple_files_procedure from "@/app/routes/api/(authed)/f
 import authed_fs_render_note_procedure from "@/app/routes/api/(authed)/fs/render_note.ts";
 import authed_fs_search_files_procedure from "@/app/routes/api/(authed)/fs/search_files.ts";
 import authed_fs_write_file_procedure from "@/app/routes/api/(authed)/fs/write_file.ts";
+import authed_notes_context_procedure from "@/app/routes/api/(authed)/notes/context.ts";
 import authed_notes_create_procedure from "@/app/routes/api/(authed)/notes/create.ts";
 import authed_notes_get_procedure from "@/app/routes/api/(authed)/notes/get.ts";
 import authed_notes_history_compact_procedure from "@/app/routes/api/(authed)/notes/history/compact.ts";
@@ -36,6 +37,7 @@ import authed_notes_pin_procedure from "@/app/routes/api/(authed)/notes/pin.ts";
 import authed_notes_preview_procedure from "@/app/routes/api/(authed)/notes/preview.ts";
 import authed_notes_remove_procedure from "@/app/routes/api/(authed)/notes/remove.ts";
 import authed_notes_search_procedure from "@/app/routes/api/(authed)/notes/search.ts";
+import authed_notes_setProperties_procedure from "@/app/routes/api/(authed)/notes/setProperties.ts";
 import authed_notes_tree_procedure from "@/app/routes/api/(authed)/notes/tree.ts";
 import authed_notes_update_procedure from "@/app/routes/api/(authed)/notes/update.ts";
 import authed_spaces_create_procedure from "@/app/routes/api/(authed)/spaces/create.ts";
@@ -97,6 +99,7 @@ export const procedures = {
         write_file: guard(authed_middleware, authed_fs_write_file_procedure),
     },
     notes: {
+        context: guard(authed_middleware, authed_notes_context_procedure),
         create: guard(authed_middleware, authed_notes_create_procedure),
         get: guard(authed_middleware, authed_notes_get_procedure),
         history: {
@@ -109,6 +112,7 @@ export const procedures = {
         preview: guard(authed_middleware, authed_notes_preview_procedure),
         remove: guard(authed_middleware, authed_notes_remove_procedure),
         search: guard(authed_middleware, authed_notes_search_procedure),
+        setProperties: guard(authed_middleware, authed_notes_setProperties_procedure),
         tree: guard(authed_middleware, authed_notes_tree_procedure),
         update: guard(authed_middleware, authed_notes_update_procedure),
     },

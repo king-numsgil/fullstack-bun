@@ -146,7 +146,14 @@ something of the proxy.
       recipes (`meter`, `chart`, `barList`, `kanban`, `dataTable`), called from `@/styled-system/recipes` in this
       shared code: Panda scans `app/`, so it emits the CSS of the calls it reads there. Write each variant's call
       out whole (`meter({ level: "mid" })`), never with a value from a variable. Their spacing in a note is in
-      `_parts/note-blocks.ts`.
+      `_parts/note-blocks.ts`;
+    - controls: `compute/controls.ts`, ` ```controls ` (settings, the controls' values read in the note, their HTML
+      in the `controlPanel`, `slider`, `knob` and `toggleSwitch` recipes, rendered disabled), `controlledBy` (in
+      `outcomes.ts`: what a body's controls may save) and `mergeProperties`. `compute/redraw.ts` turns any
+      outcome into HTML (`blockHtml`, `queryHtml`; `server/blocks/computed.ts` and `query.ts` use it) and, on a
+      page with controls, `markComputed` wraps each computed part with its kind and source for the browser.
+      `server/markdown.ts` marks a part only when every note its source names is one the reader may see
+      (`BodyOutcomes.titles`): a source never carries a hidden note's title. Unmarked parts keep the server's HTML.
 
     Queries never list the note they are in; results stay live because those procedures follow the space's tag.
     Properties are text: `<` and `>` compare two numbers, two dates or two texts, never a mix; arithmetic reads text
@@ -255,12 +262,26 @@ uses), and give `BlockContext` a field to read it. For the page to
 stay live, the data must be covered by the tags those procedures already follow (the space's tag covers its notes).
 Add the new way to reach notes to `tests/access.test.ts`.
 
-**A construct that needs code in the browser** (pan and zoom, flipping a calendar's months). **Not built yet**; this
-is the agreed design. The server still renders a complete, static version, which works on its own. The construct
-marks its root `data-construct="<name>"`, with its settings in data attributes. After setting its HTML, `NoteBody`
+**A construct that needs code in the browser** (pan and zoom, flipping a calendar's months). The server still
+renders a complete, static version, which works on its own. The construct marks its root
+`data-construct="<name>"`, with its settings in data attributes. After setting its HTML, `NoteBody`
 (`_parts/note-body.tsx`) finds those roots and loads `_parts/constructs/<name>.ts` with a dynamic `import()`, which
-adds behavior to the static HTML and returns a cleanup that runs when the HTML is replaced. The Preview pane uses
-`NoteBody` too, so it behaves the same. Build this with the first construct that needs it.
+adds behavior to the static HTML and returns a cleanup that runs when the HTML is replaced. The agreed design, not
+built yet: ` ```controls ` came first and is different (below), as it changes the whole page.
+
+**Controls** (` ```controls `, the first construct with browser code). On the note's page, `NoteBody` gets `live`
+and starts `_parts/live-note.ts` (statically imported: the evaluator ships with the note page): it enables the
+controls, fetches `notes.context` (the reader's visible notes as `StoredNote`s: properties and the `vars`
+column, never bodies; measured 2026-12-09 at 2000 notes with six properties and a vars block each: 1.2 MB of
+JSON, 116 KB gzipped, 36 ms to parse their vars, 30 ms to recompute a page with three queries, a meter, a plot
+and two values), and on each change records the value (`_parts/overrides.ts`: per note, in memory) and
+recomputes every marked part with `recomputedHtml`, throttled to `THROTTLE_MS` while dragging. Controls are
+painted in place (`_parts/live-controls.ts`), never replaced, so the one being dragged keeps the pointer.
+`_parts/controls-bar.tsx` lists the changes, resets them, and for editors saves them with `notes.setProperties`
+(this note only, only properties its controls set, against its version); the values are forgotten once the page
+shows the saved version. Preview, History and a space's description pass no `live`: their controls stay disabled.
+Tests: `tests/controls.test.ts` (shared code), `tests/controls-browser.test.ts` (the page),
+`tests/access.test.ts` (who sees and saves what).
 
 **A query output** (a timeline, a calendar of notes): its name in `OUTPUT_KINDS` (`app/markdown/query/ast.ts`; the
 parser and the editor's completion follow) and a renderer in `OUTPUTS` (`app/markdown/compute/outputs.ts`), plus a
@@ -268,8 +289,9 @@ test in `tests/query.test.ts` and its entry in `docs/queries.md`.
 
 **A computed construct** (a block whose content computes in the note, like ` ```vars `): a `BlockOutcome` kind and
 its entry in `COMPUTED` (`app/markdown/compute/outcomes.ts`: its content and the context to an outcome, never a
-throw), its HTML from the outcome in shared code (the browser will redraw it), a `server/blocks/` renderer reading
-`ctx.computed(name, content)`, and what `render_note` and `computedProblems` make of it (`server/fs/queries.ts`).
+throw), its HTML from the outcome in shared code, in `blockHtml` (`compute/redraw.ts`: the browser redraws it on a
+page with controls), a line in `server/blocks/computed.ts`, and what `render_note` and `computedProblems` make
+of it (`server/fs/queries.ts`).
 Then the steps of an HTML construct above.
 
 **A query function**: its name, arguments and summary in `FUNCTIONS` (`app/markdown/query/functions.ts`; the parser

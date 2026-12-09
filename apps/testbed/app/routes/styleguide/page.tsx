@@ -3,6 +3,7 @@ import { Title } from "@solidjs/meta";
 import { css } from "@/styled-system/css";
 import { panel, tag } from "@/styled-system/recipes";
 import { Charts } from "./_parts/charts.tsx";
+import { ControlPanel } from "./_parts/control-panel.tsx";
 import { Buttons, Fields, Status } from "./_parts/controls.tsx";
 import { Dialog } from "./_parts/dialog.tsx";
 import { Initiative } from "./_parts/initiative.tsx";
@@ -69,6 +70,7 @@ export default function StyleGuide() {
                 <Fields />
                 <Status />
                 <Charts />
+                <ControlPanel />
                 <Dialog />
                 <Menus />
                 <Sidebar />

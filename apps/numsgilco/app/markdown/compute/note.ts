@@ -1,5 +1,5 @@
 // A note as queries see it, and what its fields hold.
-import { fieldKey, type Definition } from "../query.ts";
+import { fieldKey, storedVars, type Definition } from "../query.ts";
 import type { Value } from "./values.ts";
 
 /** A property as a note stores it: written twice, a name holds a list. */
@@ -24,6 +24,15 @@ export interface QueryNote {
     owner: string | null;
     /** What its ```vars blocks define, by key (`noteVars`); left out when it has none. */
     vars?: ReadonlyMap<string, Definition>;
+}
+
+/** A note as it travels to the browser: its ```vars blocks as written (the `vars` column), not parsed. */
+export type StoredNote = Omit<QueryNote, "vars"> & { varsBlocks: string[] };
+
+/** A stored note as queries see it, its vars parsed. */
+export function fromStored({ varsBlocks, ...note }: StoredNote): QueryNote {
+    const vars = varsBlocks.length === 0 ? null : storedVars(varsBlocks);
+    return vars && vars.size > 0 ? { ...note, vars } : note;
 }
 
 /**

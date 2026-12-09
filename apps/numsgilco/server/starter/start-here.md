@@ -21,6 +21,8 @@ like. Everything a note can show is in [[Kitchen sink]], a child of this one.
   value in the text.
 - **Draw** with a `meter` block (a value between a min and a max) or a `plot` block (an expression in `x`, as a
   line), and with queries: `bars` and `kanban`.
+- **Try values** with a `controls` block: sliders, knobs, switches and choices that set the note's own properties.
+  Everything computed from them on the page follows as they move; editors save them from the bar over the note.
 
 ## Who sees what
 

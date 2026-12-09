@@ -419,6 +419,16 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
       except where the system decides: bars are square, as every corner is, rather than rounded at the tip. A plot
       is an SVG stretched to its column for the grid and the line, with every text in HTML around it, so labels
       keep their size on a phone.
+    - **Controls** (phase 2, built 2026-12-09): a ` ```controls ` block of sliders, knobs, numbers, toggles and
+      selects, each bound to one property of its own note. The page gets no Markdown: the server marks each
+      computed part with its kind and source, and the browser recomputes those with the reader's visible notes
+      (`notes.context`, properties and vars only). **No source that names a note hidden from the reader reaches
+      the page** (the user asked for permissions to be checked): such a part is not marked and keeps the server's
+      rendering, even though `read_file` shows readers unlabelled links' titles. Save writes only the open note,
+      only properties its controls set, against the version shown, as an ordinary saved version. A toggle writes
+      `true`/`false`, so the text `false` now counts as false in conditions. Tried values outlive leaving the note
+      (memory, per note) but not a reload. The evaluator ships with the note page (a static import), so a page
+      with controls fetches no code when they are first moved.
 - **The owner can delete a whole space, and only a person can** (2026-12-08, the user's call): everything goes at
   once, history, trash and stored files included, behind a loud confirmation (what goes, counted; the space's name
   typed exactly; the server checks the name again). It is a plain route, not a procedure, so no MCP client can

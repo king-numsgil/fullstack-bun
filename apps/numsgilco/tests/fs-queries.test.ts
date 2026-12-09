@@ -249,6 +249,12 @@ test("meters and plots are for people: render_note leaves them out, a save lists
         "to: [[Trolls]].Motto",
         "```",
         "",
+        "```controls",
+        "property: Level",
+        "min: 0",
+        "max: Nowhere",
+        "```",
+        "",
         "After.",
     ].join("\n");
     expect(await tool(owner, "write_file", { path: "/Bestiary/Gauges.md", content })).toBe(
@@ -258,6 +264,7 @@ test("meters and plots are for people: render_note leaves them out, a save lists
             "Saved, but what it computes has problems (render_note shows them in place):",
             '- The meter Broken: value: No function "nope"',
             "- A plot: to is not a number",
+            "- The control for Level: max is not a number",
         ].join("\n"),
     );
     expect(await tool(owner, "render_note", { path: "/Bestiary/Gauges.md" })).toBe("Before.\n\nAfter.");

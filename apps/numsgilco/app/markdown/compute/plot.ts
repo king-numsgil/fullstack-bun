@@ -121,8 +121,12 @@ function niceStep(span: number, count: number): number {
 }
 
 /** The ticks of an axis over [low, high]: round numbers, and how many decimals they need. */
-export function ticks(low: number, high: number, count = 5): { values: number[]; decimals: number } {
-    const step = niceStep(high - low, count);
+export function ticks(
+    low: number,
+    high: number,
+    count = 5,
+    step = niceStep(high - low, count),
+): { values: number[]; decimals: number } {
     const decimals = Math.max(0, -Math.floor(Math.log10(step)));
     const values: number[] = [];
     for (let value = Math.ceil(low / step - 1e-9) * step; value <= high + step * 1e-9; value += step) {
@@ -137,8 +141,11 @@ const short = (value: number) => formatNumber(Number(value.toPrecision(6)));
 /** A tick as text: its decimals, without a minus on zero. */
 const tickText = (value: number, decimals: number) => (Object.is(value, -0) ? 0 : value).toFixed(decimals);
 
-/** The y axis: the samples' range and min/max, widened to round ticks; a flat line gets room around it. */
-function yDomain(outcome: PlotOutcome, ys: number[]): [number, number] {
+/**
+ * The y axis: the samples' range and min/max, widened to its ticks' step (which it returns,
+ * so the ticks reach both ends); a flat line gets room around it.
+ */
+function yDomain(outcome: PlotOutcome, ys: number[]): [number, number, number] {
     let low = Math.min(...ys, ...(outcome.min === null ? [] : [outcome.min]));
     let high = Math.max(...ys, ...(outcome.max === null ? [] : [outcome.max]));
     if (low === high) {
@@ -146,8 +153,8 @@ function yDomain(outcome: PlotOutcome, ys: number[]): [number, number] {
         low -= pad;
         high += pad;
     }
-    const step = niceStep(high - low, 5);
-    return [Math.floor(low / step) * step, Math.ceil(high / step) * step];
+    const step = niceStep(high - low, 4);
+    return [Math.floor(low / step) * step, Math.ceil(high / step) * step, step];
 }
 
 const PLOT = chart();
@@ -164,15 +171,19 @@ export function plotHtml(outcome: PlotOutcome): string {
             ? ""
             : `<div class="${PLOT.header}">${outcome.title === null ? "" : `<span class="${PLOT.title}">${escapeHtml(outcome.title)}</span>`}` +
               `${outcome.yLabel === null ? "" : `<span class="${PLOT.axisLabel}">${escapeHtml(outcome.yLabel)}</span>`}</div>`;
-    const ys = outcome.points.flatMap((point) => (point.y === null ? [] : [point.y]));
+    // Float noise against the line's span (sin(π) is 1.2e-16, not 0) is 0.
+    const raw = outcome.points.flatMap((point) => (point.y === null ? [] : [point.y]));
+    const noise = (Math.max(...raw) - Math.min(...raw)) * 1e-9;
+    const points = outcome.points.map(({ x, y }) => ({ x, y: y !== null && Math.abs(y) < noise ? 0 : y }));
+    const ys = points.flatMap((point) => (point.y === null ? [] : [point.y]));
     if (outcome.error !== null || ys.length === 0) {
         const why = outcome.error ?? "y has no value anywhere from `from` to `to`";
         return `<figure class="${PLOT.root}">${header}<p class="${PLOT.empty}">Nothing to draw: ${escapeHtml(why)}</p></figure>\n`;
     }
 
-    const x0 = outcome.points[0]!.x;
-    const x1 = outcome.points.at(-1)!.x;
-    const [y0, y1] = yDomain(outcome, ys);
+    const x0 = points[0]!.x;
+    const x1 = points.at(-1)!.x;
+    const [y0, y1, yStep] = yDomain(outcome, ys);
     const px = (x: number) => ((x - x0) / (x1 - x0)) * 1000;
     const py = (y: number) => 1000 - ((y - y0) / (y1 - y0)) * 1000;
     const pct = (n: number) => Math.round(n * 10) / 100;
@@ -180,7 +191,7 @@ export function plotHtml(outcome: PlotOutcome): string {
     // The line, broken where y has no value.
     let path = "";
     let drawing = false;
-    for (const { x, y } of outcome.points) {
+    for (const { x, y } of points) {
         if (y === null) {
             drawing = false;
             continue;
@@ -189,7 +200,7 @@ export function plotHtml(outcome: PlotOutcome): string {
         drawing = true;
     }
 
-    const yTicks = ticks(y0, y1);
+    const yTicks = ticks(y0, y1, 4, yStep);
     const xTicks = ticks(Math.min(x0, x1), Math.max(x0, x1));
     const grid = yTicks.values
         .map(
@@ -213,17 +224,17 @@ export function plotHtml(outcome: PlotOutcome): string {
     // A hover title per sample: a strip from halfway to the previous sample to halfway to the next.
     const xName = outcome.xLabel ?? "x";
     const yName = outcome.yLabel ?? "y";
-    const hits = outcome.points
+    const hits = points
         .map(({ x, y }, i) => {
-            const left = i === 0 ? 0 : (px(outcome.points[i - 1]!.x) + px(x)) / 2;
-            const right = i === outcome.points.length - 1 ? 1000 : (px(x) + px(outcome.points[i + 1]!.x)) / 2;
+            const left = i === 0 ? 0 : (px(points[i - 1]!.x) + px(x)) / 2;
+            const right = i === points.length - 1 ? 1000 : (px(x) + px(points[i + 1]!.x)) / 2;
             const title = `${xName} ${short(x)} · ${yName} ${y === null ? "—" : short(y)}`;
             return `<rect class="${PLOT.hit}" x="${Math.min(left, right).toFixed(1)}" y="0" width="${Math.abs(right - left).toFixed(1)}" height="1000"><title>${escapeHtml(title)}</title></rect>`;
         })
         .join("");
 
     // The value at the end of the line: the one label the line gets.
-    const last = outcome.points.findLast((point) => point.y !== null)!;
+    const last = points.findLast((point) => point.y !== null)!;
     const end = `<span class="${PLOT.end}" style="top: ${pct(py(last.y!))}%">${short(last.y!)}</span>`;
 
     const label = `${outcome.title ?? yName}, from ${xName} ${short(x0)} to ${short(x1)}`;
@@ -232,7 +243,7 @@ export function plotHtml(outcome: PlotOutcome): string {
         `${grid}<path class="${PLOT.line}" d="${path}"/>${hits}</svg>`;
     const frame = `<div class="${PLOT.frame}" role="img" aria-label="${escapeHtml(label)}">${svg}${yLabels}${xLabels}${end}</div>`;
     const axis = outcome.xLabel === null ? "" : `<span class="${PLOT.axisLabel}">${escapeHtml(outcome.xLabel)}</span>`;
-    const rows = outcome.points
+    const rows = points
         .map(({ x, y }) => `<tr><td data-num>${short(x)}</td><td data-num>${y === null ? "—" : short(y)}</td></tr>`)
         .join("");
     const table =

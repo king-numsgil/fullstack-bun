@@ -11,8 +11,9 @@ import { attachmentBlock, attachmentInline, sizeNote, type Attachment, type Atta
 import { FENCE_NAMES, rendererFor } from "./blocks/index.ts";
 import type { BlockContext } from "./blocks/types.ts";
 import { highlight } from "./highlight.ts";
-import { blockKey, type BodyOutcomes, type ValueOutcome } from "@/app/markdown/compute/outcomes.ts";
+import { blockKey, COMPUTED_FENCES, type BodyOutcomes, type ValueOutcome } from "@/app/markdown/compute/outcomes.ts";
 import { valueHtml } from "@/app/markdown/compute/outputs.ts";
+import { markComputed, type ComputedKind } from "@/app/markdown/compute/redraw.ts";
 import type { RulesEntries, RulesEntry } from "./rules/links.ts";
 
 /**
@@ -21,7 +22,7 @@ import type { RulesEntries, RulesEntry } from "./rules/links.ts";
  */
 export interface RenderData {
     /** What its ```query blocks, `= values` and computed constructs gave (`computeBody`). */
-    computed?: Omit<BodyOutcomes, "notices">;
+    computed?: Omit<BodyOutcomes, "notices" | "titles"> & { titles?: BodyOutcomes["titles"] };
     /** The attachments it names, by address. */
     attachments?: Attachments;
     /** The rules entries it links to or embeds, by `rulesLookup` (server/rules/links.ts). */
@@ -276,12 +277,28 @@ export function renderMarkdown(
     resolve: (title: string) => LinkTarget | null,
     data: RenderData = {},
 ): string {
-    const computed = data.computed ?? { queries: new Map(), inline: new Map(), blocks: new Map() };
+    const computed: NonNullable<RenderData["computed"]> = data.computed ?? {
+        queries: new Map(),
+        inline: new Map(),
+        blocks: new Map(),
+    };
+    const titles = computed.titles ?? new Set<string>();
+    // With controls, the browser recomputes the page: each computed part is marked with its
+    // source, unless that source names a note the reader may not see (its title would show
+    // in the page): such a part keeps what the server computed.
+    const live = [...computed.blocks.values()].some((outcome) => outcome.kind === "controls");
+    const markable = (source: string) =>
+        live &&
+        [...source.matchAll(WIKILINK)].every(([, target = ""]) => {
+            const title = target.trim();
+            return isRulesTarget(title) || titles.has(title.toLowerCase());
+        });
     const found: Found = {
         resolve,
         attachments: data.attachments ?? new Map(),
         rules: data.rules ?? new Map(),
         values: computed.inline,
+        markable,
     };
     const run = crypto.randomUUID().slice(0, 8);
     let ids = 0;
@@ -311,7 +328,9 @@ export function renderMarkdown(
         blocks.forEach((block, n) => {
             text += `${source.slice(at, block.from)}\n\nBLOCKx${nonce}x${n}x\n\n`;
             at = block.to;
-            parts.push(rendererFor(block).render(block, ctx));
+            const html = rendererFor(block).render(block, ctx);
+            const marked = block.kind === "fence" && COMPUTED_FENCES.has(block.name) && markable(block.content);
+            parts.push(marked ? markComputed(block.name as ComputedKind, block.content, html) : html);
         });
         text += source.slice(at);
         return renderPlain(text, found).replace(
@@ -332,6 +351,8 @@ interface Found {
     attachments: Attachments;
     rules: RulesEntries;
     values: ReadonlyMap<string, ValueOutcome>;
+    /** Whether a `= value` is marked for the browser to recompute (a page with controls, no hidden note named). */
+    markable: (source: string) => boolean;
 }
 
 /** A link to the rules that names no entry, or a kind the rules do not have: its text, unlinked. */
@@ -366,7 +387,7 @@ function findEntry(rules: RulesEntries, target: string): RulesEntry | undefined 
 }
 
 /** Markdown with [[links]], math, attachments and colored code, without blocks. */
-function renderPlain(body: string, { resolve, attachments, rules, values }: Found): string {
+function renderPlain(body: string, { resolve, attachments, rules, values, markable }: Found): string {
     // A token no note can contain: letters and digits only, so Markdown leaves it alone.
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const token = (n: number) => `MATHx${nonce}x${n}x`;
@@ -382,7 +403,9 @@ function renderPlain(body: string, { resolve, attachments, rules, values }: Foun
     const shown: string[] = [];
     const text = replaceInlineValues(prepared.text, (source, whole) => {
         const outcome = values.get(source);
-        return outcome ? `VALUEx${nonce}x${shown.push(valueHtml(source, outcome)) - 1}x` : whole;
+        if (!outcome) return whole;
+        const html = valueHtml(source, outcome);
+        return `VALUEx${nonce}x${shown.push(markable(source) ? markComputed("value", source, html) : html) - 1}x`;
     });
     const pattern = new RegExp(`MATHx${nonce}x(\\d+)x`, "g");
     // Math in an attribute (an image's alt, a link's address) goes back to its TeX: MathML

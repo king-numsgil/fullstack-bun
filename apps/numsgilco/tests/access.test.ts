@@ -375,6 +375,65 @@ test("vars and = values read only the notes the reader may see", async () => {
     expect(readers).toContain("<td>7</td>");
 });
 
+test("controls: the page's notes are the reader's, no source names a hidden note, only editors save", async () => {
+    const body = [
+        "```controls",
+        "property: Speed",
+        "min: 0",
+        "max: 10",
+        "```",
+        "",
+        "Mine `= Speed * 2`, the plot's `= [[Secret plot]].file.title`.",
+    ].join("\n");
+    await create("Dials", { visibility: "members", body, properties: [{ key: "Speed", value: "3" }] });
+
+    // What a page recomputes with: the notes the caller may read, never their bodies.
+    const context = async (user: TestUser) =>
+        (await as<{ title: string; body?: string }[]>(user, "notes.context", { spaceId }))
+            .map((note) => note.title)
+            .sort();
+    expect(await context(reader)).toEqual(await visibleTitles(reader));
+    expect(await context(owner)).toEqual(await visibleTitles(owner));
+    expect(await outcome(outsider, "notes.context", { spaceId })).toBe("NOT_FOUND");
+    const one = (await as<Record<string, unknown>[]>(reader, "notes.context", { spaceId }))[0] ?? {};
+    expect(Object.keys(one)).not.toContain("body");
+
+    // Each computed part carries its source for the browser, unless it names a note the
+    // reader may not see: then the server's rendering stays, and the title stays out.
+    const readers = (await as<Note>(reader, "notes.get", { noteId: ids.Dials })).html;
+    expect(readers).toContain('data-computed="value" data-source="Speed * 2"');
+    expect(readers).toContain('data-computed="controls"');
+    expect(readers).not.toContain("Secret plot");
+    const owners = (await as<Note>(owner, "notes.get", { noteId: ids.Dials })).html;
+    expect(owners).toContain('data-source="[[Secret plot]].file.title"');
+
+    // Saving: editors only, that note only, the properties its controls set only, against its version.
+    const version = async (noteId = ids.Dials) =>
+        (await as<{ version: number }>(owner, "notes.get", { noteId })).version;
+    const save = (user: TestUser, key: string, baseVersion: number, noteId = ids.Dials) =>
+        outcome(user, "notes.setProperties", { noteId, baseVersion, properties: [{ key, value: "7" }] });
+    expect(await save(reader, "Speed", await version())).toBe("FORBIDDEN");
+    expect(await save(outsider, "Speed", await version())).toBe("NOT_FOUND");
+    expect(await save(editor, "Gold", await version())).toBe("INVALID_INPUT");
+    expect(await save(editor, "Speed", (await version()) - 1)).toBe("CONFLICT");
+    // Another note, whose controls set nothing.
+    expect(await save(editor, "Speed", await version(ids["Public lore"]), ids["Public lore"])).toBe("INVALID_INPUT");
+    const before = await version();
+    expect(await save(editor, "Speed", before)).toBe("ok");
+    const after = await as<Note & { version: number; properties: { key: string; value: string }[] }>(
+        owner,
+        "notes.get",
+        {
+            noteId: ids.Dials,
+        },
+    );
+    expect(after.version).toBe(before + 1);
+    expect(after.properties).toEqual([{ key: "Speed", value: "7" }]);
+    expect(after.html).toContain(
+        'Mine <span class="md-computed" data-computed="value" data-source="Speed * 2"><span class="md-value">14</span>',
+    );
+});
+
 test("a site admin has no say in someone else's space", async () => {
     const { setRole } = await import("@numsgil/framework/db");
     expect(await setRole(database.db, outsider.username, "admin")).toBe(true);

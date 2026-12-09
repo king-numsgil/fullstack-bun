@@ -6,7 +6,8 @@ import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { hideLinks, linkedTitles, renameLinks, renderMarkdown, type LinkTarget } from "./markdown.ts";
 import { propertyNameProblem, varsBlocks, varsProblems } from "@/app/markdown/query.ts";
-import type { QuerySelf } from "@/app/markdown/compute/outcomes.ts";
+import { mergeProperties } from "@/app/markdown/compute/controls.ts";
+import { controlledBy, type QuerySelf } from "@/app/markdown/compute/outcomes.ts";
 import { loadRenderData } from "./render.ts";
 import {
     canEdit,
@@ -477,6 +478,45 @@ export const notes = {
         } catch (error) {
             throw isDuplicateTitle(error) ? conflict(fields.title) : error;
         }
+    },
+
+    /**
+     * Sets properties of one note from its page's controls (owner and editors), as a new
+     * version: only properties a ```controls block of its body sets (INVALID_INPUT for any
+     * other), each replacing the property of that name or added at the end. CONFLICT
+     * (STALE_VERSION) when the note moved past `baseVersion`.
+     */
+    async setProperties(
+        db: SQL,
+        viewer: SessionUser,
+        id: Ulid,
+        values: readonly Property[],
+        baseVersion: number,
+    ): Promise<{ spaceId: Ulid; version: number }> {
+        return await db.begin(async (tx) => {
+            const [current] = await tx<{ spaceId: Ulid; body: string; properties: Property[]; version: number }[]>`
+                select space_id as "spaceId", body, properties, version from notes
+                where id = ${id} and ${notesEditableBy(tx, viewer)}
+                for update`;
+            if (!current) {
+                throw await refusal(tx, viewer, id);
+            }
+            if (baseVersion !== current.version) {
+                throw new RpcError("CONFLICT", STALE_VERSION);
+            }
+            const controlled = controlledBy(current.body);
+            for (const { key } of values) {
+                if (!controlled.has(key.toLowerCase())) {
+                    throw new RpcError("INVALID_INPUT", `No control in this note sets ${key}`);
+                }
+            }
+            const merged = mergeProperties(current.properties, new Map(values.map((p) => [p.key, p.value])));
+            const [after] = await tx<{ version: number }[]>`
+                update notes set properties = ${merged}, updated_at = now(), version = version + 1
+                where id = ${id} returning version`;
+            await recordVersion(tx, id, "save", viewer.id);
+            return { spaceId: current.spaceId, version: after?.version ?? current.version + 1 };
+        });
     },
 
     /**

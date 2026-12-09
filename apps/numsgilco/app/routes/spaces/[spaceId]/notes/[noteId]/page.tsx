@@ -9,7 +9,10 @@ import { messageFor } from "@/app/errors.ts";
 import { Link, navigate, preload } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { setActiveTag } from "@/app/routes/_parts/note-filter.ts";
+import { mergeProperties } from "@/app/markdown/compute/controls.ts";
+import { ControlsBar } from "../../_parts/controls-bar.tsx";
 import { NoteBody } from "../../_parts/note-body.tsx";
+import { overridesOf } from "../../_parts/overrides.ts";
 import { railStyles } from "../../_parts/rail-styles.ts";
 import type { load } from "./route.ts";
 
@@ -30,6 +33,8 @@ const styles = {
         margin: "0",
         "& dt": { textStyle: "label", color: "muted" },
         "& dd": { margin: "0", overflowWrap: "anywhere" },
+        // Set by a control, not saved: the bar over the note says so too.
+        "& dd[data-changed]": { color: "gold", fontWeight: "semibold" },
     }),
     tags: css({ display: "flex", flexWrap: "wrap", gap: "1.5" }),
     tagButton: css({ cursor: "pointer" }),
@@ -47,9 +52,18 @@ const VISIBILITY_LABEL = { private: "Private", members: "All members", shared: "
 export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:noteId", ReturnType<typeof load>>) {
     const note = () => props.data();
     const base = () => `/spaces/${note().spaceId}` as const;
+    // The note's properties, with what its controls were moved to (not saved) marked.
+    const properties = () => {
+        const overrides = overridesOf(note().id);
+        const changed = new Set([...overrides.keys()].map((key) => key.toLowerCase()));
+        return mergeProperties(note().properties, overrides).map((property) => ({
+            ...property,
+            changed: changed.has(property.key.toLowerCase()),
+        }));
+    };
     const hasRail = () =>
         note().portrait !== null ||
-        note().properties.length > 0 ||
+        properties().length > 0 ||
         note().tags.length > 0 ||
         note().canEdit ||
         note().children.length > 0 ||
@@ -164,9 +178,14 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                     {actionError()}
                 </p>
             </Show>
+            <ControlsBar noteId={note().id} version={note().version} canEdit={note().canEdit} />
             <div class={styles.columns}>
                 <Show when={note().html.trim() !== ""} fallback={<p class={styles.hint}>This note has no text yet.</p>}>
-                    <NoteBody id="note-body" html={note().html} />
+                    <NoteBody
+                        id="note-body"
+                        html={note().html}
+                        live={{ spaceId: note().spaceId, noteId: note().id, fetched: note() }}
+                    />
                 </Show>
                 <Show when={hasRail()}>
                     <aside class={`${panel()} ${styles.rail} ${styles.railTop}`} aria-label="About this note">
@@ -180,14 +199,16 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                                 />
                             )}
                         </Show>
-                        <Show when={note().properties.length > 0}>
+                        <Show when={properties().length > 0}>
                             <section>
                                 <dl id="note-properties" class={styles.properties}>
-                                    <For each={note().properties}>
+                                    <For each={properties()}>
                                         {(property) => (
                                             <>
                                                 <dt>{property.key}</dt>
-                                                <dd>{property.value}</dd>
+                                                <dd data-changed={property.changed ? "" : undefined}>
+                                                    {property.value}
+                                                </dd>
                                             </>
                                         )}
                                     </For>

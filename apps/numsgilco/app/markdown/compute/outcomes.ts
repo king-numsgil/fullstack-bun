@@ -5,6 +5,7 @@
 import { findBlocks } from "../blocks.ts";
 import { inlineValueSources } from "../inline-values.ts";
 import { noteVars, parseExpression, parseQuery, parseVars, QueryError, signature } from "../query.ts";
+import { controlledProperties, evaluateControls, type ControlsOutcome } from "./controls.ts";
 import { definedValue, evaluateInNote, execute, noticesOf, type QueryContext, type QueryResult } from "./evaluate.ts";
 import { evaluateMeters, type MeterOutcome } from "./meter.ts";
 import type { Property, QueryNote } from "./note.ts";
@@ -36,14 +37,21 @@ export interface VarsOutcome {
 export type BlockOutcome =
     | { kind: "vars"; outcome: VarsOutcome }
     | { kind: "meter"; outcome: MeterOutcome }
-    | { kind: "plot"; outcome: PlotOutcome };
+    | { kind: "plot"; outcome: PlotOutcome }
+    | { kind: "controls"; outcome: ControlsOutcome };
 
 /** The computed constructs: a fence's name, and how its content computes in a context. */
 const COMPUTED: { [Name in BlockOutcome["kind"]]: (content: string, context: QueryContext) => BlockOutcome } = {
     vars: (content, context) => ({ kind: "vars", outcome: evaluateVars(content, context) }),
     meter: (content, context) => ({ kind: "meter", outcome: evaluateMeters(content, context) }),
     plot: (content, context) => ({ kind: "plot", outcome: evaluatePlot(content, context) }),
+    controls: (content, context) => ({ kind: "controls", outcome: evaluateControls(content, context) }),
 };
+
+/** A computed construct's outcome, by its fence's name; null for a name that is not one. */
+export function computeBlock(name: string, content: string, context: QueryContext): BlockOutcome | null {
+    return Object.hasOwn(COMPUTED, name) ? COMPUTED[name as BlockOutcome["kind"]](content, context) : null;
+}
 
 /** The fences that compute: ```query and the constructs in COMPUTED. */
 export const COMPUTED_FENCES: ReadonlySet<string> = new Set(["query", ...Object.keys(COMPUTED)]);
@@ -58,6 +66,12 @@ export interface BodyOutcomes {
     blocks: ReadonlyMap<string, BlockOutcome>;
     /** Calls into other notes that missed (`noticesOf`); nothing shows them on the page. */
     notices: string[];
+    /**
+     * The titles of the notes it was computed over (lowercase): those its reader may see. A
+     * page's browser gets the source of a computed part only when every note it names is one
+     * of them (server/markdown.ts), so a source never shows a hidden note's title.
+     */
+    titles: ReadonlySet<string>;
 }
 
 /**
@@ -173,9 +187,19 @@ export function computeBody(notes: readonly QueryNote[], self: QuerySelf | null,
             continue;
         }
         const key = blockKey(name, content);
-        const compute = COMPUTED[name as BlockOutcome["kind"]];
-        if (!blocks.has(key) && compute) blocks.set(key, compute(content, context));
+        const outcome = blocks.has(key) ? null : computeBlock(name, content, context);
+        if (outcome) blocks.set(key, outcome);
     }
     for (const source of inlineValueSources(body)) inline.set(source, evaluateValue(source, context));
-    return { queries, inline, blocks, notices: noticesOf(context) };
+    const titles = new Set(notes.map((note) => note.title.toLowerCase()));
+    return { queries, inline, blocks, notices: noticesOf(context), titles };
+}
+
+/** The properties the ```controls blocks of `body` set, lowercase: all a page's Save may write. */
+export function controlledBy(body: string): Set<string> {
+    return new Set(
+        computedFences(body)
+            .filter((fence) => fence.name === "controls")
+            .flatMap((fence) => controlledProperties(fence.content).map((name) => name.toLowerCase())),
+    );
 }

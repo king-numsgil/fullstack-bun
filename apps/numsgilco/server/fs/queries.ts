@@ -81,6 +81,7 @@ export function blockText(computed: BlockOutcome | undefined): string {
             return varsTable(computed.outcome);
         case "meter":
         case "plot":
+        case "controls":
             return LEFT_OUT;
     }
 }
@@ -113,6 +114,13 @@ function blockProblems(computed: BlockOutcome): string[] {
             return [
                 ...(computed.outcome.error === null ? [] : [`A plot: ${computed.outcome.error}`]),
                 ...computed.outcome.mistakes.map((mistake) => `A plot block: ${mistake}`),
+            ];
+        case "controls":
+            return [
+                ...computed.outcome.controls.flatMap((control) =>
+                    control.error === null ? [] : [`The control for ${control.property}: ${control.error}`],
+                ),
+                ...computed.outcome.mistakes.map((mistake) => `A controls block: ${mistake}`),
             ];
     }
 }

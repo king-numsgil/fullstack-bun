@@ -8,15 +8,18 @@ import { bareButton } from "./recipes/bare-button.ts";
 import { barList } from "./recipes/bar-list.ts";
 import { button } from "./recipes/button.ts";
 import { chart } from "./recipes/chart.ts";
+import { controlPanel } from "./recipes/control-panel.ts";
 import { dataTable } from "./recipes/data-table.ts";
 import { dialog } from "./recipes/dialog.ts";
 import { field } from "./recipes/field.ts";
 import { kanban } from "./recipes/kanban.ts";
+import { knob } from "./recipes/knob.ts";
 import { menu } from "./recipes/menu.ts";
 import { meter } from "./recipes/meter.ts";
 import { navLink } from "./recipes/nav-link.ts";
 import { panel } from "./recipes/panel.ts";
 import { sidebarLink } from "./recipes/sidebar-link.ts";
+import { slider } from "./recipes/slider.ts";
 import { tag } from "./recipes/tag.ts";
 import { toggleSwitch } from "./recipes/toggle-switch.ts";
 import { breakpoints, tokens } from "./tokens.ts";
@@ -32,8 +35,8 @@ import { textStyles } from "./type.ts";
  * defined here can be used, so the palette and scales stay the system's own.
  *
  * Recipes reach apps as `@/styled-system/recipes` (`button`, `bareButton`, `field`, `panel`, `tag`,
- * `alert`, `toggleSwitch`, `dataTable`, `meter`, `barList`, `chart`, `kanban`, `navLink`, `sidebarLink`,
- * `dialog`, `menu`), and this package's
+ * `alert`, `toggleSwitch`, `slider`, `knob`, `controlPanel`, `dataTable`, `meter`, `barList`, `chart`,
+ * `kanban`, `navLink`, `sidebarLink`, `dialog`, `menu`), and this package's
  * components as `@numsgil/design/recipes`. The app also needs the fonts
  * (`@numsgil/design/fonts`). The `/styleguide` page shows all of it.
  */
@@ -47,7 +50,7 @@ export const numsgil = definePreset({
         tokens,
         semanticTokens: { colors, shadows },
         textStyles,
-        recipes: { button, bareButton, panel, tag, toggleSwitch, dataTable, navLink, sidebarLink },
-        slotRecipes: { field, alert, meter, barList, chart, kanban, dialog, menu },
+        recipes: { button, bareButton, panel, tag, toggleSwitch, slider, dataTable, navLink, sidebarLink },
+        slotRecipes: { field, alert, meter, barList, chart, kanban, knob, controlPanel, dialog, menu },
     },
 });

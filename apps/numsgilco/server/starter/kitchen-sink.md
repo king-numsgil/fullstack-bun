@@ -1,9 +1,12 @@
 :::infobox Kitchen sink
 **What:** every construct a note can show
 **Where:** inside [[Start here]]
+**Try:** the controls, under Controls: everything computed from them follows
 :::
 
-Every kind of block a note can show, to copy from. Open the editor to see the Markdown behind each one.
+Every kind of block a note can show, to copy from. Open the editor to see the Markdown behind each one. Its
+children, [[Ash]], [[Bram]], [[Corin]] and [[Dela]], are members of an imaginary expedition: notes with properties
+for the queries below to find, sort and compute with.
 
 ## Text
 
@@ -78,91 +81,197 @@ Quieter than a callout.
 
 ## Queries
 
-A query lists notes of this space, picked and ordered as it says; it never lists the note it is in. Notes tagged
-`starter`, with their Status property:
+A query lists notes of this space, picked and ordered as it says; it never lists the note it is in. The expedition,
+tagged `example`, highest level first:
 
 ```query
-table Status
-from #starter
-sort file.title
+table Role, Level, Status
+from #example
+sort Level desc
 ```
 
-What a table shows can be computed: arithmetic, and functions like `upper`, `length`, `round` and `choice`.
+Cards show each note's portrait when it has one, its values and its tags:
 
 ```query
-table Reading as Minutes, Reading * 60 as Seconds, upper(Status), length(file.title) as Letters,
-    choice(Reading > 5, "long", "short") as Read
-from #starter
+cards Role, "Level " + Level
+from #example
 ```
 
-A property naming a note leads to it: [[Start here]]'s `Next` is this note, so `Next.Status` is this note's Status.
+What a query shows can be computed: arithmetic (`+` joins text when one side is not a number), and functions like
+`round`, `choice`, `upper` and `length`. Here, sorted by how hurt each member is:
 
 ```query
-table Next, Next.Status as "Its status"
-where Next
+table HP + " / " + MaxHP as Health, round(HP / MaxHP * 100) as "Health %",
+    choice(HP / MaxHP < 0.5, "hurt", "fine") as State, upper(Role) as Shout, length(file.title) as Letters
+from #example
+sort HP / MaxHP
 ```
 
-`this` is the note the query is in. This note's `MinReading` property is 2, so this lists the notes that take at
-least that long to read. Change the property, and the query follows.
+`where` keeps the notes its condition holds for: comparisons, `and`, `or`, `not`, `contains`, and `like` with `%`
+for any text:
 
 ```query
-list Reading
-where Reading >= this.MinReading
+list Role, Status
+from #example
+where Level >= 4 and (Status = "ready" or Role like "W%")
+```
+
+A property naming a note leads to it: [[Dela]]'s `Mentor` is Bram, so `Mentor.Role` is Bram's role.
+
+```query
+table Mentor, Mentor.Role as "Mentor's role", Mentor.Level - Level as "Levels ahead"
+from #example
+where Mentor
+```
+
+Values computed in other notes read like properties: each member's `vars` block computes `Carry` and `Load` with
+this note's functions (below).
+
+```query
+table Strength, Carry as "Carries (kg)", Pack as "Pack (kg)", Load + "%" as Load
+from #example
+sort Load desc
+```
+
+`this` is the note the query is in: this note's `MinLevel` property, which a control below sets, picks the members
+at or above that level.
+
+```query
+list Level
+from #example
+where Level >= this.MinLevel
+sort Level desc
 ```
 
 A query can draw its notes too: `bars` gives each one a bar as long as its value, `kanban` puts them in columns by
-their first value.
+their first value, each a card with the others.
 
 ```query
-bars Reading
-from #starter
+bars Gold
+from #example
+sort Gold desc
 ```
 
 ```query
-kanban Status, Reading
-from #starter
+kanban Status, Role, "Level " + Level
+from #example
 ```
 
 ## Values and functions
 
-A `vars` block names values and functions, computed in the note, one per line. A value reads like a property, in
-this note's queries and from other notes (`[[Kitchen sink]].Seconds`); a function runs here with what it is given,
-and other notes call it as `[[Kitchen sink]].perMinute(...)`.
+A `vars` block names values and functions, one per line, computed in the note. A value reads like a property, in
+this note's queries and from other notes (`[[Kitchen sink]].Shot`). A function runs with what it is given and this
+note's values, so any note can be a library: the members call `[[Kitchen sink]].carry(Strength)`.
 
 ```vars
-// The guide's reading time, in seconds.
-Seconds = [[Start here]].Reading * 60
-perMinute(words) = words / [[Start here]].Reading
-Pace = perMinute(600)
+// Functions, for this note and any other.
+carry(strength) = strength * 3
+modifier(score) = floor((score - 10) / 2)
+greet(name) = "Hail, " + name + "!"
+// A projectile's range (metres) and time in the air (seconds), at a speed in m/s and an angle in degrees.
+range(speed, angle) = pow(speed, 2) * sin(2 * angle * pi() / 180) / Gravity
+flight(speed, angle) = 2 * speed * sin(angle * pi() / 180) / Gravity
+// Values, from this note's properties (the controls below set them) and each other.
+Gravity = 9.81
+Shot = round(range(Speed, Angle), 1)
+Airtime = round(flight(Speed, Angle), 2)
+Best = round(range(Speed, 45), 1)
+Daily = choice(Pace = "forced", 32, choice(Pace = "slow", 16, 24))
+Light = choice(Lit, "the lantern is lit", "the lantern is dark")
 ```
 
-Code that starts with `=` shows a value in the text: the guide takes `= Seconds` seconds to read, at `= Pace` words
-a minute.
+Code that starts with `=` shows a value in the text:
+
+- A shot at `= Speed` m/s and `= Angle`° lands `= Shot` m away after `= Airtime` s; at 45° it would reach
+  `= Best` m.
+- At a `= Pace` pace the expedition covers `= Daily` km a day, and `= Light`.
+- Bram carries up to `= [[Bram]].Carry` kg; a strength of 16 gives a modifier of `= modifier(16)`, and Corin's is
+  `= [[Corin]].Modifier`.
+- `= greet("Dela")` This note's tags: `= join(file.tags, ", ")`.
+
+## Controls
+
+A `controls` block sets this note's properties, one control per group of lines: a `slider` or a `knob` (with `min`
+and `max`), a `number`, a `toggle` or a `select` (with `options`). Move one and everything computed from it on this
+page follows: the values above, the meters and plots below, the query of members by level. Anyone who can read the
+note can try values; its editors can save them with the bar that appears over the note.
+
+```controls
+property: Speed
+kind: slider
+min: 5
+max: 60
+unit: m/s
+
+property: Angle
+kind: knob
+min: 0
+max: 90
+step: 5
+unit: °
+
+property: MinLevel
+kind: number
+label: Minimum level
+min: 1
+max: 10
+
+property: Lit
+kind: toggle
+label: Lantern
+
+property: Pace
+kind: select
+options: slow, steady, forced
+```
 
 ## Meters and plots
 
 A `meter` block draws a value between a min and a max, one setting per line: past `warn` it turns gold, past
-`danger` red. A blank line starts another meter.
+`danger` red. When `danger` is below `warn`, low values are the bad ones. A blank line starts another meter.
 
 ```meter
-label: Reading the guide
-value: [[Start here]].Reading
-max: 10
-warn: 5
-danger: 8
-unit: minutes
+label: The shot, against a 250 m target
+value: Shot
+max: 250
+unit: m
+
+label: Corin's health
+value: [[Corin]].HP
+max: [[Corin]].MaxHP
+warn: [[Corin]].MaxHP / 2
+danger: [[Corin]].MaxHP / 4
+
+label: Dela's pack
+value: [[Dela]].Load
+max: 100
+warn: 75
+danger: 90
+unit: %
 ```
 
 A `plot` block draws an expression in `x`, from `from` to `to`. Hover the line for its values, or open the table
-under it.
+under it. This one is the range at the slider's speed, by angle:
 
 ```plot
-title: Pace, by length
-y: perMinute(x)
+title: Range by angle
+y: range(Speed, x)
 from: 0
-to: 900
-xLabel: Words
-yLabel: Words a minute
+to: 90
+xLabel: Angle (°)
+yLabel: Range (m)
+```
+
+`samples` says how many points to draw: with one per score, a step function shows its steps.
+
+```plot
+title: Modifier by score
+y: modifier(x)
+from: 1
+to: 20
+samples: 20
+xLabel: Score
+yLabel: Modifier
 ```
 
 ## Pathfinder rules

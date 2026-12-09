@@ -10,7 +10,13 @@ import { computeBody, computesAnything, type BodyOutcomes, type QuerySelf } from
 import type { Ulid } from "../ulid.ts";
 import { loadQueryNotes } from "./load.ts";
 
-const NOTHING: BodyOutcomes = { queries: new Map(), inline: new Map(), blocks: new Map(), notices: [] };
+const NOTHING: BodyOutcomes = {
+    queries: new Map(),
+    inline: new Map(),
+    blocks: new Map(),
+    notices: [],
+    titles: new Set(),
+};
 
 /** Computes `body` for `viewer`, in `spaceId`; `self` is the note it is, if any. Loads nothing when it computes nothing. */
 export async function runBody(

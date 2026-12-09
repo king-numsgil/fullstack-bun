@@ -1,6 +1,8 @@
+import { createEffect } from "solid-js";
 import { css } from "@/styled-system/css";
 import { navigate } from "@/app/router.ts";
 import { codeTheme } from "./code-theme.ts";
+import { startLiveNote } from "./live-note.ts";
 import { noteBlocks } from "./note-blocks.ts";
 
 /**
@@ -71,9 +73,27 @@ function followInPlace(event: MouseEvent) {
     navigate(href as Parameters<typeof navigate>[0]);
 }
 
-export function NoteBody(props: { html: string; id?: string }) {
+/** A note whose controls work: what live-note.ts needs, and something new each time the note is fetched again. */
+export interface LiveNote {
+    spaceId: string;
+    noteId: string;
+    /** Changes when the note is fetched again, so the controls restart on what the server now says. */
+    fetched: unknown;
+}
+
+/**
+ * The body's HTML. With `live`, its ```controls work (live-note.ts); without (Preview,
+ * History, a space's description), they stay as the server rendered them: disabled.
+ */
+export function NoteBody(props: { html: string; id?: string; live?: LiveNote }) {
+    let element: HTMLDivElement | undefined;
+    createEffect(
+        () => ({ html: props.html, live: props.live, fetched: props.live?.fetched }),
+        ({ live }) => (element && live ? startLiveNote(element, live.spaceId, live.noteId) : undefined),
+    );
     return (
         <div
+            ref={element}
             id={props.id}
             class={`${noteBody} ${noteBlocks} ${codeTheme}`}
             innerHTML={props.html}

@@ -145,7 +145,8 @@ where Owner.Faction = "Mud Tooth"    a field of the note Owner names
 
 - Text in double quotes: `"dead"`, `"He said \"no\""` (a backslash keeps the next character). No single quotes.
 - Numbers: `3`, `-2`, `9.81`.
-- `true` and `false`: `where Cursed = true` finds `Cursed: true` (and `True`).
+- `true` and `false`: `where Cursed = true` finds `Cursed: true` (and `True`). On its own, a property whose text is
+  `false` (any case) counts as false, as a toggle writes it: `where not Lit` finds `Lit: false`.
 - Dates are text: `"2026-12-03"`, in quotes. Unquoted, a date is a mistake (it would read as 2026 minus 12 minus 3).
 - Tags and links stand for their name: `#npc` is `"npc"`, `[[Aerth]]` is `"Aerth"`.
 - A bare word is a field: `Level`, `hitPoints`, `file.title`, `Owner.Faction`, `this.MinLevel`. Two fields can be
@@ -449,6 +450,60 @@ yLabel: Drag (N)
 - The axes round to clean numbers. Hover the plot for each point's values; **Values**, under it, opens them as a
   table. The last point's value is written at the end of the line.
 - One line per plot.
+
+## Controls
+
+A `controls` block puts inputs on the note's page that set **the note's own properties**: move one, and everything
+the page computes follows (its values, queries that read `this`, meters, plots), in the reader's browser. Settings
+are written like a meter's: one per line, a blank line between controls.
+
+````markdown
+```controls
+property: Speed
+min: 0
+max: MaxSpeed
+unit: km/h
+
+property: Angle
+kind: knob
+min: 0
+max: 90
+step: 5
+unit: °
+
+property: Lit
+kind: toggle
+label: Lantern
+
+property: Stance
+kind: select
+options: Guarded, Steady, Reckless
+```
+````
+
+| Setting    | Is                                                          | Default          |
+| ---------- | ----------------------------------------------------------- | ---------------- |
+| `property` | the property it sets (letters and digits)                   | needed           |
+| `kind`     | `slider`, `knob`, `number`, `toggle` or `select`            | `slider`         |
+| `min`      | an expression: the lowest value (sliders and knobs need it) | none             |
+| `max`      | an expression: the highest (sliders and knobs need it)      | none             |
+| `step`     | an expression: what a value moves by                        | 1                |
+| `options`  | text: a select's choices, separated by commas               | needed (selects) |
+| `label`    | text, over the control                                      | the property     |
+| `unit`     | text, after the value (`km/h`; a sign attaches: `45°`)      | none             |
+
+- **Anyone who can read the note can move its controls**, to try values; nothing is saved. A bar over the note lists
+  what changed, with **Reset**. For the note's owner and editors it also has **Save**, which writes those properties
+  to this note (a new version in its History) and nothing else.
+- The values tried stay while the tab is open, even after leaving the note and coming back; a reload forgets them.
+- While a control is dragged, the page recomputes at most every 200 ms, and once more when it is let go.
+- A knob turns by dragging up or down, or with the arrow keys, Page Up and Page Down, Home and End.
+- A toggle writes `true` or `false`; a property it reads counts as on unless it is empty or `false`.
+- A control cannot set one of the note's vars values (`Speed = ...`): it says so in place. Nor do controls work in
+  a space's description, which has no properties.
+- A computed part that names a note some reader may not see (`[[Secret plans]].Gold`) does not follow the
+  controls for that reader: it keeps what the server computed, so the page never carries that note's title.
+- The MCP's `render_note` leaves controls out.
 
 ## Not supported (yet)
 
