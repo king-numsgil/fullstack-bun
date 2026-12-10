@@ -7,7 +7,10 @@ import { rpc } from "@/app/rpc.ts";
 import { NoteBody } from "./note-body.tsx";
 
 const styles = {
-    section: css({ display: "grid", gap: "3", justifyItems: "start" }),
+    // Stretched, not "start": the body is an inline-size container, which has no width of
+    // its own, so sized to its content it collapses to nothing.
+    section: css({ display: "grid", gap: "3" }),
+    edit: css({ justifySelf: "start" }),
     form: css({ display: "grid", gap: "3", width: "full", maxWidth: "prose" }),
     source: css({ textStyle: "mono", fontSize: "md", resize: "vertical", lineHeight: "relaxed" }),
     buttons: css({ display: "flex", flexWrap: "wrap", gap: "2" }),
@@ -72,7 +75,7 @@ export function SpaceDescription(props: { spaceId: string; html: string; markdow
                                 <button
                                     id="space-describe"
                                     type="button"
-                                    class={button({ tone: "ghost", size: "sm" })}
+                                    class={`${button({ tone: "ghost", size: "sm" })} ${styles.edit}`}
                                     onClick={open}
                                 >
                                     {empty() ? "Write a description" : "Edit the description"}
