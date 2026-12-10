@@ -43,18 +43,25 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 ### numsgil.co as a PWA
 
 Wanted (user, 2026-12-10): installable, with no offline use (the app is live over its WebSocket, and offline
-copies go against that). Toasts came first and are built. Left, in order:
+copies go against that). Toasts came first, then the manifest (`server/pwa.ts`): Chrome reports the app
+installable with no service worker (checked 2026-12-10, `tests/pwa.test.ts`). Left, in order:
 
-- **Manifest and icons**: `manifest.webmanifest` (name, `start_url`, `display: standalone`, theme and background
-  colors) and icons at 192 and 512 px plus a maskable one (the design system stops at 180). Probably routes in
-  `server.ts` (`Bun.file`), since the HTML bundler would hash the manifest without rewriting the icon paths in it
-  (not checked). `theme-color` should follow the theme toggle (`setTheme`).
-- **A service worker** only for what installing needs and for updates: the HTML network first (each visit still
-  checks it, as today), hashed chunks cache first. At `/sw.js`, unhashed, `no-cache`, production only. A "new
-  version, reload" toast when it finds a deploy. Whether Chrome still requires a service worker to offer installing
-  is not checked.
-- **An offline toast**: say when the connection is lost and when it is back. The RPC client reconnects on its own
-  but tells the page nothing: it needs a connection-state signal from `createRpcClient` (framework).
+- **A service worker** for updates and the failure page, not for installing: the HTML network first (each visit still
+  checks it, as today) with the cached copy when the network fails (user: the app's frame with a message beats the
+  browser's offline page), hashed chunks cache first. Never notes or other data (they come over the WebSocket
+  anyway), nor the CDN's files. At `/sw.js`, unhashed, `no-cache`, production only. A "new
+  version, reload" toast when it finds a deploy.
+- **Offline or down, told apart** (user, 2026-12-10). When numsgil.co fails to answer: nginx answering 502, 503 or
+  504 means the Bun server is down ("The server is down"); no answer from numsgil.co but one from the CDN means the
+  droplet is unreachable ("numsgil.co can't be reached"); neither means the reader is offline ("You're offline").
+  The CDN check is a `no-cors` fetch of `health.txt` at the bucket's root (Cloudflare, not the droplet; no third
+  party), which the server puts there at startup when it is missing. `navigator.onLine` only hints (Wi-Fi without
+  internet says online). Both CDN and droplet down reads as offline: accepted.
+    - Opening the installed app: the service worker serves the cached HTML when the network fails; the app's first
+      failed call runs the check and the page says which case it is.
+    - In use: the RPC client reconnects on its own but tells the page nothing, so it needs a connection-state
+      signal from `createRpcClient` (framework). A drop shows "Reconnecting…" and names the cause only after a
+      couple of seconds, so a deploy's restart (a brief 502) never says the server is down.
 - **iOS is untested**: nobody around has one. An installed app on iOS keeps its own cookies, so the Discord login,
   which leaves for discord.com and comes back, may sign in Safari rather than the app. Android opens it in a tab over
   the app and returns.

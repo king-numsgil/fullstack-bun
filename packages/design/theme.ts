@@ -24,12 +24,31 @@ export function storedTheme(): ThemeName | null {
     }
 }
 
-/** Puts the remembered choice back on `<html>`. A no-op when there is none. */
+/**
+ * Points `<meta name="theme-color">` (an installed app's title bar, a phone's status bar) at
+ * the app bar's color, `surface`, as the theme on screen has it. Read from the CSS variable,
+ * so it follows the toggle and the OS alike. A no-op on a page without the meta tag.
+ */
+function syncThemeColor(): void {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const color = getComputedStyle(document.documentElement).getPropertyValue("--colors-surface").trim();
+    if (meta && color) {
+        meta.content = color;
+    }
+}
+
+/**
+ * Puts the remembered choice back on `<html>` (a no-op when there is none), and keeps the
+ * page's `theme-color` in step with the theme from then on.
+ */
 export function applyStoredTheme(): void {
     const theme = storedTheme();
     if (theme) {
         document.documentElement.dataset.theme = theme;
     }
+    syncThemeColor();
+    // Following the OS: its switch changes the colors without a call here.
+    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", syncThemeColor);
 }
 
 /** The theme on screen: the explicit choice if there is one, otherwise the OS's. */
@@ -44,6 +63,7 @@ export function currentTheme(): ThemeName {
 /** Switches to `theme` and remembers it. */
 export function setTheme(theme: ThemeName): void {
     document.documentElement.dataset.theme = theme;
+    syncThemeColor();
     try {
         localStorage.setItem(storageKey, theme);
     } catch {

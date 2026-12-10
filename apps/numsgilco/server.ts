@@ -17,6 +17,7 @@ import { procedures } from "./server/api.gen.ts";
 import { files, readUpload } from "./server/files.ts";
 import { FS_INSTRUCTIONS } from "./server/fs/tool.ts";
 import { spaceTag, userSpacesTag } from "./server/policies.ts";
+import { pwaRoutes } from "./server/pwa.ts";
 import { createContext, socketGroups } from "./server/procedures.ts";
 import { spaceId, spaces } from "./server/spaces.ts";
 import { storageFromEnv, type Storage } from "./server/storage.ts";
@@ -181,6 +182,8 @@ export function startServer(options: ServerOptions) {
             // POST /mcp: the MCP endpoint, behind the OAuth server's tokens.
             ...mcp.routes,
             "/api/health": () => Response.json({ ok: true }),
+            // The web app manifest and its icons (installing the app).
+            ...pwaRoutes,
             "/uploads/:spaceId": { POST: upload },
             "/delete-space/:spaceId": { DELETE: deleteSpace },
             // A folder's files (tests); the bucket's open at its public domain, so nothing here.

@@ -65,6 +65,11 @@ something of the proxy.
   and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown
   tables whose first column is each note's path (so `read_file` can follow), capped at `MAX_ROWS`; they reuse the
   query layers (load, `evaluateQuery`), never the HTML. Tests: `tests/fs-queries.test.ts`.
+- `server/pwa.ts`: what makes the app installable, `/manifest.webmanifest` and its icons (the design system's
+  `goblin-192`, `-512` and `-maskable-512`, served through `importedFile`). `app/main.tsx` adds the manifest's
+  `<link>`: in `index.html`, Bun's bundler takes it for a file to bundle and fails. The `theme-color` meta in
+  `index.html` is the bar's dark color; the design system's `theme.ts` keeps it in step with the theme. No offline
+  use (`TODO.md`, "numsgil.co as a PWA"). Tests: `tests/pwa.test.ts`, and `production.test.ts` for the built icons.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session

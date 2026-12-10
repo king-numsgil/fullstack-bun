@@ -14,6 +14,7 @@ import { buildApp } from "@numsgil/framework/build";
 import { createSession, createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { importRules } from "@/server/rules/import.ts";
 import { buildRows } from "@/server/rules/rows.ts";
+import { expectInstallable } from "./manifest.ts";
 import { smallCodex } from "./rules-codex.ts";
 
 let database: TestDatabase;
@@ -122,6 +123,10 @@ async function expectSettles(path: string, ready: string): Promise<void> {
     // The path in the comparison, so a failure names the page.
     expect({ path, ...after }).toEqual({ path, sends: 0, loading: false });
 }
+
+test("the manifest's icons are served from the build", async () => {
+    await expectInstallable(base);
+});
 
 test("the notes pages render and settle", async () => {
     const space = await call<{ id: string }>("spaces.create", { name: "Built", starter: true });

@@ -40,8 +40,10 @@ components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (
                      button; module-wide like the drawer, so one Toaster per page), icons.tsx (three hand-drawn icons; new ones
                      come from @lucide/solid, a dependency of this package and of apps that use it)
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
-                     Apple touch icon), goblin.png (the owner's original 500 × 500 avatar, unused)
-theme.ts             Light/dark in the browser: applyStoredTheme, currentTheme, setTheme
+                     Apple touch icon), goblin-192.png, goblin-512.png and goblin-maskable-512.png (an app
+                     manifest's icons), goblin.png (the owner's original 500 × 500 avatar, unused)
+theme.ts             Light/dark in the browser: applyStoredTheme, currentTheme, setTheme; both keep a page's
+                     `<meta name="theme-color">` at the bar's color (`--colors-surface`)
 autofill.ts          noAutofill: spread on every text field, select and textarea, so neither the browser nor a
                      password manager (each has its own attribute) fills it
 fonts.ts             The two self-hosted typefaces (side-effect CSS import)
@@ -67,6 +69,8 @@ index.ts             The package's entry
   `Emulation.setDefaultBackgroundColorOverride` to transparent, load a page with the SVG as a data-URL `<img>` drawn
   512 px square with `object-fit: contain`, then `Page.captureScreenshot` with `clip: { x: 0, y: 0, width: 512,
 height: 512, scale: size / 512 }`. A WebView ignores tiny window sizes and cannot load `file://` from a data page.
+  The maskable icon is the goblin 320 px wide on `#111813` (dark `bg`): its box's diagonal then fits the safe zone,
+  the centered circle of 80 % of the size, whatever shape the platform crops to.
 - Apps reach them through the `./assets/*` export: `import url from "@numsgil/design/assets/goblin.svg"` in code
   (Bun copies the file and the import is its URL), or `href="@numsgil/design/assets/goblin.svg"` in `index.html`
   (Bun's HTML bundler resolves package specifiers in `<link href>`). Either way the build hashes the file.

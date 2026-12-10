@@ -14,6 +14,7 @@ export {
     type Session,
     type SessionUser,
 } from "./auth/sessions.ts";
+export { importedFile } from "./assets.ts";
 export { withCacheHeaders } from "./cache.ts";
 export { createMcpServer, type McpServerOptions } from "./mcp/server.ts";
 export {

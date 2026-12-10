@@ -60,6 +60,7 @@ testing.ts, routes.ts
 browser-stub.ts         What browser bundles get for server entries
 build.ts                numsgil-build: server-only check, "/" modulepreload written into the HTML
 cache.ts                Cache-Control for prebuilt HTML routes
+assets.ts               importedFile: serves a file server code imported (a manifest's icons), in dev and built
 ```
 
 ## Internals
@@ -123,6 +124,10 @@ cache.ts                Cache-Control for prebuilt HTML routes
 - Prebuilt servers resolve their asset manifest against the **process cwd**: run them from `dist/`
   (`bun run start`). Relative asset URLs break SPA deep links, hence `publicPath: "/"`. Rewriting
   `dist/app/index.html` after the build is safe: the server serves the file as rewritten, and its ETag still works.
+- A file imported by server code (`import icon from "./icon.png"`) is its source path in dev, but in the build the
+  URL of a hashed copy beside `server.js` (`"/icon-a1b2c3.png"`, from `publicPath`) that nothing serves:
+  `importedFile` (`assets.ts`) serves it either way. Bun's HTML bundler resolves every local `<link href>` as a
+  file, `/manifest.webmanifest` included, and fails when it is a server route: link those from script.
 - Bun's HTML bundler ignores `<link rel="modulepreload">` in source HTML, and a second `<script>` is merged into the
   entry (leaving a stub chunk), so preloads are written into the built HTML instead.
 - In a metafile, chunks created by `import()` also carry `entryPoint`; compare against the HTML's script src instead.
