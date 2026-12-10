@@ -693,6 +693,23 @@ checks the origin gets it without being told. The variable is read when each pie
 `startServer`), and anything but an origin alone throws, so a trailing slash fails at startup rather than as a 403.
 `allowedOrigins` stays for other sites' pages, and `origin` on Discord and OAuth as an override.
 
+## Long MCP calls: tasks first, polling as the fallback (2026-12-10)
+
+Measured from claude.ai with a test tool (`docs/mcp-clients.md`, "Long calls"): a call is cut at about 230 s
+whatever it sends, progress included, and a job tied to its request dies with it; claude.ai takes MCP tasks (the
+2026 extension) and polls them past that limit without blocking the chat.
+
+- **Both ways, tasks by default** (user): a long tool (TAMS rendering) is a task for a client that declares tasks,
+  the more convenient for the person, who keeps chatting while it runs. A client that does not gets the hybrid:
+  the call waits up to about 200 s (under the 230 s ceiling), then returns a job id that `get_job` waits on again.
+- **The server owns the job** either way: it runs and saves the work whatever happens to the request, so a client
+  hanging up loses nothing.
+- **Tasks must be durable**: the framework's tasks are in memory today, and a deploy mid-render would orphan a task
+  Claude is polling. They get a store the app can back with its own jobs table.
+- **In the framework**: `tool.task` and `createMcpServer({ tasks })`, on the SDK's `createMcpHandler` (no fork;
+  the SDK has no runtime for the extension, but lets a server return the task and serve its methods). `/mcp`
+  turns off Bun's 10 s idle timeout per request, which had cut a streamed answer between two progress reports.
+
 ## numsgil.co as a PWA (2026-12-10)
 
 - **Installable, never offline** (user): the app is live over its WebSocket, and offline copies of notes go against

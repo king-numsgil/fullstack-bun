@@ -59,23 +59,15 @@ docs, in `docs/mcp-clients.md`. The goal behind it: the user's previous MCP serv
 through TAMS) moves onto numsgil.co. Open:
 
 - **Text only**: results are one text block. No `structuredContent`/`outputSchema`, images (TAMS) or resources.
-- **No progress or long calls yet**: a call answers when the procedure returns.
-- **Image generation (TAMS)**: hold the call open, with progress notifications (every call has a `progressToken`;
-  `responseMode` "auto" upgrades to SSE when a handler sends one), and have the server finish and save the job on its
-  own, so a dropped connection loses nothing. Claude's 240 s tool timeout caps that: a longer render needs tasks,
-  which are an extension the SDK has no runtime for yet (checked on 2.4.0, 2026-12-08; see
-  `docs/mcp-clients.md`, "Long calls"). MCP Apps (`ui`) could show a render as it finishes, to the
-  user only. TAMS credentials stay on the server; its renders go on the public bucket like uploads (user,
-  2026-12-10: unlisted ULID addresses are their privacy, so they can be sent to friends).
-- **The long-call experiment** (2026-12-10): `debug_sleep` and `debug_sleep_task`, admin-only tools that wait,
-  with or without progress, the second as an MCP task; they log what each client declares and when it gives up
-  (`docs/mcp-clients.md`, "Long calls": a 230 s ceiling that progress does not move; tasks work from claude.ai,
-  polled past it). Done: remove both tools (`app/routes/api/(authed)/debug/`,
-  `server/debug-sleep.ts`, its test, their lines in `tests/mcp.test.ts`, and the `tasks` option in `server.ts`
-  unless a real tool uses tasks by then).
-- **MCP tasks live in memory** (`packages/framework/mcp/tasks.ts`): a restart loses them, where the spec wants
-  them durable. Fine for jobs the app keeps itself (TAMS renders in a table); a store interface would let an app
-  keep tasks in its database.
+- **Image generation (TAMS)**: the server owns each render (a jobs table; it finishes and saves the render
+  itself), and `generate` is a durable task for clients that take tasks, else the wait-then-`get_job` fallback
+  (`docs/decisions.md`, "Long MCP calls"). How long a render takes with `upscale` and `count: 4` is not measured.
+  MCP Apps (`ui`) could show a render as it finishes, to the user only. TAMS credentials stay on the server; its
+  renders go on the public bucket like uploads (user, 2026-12-10: unlisted ULID addresses are their privacy, so
+  they can be sent to friends).
+- **MCP tasks live in memory** (`packages/framework/mcp/tasks.ts`): a restart (a deploy) loses them, where the
+  spec wants them durable. TAMS needs them durable (`docs/decisions.md`, "Long MCP calls"): a store interface,
+  so the app answers `tasks/get` from its render jobs table.
 - **More filesystem tools**: full-text search and the query language, with names of their own. Attachments
   (`![name](address)`) have no file of their own.
 - **The tool list is fixed** at startup, the same for every user: tools a user may not use (an admin's) are listed

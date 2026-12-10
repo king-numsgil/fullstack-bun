@@ -62,9 +62,6 @@ test("the model is told how notes are files, and gets the eleven tools, describe
     const { tools } = await client.listTools();
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
     expect([...byName.keys()].sort()).toEqual([
-        // Temporary, admins only: the long-call experiment (server/debug-sleep.ts).
-        "debug_sleep",
-        "debug_sleep_task",
         "delete_file",
         "directory_tree",
         "edit_file",

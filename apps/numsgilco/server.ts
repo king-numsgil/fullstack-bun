@@ -118,7 +118,7 @@ export function startServer(options: ServerOptions) {
             mcp: call,
         }),
         invalidate: rpc.invalidate,
-        // Tasks for the tools marked `task` (debug_sleep_task for now), each the grant's own.
+        // Tasks for the tools marked `task` (none yet: TAMS rendering first), each the grant's own.
         tasks: {
             owner: (session) => session.id,
             log: (event) => console.log(`MCP_TASK ${JSON.stringify({ ...event, at: new Date().toISOString() })}`),
