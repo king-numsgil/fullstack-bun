@@ -10,7 +10,7 @@ import { Link, navigate, preload } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { setActiveTag } from "@/app/routes/_parts/note-filter.ts";
 import { mergeProperties } from "@/app/markdown/compute/controls.ts";
-import { ControlsBar } from "../../_parts/controls-bar.tsx";
+import { hasNoteBar, NoteBar } from "../../_parts/note-bar.tsx";
 import { NoteBody } from "../../_parts/note-body.tsx";
 import { overridesOf } from "../../_parts/overrides.ts";
 import { railStyles } from "../../_parts/rail-styles.ts";
@@ -18,9 +18,7 @@ import type { load } from "./route.ts";
 
 const styles = {
     article: css({ display: "grid", gap: "6" }),
-    head: css({ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: "3" }),
     title: css({ margin: "0", fontSize: "4xl", overflowWrap: "anywhere" }),
-    actions: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
     danger: css({ color: "danger", _hover: { color: "danger" } }),
     ...railStyles,
     properties: css({
@@ -46,8 +44,9 @@ const VISIBILITY_LABEL = { private: "Private", members: "All members", shared: "
 /**
  * /spaces/:spaceId/notes/:noteId: a note, inside its space's page (whose bar shows its
  * parents). The text on the left; properties, tags, who can read it, its children and the
- * notes mentioning it in a rail on the right. Edit and New child note in its header, the rest
- * (pin, history, delete) in its "⋯" menu.
+ * notes mentioning it in a rail on the right. Under the title, a sticky bar (`NoteBar`): Edit,
+ * New child note and the "⋯" menu (pin, history, delete), and the values its controls were
+ * moved to, with Reset and Save.
  */
 export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:noteId", ReturnType<typeof load>>) {
     const note = () => props.data();
@@ -108,77 +107,70 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
     return (
         <article id="note" class={styles.article}>
             <Title>{note().title} · numsgil.co</Title>
-            <header class={styles.head}>
-                <h2 id="note-title" class={styles.title}>
-                    {note().title}
-                </h2>
-                <Show when={note().canEdit}>
-                    <div class={styles.actions}>
-                        <Link id="note-edit" href={`${base()}/edit/${note().id}`} class={button({ size: "sm" })}>
-                            Edit
-                        </Link>
-                        <Link
-                            href={`${base()}/edit/new?parent=${note().id}`}
-                            class={button({ tone: "ghost", size: "sm" })}
-                        >
-                            New child note
-                        </Link>
-                        <Menu
-                            id="note-more"
-                            label="More actions"
-                            align="end"
-                            class={button({ tone: "ghost", size: "icon" })}
-                            trigger={<Ellipsis size={18} aria-hidden="true" />}
-                        >
-                            {/* Two buttons, so the click handler never reads the live note. */}
-                            <Show
-                                when={note().pinnedAt}
-                                fallback={
-                                    <button id="note-pin" type="button" class={m.item} onClick={() => void pin(true)}>
-                                        <Pin size={16} aria-hidden="true" /> Pin to the front page
-                                    </button>
-                                }
-                            >
-                                <button
-                                    id="note-pin"
-                                    type="button"
-                                    class={m.item}
-                                    aria-pressed="true"
-                                    onClick={() => void pin(false)}
-                                >
-                                    <PinOff size={16} aria-hidden="true" /> Unpin from the front page
-                                </button>
-                            </Show>
-                            <Link id="note-history-link" href={`${base()}/history/${note().id}`} class={m.item}>
-                                <History size={16} aria-hidden="true" /> History
-                            </Link>
-                            <hr class={m.separator} />
-                            <button
-                                id="note-delete"
-                                type="button"
-                                class={`${m.item} ${styles.danger}`}
-                                // From the button: a live query read in a handler throws while it refetches.
-                                data-title={note().title}
-                                data-parent={note().parentId ?? ""}
-                                onClick={(event) =>
-                                    void remove(
-                                        event.currentTarget.dataset.title ?? "",
-                                        event.currentTarget.dataset.parent ?? "",
-                                    )
-                                }
-                            >
-                                <Trash2 size={16} aria-hidden="true" /> Delete
+            <h2 id="note-title" class={styles.title}>
+                {note().title}
+            </h2>
+            {/* Sticky under the app's bar, as in the editor: the actions and unsaved values stay in reach. */}
+            <NoteBar noteId={note().id} version={note().version} canEdit={note().canEdit}>
+                <Link id="note-edit" href={`${base()}/edit/${note().id}`} class={button({ size: "sm" })}>
+                    Edit
+                </Link>
+                <Link href={`${base()}/edit/new?parent=${note().id}`} class={button({ tone: "ghost", size: "sm" })}>
+                    New child note
+                </Link>
+                <Menu
+                    id="note-more"
+                    label="More actions"
+                    align="end"
+                    class={button({ tone: "ghost", size: "icon" })}
+                    trigger={<Ellipsis size={18} aria-hidden="true" />}
+                >
+                    {/* Two buttons, so the click handler never reads the live note. */}
+                    <Show
+                        when={note().pinnedAt}
+                        fallback={
+                            <button id="note-pin" type="button" class={m.item} onClick={() => void pin(true)}>
+                                <Pin size={16} aria-hidden="true" /> Pin to the front page
                             </button>
-                        </Menu>
-                    </div>
-                </Show>
-            </header>
+                        }
+                    >
+                        <button
+                            id="note-pin"
+                            type="button"
+                            class={m.item}
+                            aria-pressed="true"
+                            onClick={() => void pin(false)}
+                        >
+                            <PinOff size={16} aria-hidden="true" /> Unpin from the front page
+                        </button>
+                    </Show>
+                    <Link id="note-history-link" href={`${base()}/history/${note().id}`} class={m.item}>
+                        <History size={16} aria-hidden="true" /> History
+                    </Link>
+                    <hr class={m.separator} />
+                    <button
+                        id="note-delete"
+                        type="button"
+                        class={`${m.item} ${styles.danger}`}
+                        // From the button: a live query read in a handler throws while it refetches.
+                        data-title={note().title}
+                        data-parent={note().parentId ?? ""}
+                        onClick={(event) =>
+                            void remove(
+                                event.currentTarget.dataset.title ?? "",
+                                event.currentTarget.dataset.parent ?? "",
+                            )
+                        }
+                    >
+                        <Trash2 size={16} aria-hidden="true" /> Delete
+                    </button>
+                </Menu>
+            </NoteBar>
             <Show when={actionError()}>
                 <p class={alert().root} role="alert">
                     {actionError()}
                 </p>
             </Show>
-            <ControlsBar noteId={note().id} version={note().version} canEdit={note().canEdit} />
             <div class={styles.columns}>
                 <Show when={note().html.trim() !== ""} fallback={<p class={styles.hint}>This note has no text yet.</p>}>
                     <NoteBody
@@ -188,7 +180,12 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
                     />
                 </Show>
                 <Show when={hasRail()}>
-                    <aside class={`${panel()} ${styles.rail} ${styles.railTop}`} aria-label="About this note">
+                    <aside
+                        class={`${panel()} ${styles.rail} ${
+                            hasNoteBar(note().id, note().canEdit) ? styles.railTopInEditor : styles.railTop
+                        }`}
+                        aria-label="About this note"
+                    >
                         <Show when={note().portrait}>
                             {(image) => (
                                 <img

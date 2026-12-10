@@ -33,8 +33,11 @@ export const noteBody = css({
     "& code": { textStyle: "mono", fontSize: "md" },
     // Its colors: code-theme.ts.
     "& pre": { padding: "3", overflowX: "auto", borderWidth: "thin", borderStyle: "solid" },
+    // A table wider than the note scrolls sideways: its cells break between words only, never
+    // inside one (the body's `anywhere` would squeeze "State" into "Stat / e").
     "& table": { borderCollapse: "collapse", display: "block", overflowX: "auto" },
     "& th, & td": {
+        overflowWrap: "normal",
         paddingBlock: "1",
         paddingInline: "2",
         borderWidth: "thin",
