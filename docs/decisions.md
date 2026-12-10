@@ -711,4 +711,5 @@ checks the origin gets it without being told. The variable is read when each pie
   full load, and a deploy restarts the server, so the page compares its entry script with the one "/" names
   then, and offers to reload.
 - **iOS is untested** (nobody around has one): an installed app there keeps its own cookies, so the Discord login,
-  which leaves for discord.com, may sign in Safari rather than the app.
+  which leaves for discord.com, may sign in Safari rather than the app. On Android (Pixel 10) it works.
+- **The maskable icon stays as it is** (user): the launcher crops the ear tips a little, which is fine.

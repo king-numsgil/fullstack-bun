@@ -44,7 +44,8 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 
 Built 2026-12-10 (`docs/decisions.md`, "numsgil.co as a PWA"). Open:
 
-- **Only the dev and build tests have seen it**: not yet installed from the droplet, nor the 502 path behind the
+- **Installed from the droplet on Android** (user's Pixel 10, 2026-12-10): works, Discord login included. The
+  maskable icon's ear tips are cropped a little by the launcher (user: fine). Not yet seen: the 502 path behind the
   real nginx (`app/connection-cause.ts` is tested with a fake fetch).
 - **iOS is untested**: nobody around has one. An installed app on iOS keeps its own cookies, so the Discord login,
   which leaves for discord.com and comes back, may sign in Safari rather than the app. Android opens it in a tab over
