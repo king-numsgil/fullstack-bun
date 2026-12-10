@@ -31,7 +31,7 @@ const styles = {
         margin: "0",
         "& dt": { textStyle: "label", color: "muted" },
         "& dd": { margin: "0", overflowWrap: "anywhere" },
-        // Set by a control, not saved: the bar over the note says so too.
+        // Set by a control, not saved: the only place that says so (the bar offers Reset and Save).
         "& dd[data-changed]": { color: "gold", fontWeight: "semibold" },
     }),
     tags: css({ display: "flex", flexWrap: "wrap", gap: "1.5" }),
@@ -45,8 +45,8 @@ const VISIBILITY_LABEL = { private: "Private", members: "All members", shared: "
  * /spaces/:spaceId/notes/:noteId: a note, inside its space's page (whose bar shows its
  * parents). The text on the left; properties, tags, who can read it, its children and the
  * notes mentioning it in a rail on the right. Under the title, a sticky bar (`NoteBar`): Edit,
- * New child note and the "⋯" menu (pin, history, delete), and the values its controls were
- * moved to, with Reset and Save.
+ * New child note and the "⋯" menu (pin, history, delete), and Reset and Save once its controls
+ * were moved (the rail marks the values they set).
  */
 export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:noteId", ReturnType<typeof load>>) {
     const note = () => props.data();

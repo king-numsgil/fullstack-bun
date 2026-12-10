@@ -278,8 +278,9 @@ JSON, 116 KB gzipped, 36 ms to parse their vars, 30 ms to recompute a page with 
 and two values), and on each change records the value (`_parts/overrides.ts`: per note, in memory) and
 recomputes every marked part with `recomputedHtml`, throttled to `THROTTLE_MS` while dragging. Controls are
 painted in place (`_parts/live-controls.ts`), never replaced, so the one being dragged keeps the pointer.
-`_parts/note-bar.tsx` (the note's sticky bar, which also holds Edit, New child note and "⋯") lists the changes
-(`#controls-bar`), resets them, and for editors saves them with `notes.setProperties`
+The rail marks the properties set and not saved (`dd[data-changed]`); `_parts/note-bar.tsx` (the note's sticky
+bar, which also holds Edit, New child note and "⋯") resets them (`#controls-bar`), and for editors saves them with
+`notes.setProperties`
 (this note only, only properties its controls set, against its version); the values are forgotten once the page
 shows the saved version. Preview, History and a space's description pass no `live`: their controls stay disabled.
 Tests: `tests/controls.test.ts` (shared code), `tests/controls-browser.test.ts` (the page),

@@ -124,6 +124,9 @@ const release = () =>
         `document.querySelector("${control("Speed")} input").dispatchEvent(new Event("change", { bubbles: true }))`,
     );
 
+/** The rail's properties marked as set by a control and not saved: "Speed 50", one per line. */
+const CHANGED = `[...document.querySelectorAll('#note-properties dd[data-changed]')].map((dd) => dd.previousElementSibling.textContent + " " + dd.textContent).join("\\n")`;
+
 async function open(user: TestUser): Promise<void> {
     await logInView(view, server.url, user, `/spaces/${spaceId}/notes/${noteId}`);
     await waitFor(`!!document.querySelector("${control("Speed")} input:not([disabled])")`, 15_000);
@@ -142,9 +145,9 @@ test("moving a control recomputes the page: values, meters, queries reading this
     expect(await listed()).toBe("Low 10Mid 40");
     expect(await read<string>(`document.querySelector("${control("Speed")} output").textContent`)).toBe("50 km/h");
     expect(await read<string>("document.querySelector('#note-body .meter__fill').style.width")).toBe("50%");
-    // The rail shows the value set, marked; the bar lists it.
-    await waitFor(`document.querySelector('#note-properties dd[data-changed]')?.textContent === "50"`);
-    expect(await read<string>("document.querySelector('#controls-bar').textContent")).toContain("Speed 50");
+    // The rail shows the value set, marked; the bar offers Reset and Save.
+    await waitFor(`${CHANGED} === "Speed 50"`);
+    expect(await read<boolean>("!!document.querySelector('#controls-bar #controls-save')")).toBe(true);
 
     // The toggle, the select, the knob (dragged up, then stepped with the keyboard).
     await view.click(`${control("Lit")} button[role=switch]`);
@@ -173,7 +176,7 @@ test("moving a control recomputes the page: values, meters, queries reading this
 
     // Back to the stored value: that change is forgotten.
     await view.click(`${control("Lit")} button[role=switch]`);
-    await waitFor(`!document.querySelector('#controls-bar').textContent.includes("Lit")`);
+    await waitFor(`!${CHANGED}.includes("Lit")`);
 });
 
 test("dragging recomputes at most every 200 ms, and once on release", async () => {
@@ -204,7 +207,7 @@ test("an editor saves: one new version of this note, with what the controls set"
     await slide([70]);
     await release();
     await view.click(`${control("Lit")} button[role=switch]`);
-    await waitFor(`document.querySelector('#controls-bar')?.textContent.includes("Lit false")`);
+    await waitFor(`${CHANGED}.includes("Lit false")`);
     await view.click("#controls-save");
     await waitFor(`!document.querySelector('#controls-bar')`);
     const after = await as<{ version: number; properties: { key: string; value: string }[] }>(owner, "notes.get", {
@@ -229,7 +232,7 @@ test("a reader tries values but cannot save them", async () => {
     await release();
     await waitFor(`document.querySelector('#note-body .md-value')?.textContent === "180"`);
     expect(await read<string>("document.querySelector('#controls-bar').textContent")).toContain(
-        "Only the note's editors can save values.",
+        "Only editors can save",
     );
     expect(await read<boolean>("!!document.querySelector('#controls-save')")).toBe(false);
 }, 30_000);

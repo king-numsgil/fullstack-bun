@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show, type Element as SolidElement } from "solid-js";
+import { createEffect, createSignal, Show, type Element as SolidElement } from "solid-js";
 import { css } from "@/styled-system/css";
 import { alert, button } from "@/styled-system/recipes";
 import { messageFor } from "@/app/errors.ts";
@@ -7,21 +7,10 @@ import { clearOverrides, currentOverrides, overridesOf } from "./overrides.ts";
 import { railStyles } from "./rail-styles.ts";
 
 const styles = {
-    // What changed takes the room left; the note's actions stay at the end.
-    changes: css({ flex: "1", minWidth: "0", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
-    list: css({
-        flex: "1",
-        minWidth: "0",
-        display: "flex",
-        flexWrap: "wrap",
-        alignItems: "baseline",
-        gap: "2",
-        margin: "0",
-    }),
-    lead: css({ textStyle: "label", color: "muted" }),
-    change: css({ textStyle: "mono", fontSize: "sm" }),
-    hint: css({ color: "muted", fontSize: "sm" }),
+    // Everything at the end; what changed is marked in the rail, not listed here.
     spacer: css({ flex: "1" }),
+    changes: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
+    hint: css({ color: "muted", fontSize: "sm" }),
     actions: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "2" }),
     error: css({ flexBasis: "full" }),
 };
@@ -33,8 +22,8 @@ export function hasNoteBar(noteId: string, canEdit: boolean): boolean {
 
 /**
  * Sticky over a note, like the editor's bar: its actions (`children`: Edit, New child note,
- * "⋯", for editors), and once its controls were moved, what changed, Reset, and for editors
- * Save, which writes those properties to this note only (`notes.setProperties`), against the
+ * "⋯", for editors), and once its controls were moved (the rail marks what changed), Reset,
+ * and for editors Save, which writes those properties to this note only (`notes.setProperties`), against the
  * version the page shows. The values are forgotten once the page shows the saved version.
  */
 export function NoteBar(props: { noteId: string; version: number; canEdit: boolean; children?: SolidElement }) {
@@ -70,20 +59,11 @@ export function NoteBar(props: { noteId: string; version: number; canEdit: boole
     return (
         <Show when={hasNoteBar(props.noteId, props.canEdit)}>
             <div id="note-bar" class={railStyles.editorBar} role="toolbar" aria-label="Note">
-                <Show when={changes().length > 0} fallback={<span class={styles.spacer} />}>
+                <span class={styles.spacer} />
+                <Show when={changes().length > 0}>
                     <div id="controls-bar" class={styles.changes} role="group" aria-label="Values not saved">
-                        <p class={styles.list}>
-                            <span class={styles.lead}>Not saved</span>
-                            <For each={changes()}>
-                                {([key, value]) => (
-                                    <span class={styles.change}>
-                                        {key} {value}
-                                    </span>
-                                )}
-                            </For>
-                        </p>
                         <Show when={!props.canEdit}>
-                            <span class={styles.hint}>Only the note's editors can save values.</span>
+                            <span class={styles.hint}>Only editors can save</span>
                         </Show>
                         <button
                             id="controls-reset"
