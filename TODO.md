@@ -62,8 +62,6 @@ through TAMS) moves onto numsgil.co. Open:
 - **Image generation** is built (2026-12-10; `docs/decisions.md`, "Image generation and the Gallery"). Open:
     - **Not tried against the real Tensor.Art yet**: only the fake (`tests/fake-tams.ts`). `TAMS_API_KEY` is not in
       the app's `.env` nor on the droplet. How long a render takes with `upscale` and `count: 4` is not measured.
-    - **OpenWebUI** made renders on the old server (kept apart by IP). Here every call needs an OAuth grant through
-      a client metadata document (no registration): whether OpenWebUI can sign in that way is unchecked.
     - **The old renders** (md-mcp's `image-gen/renders/` and `renders-oui/`) are not moved: a migration script, later.
     - **The Gallery lists the newest 500 calls**, no paging. Its lightbox shows the original PNG, several MB once
       upscaled: heavy on a phone's data (a mid-size WebP, like the thumbnail, would fix it).
