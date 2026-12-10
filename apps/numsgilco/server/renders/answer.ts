@@ -15,7 +15,12 @@ export type CallAnswer =
 export async function answerFor(id: Ulid, outcome: Outcome | null): Promise<CallAnswer> {
     if (outcome === null) return { id, status: "working" };
     if (!outcome.ok) throw new RpcError("INVALID_INPUT", `The call failed and was deleted: ${outcome.error}`);
-    return { id, status: "done", renders: outcome.renders, previews: await Promise.all(outcome.pngs.map(preview)) };
+    return {
+        id,
+        status: "done",
+        renders: outcome.renders,
+        previews: await Promise.all(outcome.pngs.map((png) => preview(png))),
+    };
 }
 
 /** The answer as the model reads it. */

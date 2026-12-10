@@ -43,6 +43,8 @@ import authed_notes_update_procedure from "@/app/routes/api/(authed)/notes/updat
 import authed_renders_facets_procedure from "@/app/routes/api/(authed)/renders/facets.ts";
 import authed_renders_generate_procedure from "@/app/routes/api/(authed)/renders/generate.ts";
 import authed_renders_get_job_procedure from "@/app/routes/api/(authed)/renders/get_job.ts";
+import authed_renders_get_render_procedure from "@/app/routes/api/(authed)/renders/get_render.ts";
+import authed_renders_list_renders_procedure from "@/app/routes/api/(authed)/renders/list_renders.ts";
 import authed_renders_list_procedure from "@/app/routes/api/(authed)/renders/list.ts";
 import authed_renders_remove_procedure from "@/app/routes/api/(authed)/renders/remove.ts";
 import authed_renders_removeCall_procedure from "@/app/routes/api/(authed)/renders/removeCall.ts";
@@ -126,6 +128,8 @@ export const procedures = {
         facets: guard(authed_middleware, authed_renders_facets_procedure),
         generate: guard(authed_middleware, authed_renders_generate_procedure),
         get_job: guard(authed_middleware, authed_renders_get_job_procedure),
+        get_render: guard(authed_middleware, authed_renders_get_render_procedure),
+        list_renders: guard(authed_middleware, authed_renders_list_renders_procedure),
         list: guard(authed_middleware, authed_renders_list_procedure),
         remove: guard(authed_middleware, authed_renders_remove_procedure),
         removeCall: guard(authed_middleware, authed_renders_removeCall_procedure),

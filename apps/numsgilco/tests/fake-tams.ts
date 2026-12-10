@@ -1,57 +1,24 @@
-// A fake Tensor.Art for tests: jobs finish on the second look, serving gray images. A prompt
-// containing REFUSE is refused at submission, FAIL ends its job FAILED, HOLD keeps it
+// A fake Tensor.Art for tests: jobs finish on the second look, serving gradient images. A
+// prompt containing REFUSE is refused at submission, FAIL ends its job FAILED, HOLD keeps it
 // running until `release()`. Its first image is a JPEG (the server keeps PNGs), the others PNGs.
-import { deflateSync } from "node:zlib";
+import { writePng } from "../server/renders/png.ts";
 import { createTams, type Tams } from "../server/renders/tams.ts";
 
 /** Every render's size: portrait, larger than a thumbnail and a preview. */
 export const RENDER_SIZE = { width: 1200, height: 1800 };
 
-const CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-});
-
-function crc32(bytes: Uint8Array): number {
-    let c = 0xffffffff;
-    for (const byte of bytes) c = (CRC_TABLE[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-}
-
-function chunk(type: string, data: Uint8Array): Uint8Array {
-    const out = new Uint8Array(12 + data.length);
-    const view = new DataView(out.buffer);
-    view.setUint32(0, data.length);
-    out.set(new TextEncoder().encode(type), 4);
-    out.set(data, 8);
-    view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-    return out;
-}
-
-/** A gray RGB PNG of this size. */
+/** An RGB PNG whose red grows left to right and green top to bottom: a tile shows where it was cut. */
 export function pngOf(width: number, height: number): Uint8Array<ArrayBuffer> {
-    const header = new Uint8Array(13);
-    const view = new DataView(header.buffer);
-    view.setUint32(0, width);
-    view.setUint32(4, height);
-    header.set([8, 2, 0, 0, 0], 8);
-    // Each row: filter 0, then its pixels.
-    const raw = new Uint8Array(height * (1 + width * 3)).fill(128);
-    for (let y = 0; y < height; y++) raw[y * (1 + width * 3)] = 0;
-    const parts = [
-        new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-        chunk("IHDR", header),
-        chunk("IDAT", deflateSync(raw)),
-        chunk("IEND", new Uint8Array()),
-    ];
-    const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
-    let at = 0;
-    for (const part of parts) {
-        out.set(part, at);
-        at += part.length;
+    const data = new Uint8Array(width * height * 3);
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            const at = (y * width + x) * 3;
+            data[at] = Math.round((x / (width - 1)) * 255);
+            data[at + 1] = Math.round((y / (height - 1)) * 255);
+            data[at + 2] = 64;
+        }
     }
-    return out;
+    return writePng({ width, height, colorType: 2, channels: 3, data });
 }
 
 const PNG = pngOf(RENDER_SIZE.width, RENDER_SIZE.height);

@@ -56,6 +56,8 @@ export interface ListFilter {
     date?: string | undefined;
     /** The client's host, or "" for calls made in no grant. */
     client?: string | undefined;
+    /** Only calls older than this one (by id: ULIDs sort by time), for the next page. */
+    before?: string | undefined;
     limit: number;
 }
 
@@ -173,8 +175,13 @@ export const renderStore = {
     /**
      * The caller's finished calls with their renders, newest first: those with renders left,
      * matching every filter given. `client` is a host, or "" for calls made in no grant.
+     * `total` counts every match, `older` those past this page.
      */
-    async list(db: SQL, userId: number, filter: ListFilter): Promise<{ total: number; calls: CallWithRenders[] }> {
+    async list(
+        db: SQL,
+        userId: number,
+        filter: ListFilter,
+    ): Promise<{ total: number; older: number; calls: CallWithRenders[] }> {
         const conditions = [db`g.user_id = ${userId}`, db`g.status = 'done'`];
         if (filter.text)
             conditions.push(
@@ -187,9 +194,17 @@ export const renderStore = {
         }
         conditions.push(db`exists (select 1 from generation_images i where i.generation_id = g.id)`);
         const where = conditions.reduce((all, condition) => db`${all} and ${condition}`);
+        // The total counts every match; the page starts after `before`.
         const [count] = await db<{ n: number }[]>`select count(*)::int as n from generations g where ${where}`;
+        const page = filter.before ? db`${where} and g.id < ${filter.before}` : where;
         const calls = await db<Generation[]>`
-            select ${GENERATION(db)} from generations g where ${where} order by g.id desc limit ${filter.limit}`;
+            select ${GENERATION(db)} from generations g where ${page} order by g.id desc limit ${filter.limit}`;
+        const last = calls.at(-1);
+        const [rest] =
+            last && calls.length === filter.limit
+                ? await db<{ n: number }[]>`
+                    select count(*)::int as n from generations g where ${where} and g.id < ${last.id}`
+                : [{ n: 0 }];
         const ids = calls.map((call) => call.id);
         const renders =
             ids.length === 0
@@ -199,6 +214,7 @@ export const renderStore = {
                     order by generation_id, position`;
         return {
             total: count?.n ?? 0,
+            older: rest?.n ?? 0,
             calls: calls.map((call) => ({ ...call, renders: renders.filter((r) => r.generationId === call.id) })),
         };
     },
@@ -214,6 +230,16 @@ export const renderStore = {
             from generations g join generation_images i on i.generation_id = g.id
             where g.user_id = ${userId} group by 1 order by 1 desc`;
         return { clients, months };
+    },
+
+    /** One of the caller's renders and the call that made it, or NOT_FOUND. */
+    async render(db: SQL, userId: number, id: Ulid): Promise<{ call: Generation; render: Render }> {
+        const [render] = await db<Render[]>`
+            select ${RENDER(db)} from generation_images i
+            where i.id = ${id} and exists (
+                select 1 from generations g where g.id = i.generation_id and g.user_id = ${userId})`;
+        if (!render) throw new RpcError("NOT_FOUND", `No render ${id}`);
+        return { call: await renderStore.get(db, userId, render.generationId), render };
     },
 
     /** A call's renders, in order. */

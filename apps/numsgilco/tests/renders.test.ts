@@ -6,6 +6,7 @@ import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/cli
 import { createTestDatabase, grantAccessToken, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { createRenders } from "../server/renders/jobs.ts";
+import { readPng } from "../server/renders/png.ts";
 import { folderStorage, type Storage } from "../server/storage.ts";
 import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
 import { RENDER_SIZE, startFakeTams, type FakeTams } from "./fake-tams.ts";
@@ -129,14 +130,29 @@ test("a call Tensor.Art refuses or fails is not kept, and the model reads why", 
     expect(after[0]?.n).toBe(before[0]?.n ?? -1);
 });
 
-test("list_renders and the Gallery's procedures show the caller's calls only", async () => {
+test("list_renders: one line per call, prompts cut short, paged with before; the Gallery's are the caller's only", async () => {
     const client = await clientAs(maker);
-    await generate(client, { prompt: "a moonlit harbor" });
-    const listed = await client.callTool({ name: "list_renders", arguments: { text: "harbor" } });
-    const text = (listed.content as { text: string }[])[0]?.text ?? "";
-    expect(text).toContain("1 call:");
-    expect(text).toContain("prompt: a moonlit harbor");
-    expect(text).toContain("from client.test");
+    const long = `a moonlit harbor, ${"lanterns and gulls, ".repeat(10)}ZEPHYR`;
+    const [harbor] = renderIds((await generate(client, { prompt: long })).text);
+    const list = async (args: Record<string, unknown>) => {
+        const listed = await client.callTool({ name: "list_renders", arguments: args });
+        return (listed.content as { text: string }[])[0]?.text ?? "";
+    };
+    const text = await list({ text: "harbor" });
+    expect(text.split("\n")).toHaveLength(1);
+    expect(text).toContain(`· render ${harbor}`);
+    expect(text).toContain("a moonlit harbor, lanterns");
+    expect(text).toContain("…");
+    expect(text).not.toContain("ZEPHYR");
+    expect(text).not.toContain("settings");
+
+    // Pages: the newest, then what is older than its last call.
+    const first = await list({ limit: 1 });
+    const firstId = first.split(" ")[0] ?? "";
+    expect(first).toMatch(new RegExp(`older: list_renders with before "${firstId}"`));
+    const second = await list({ limit: 1, before: firstId });
+    expect(second.split(" ")[0]).not.toBe(firstId);
+    expect(second.split(" ")[0]! < firstId).toBe(true);
 
     const mine = (await (await call(server.url, maker, "renders.list", { limit: 100 })).json()) as {
         total: number;
@@ -151,6 +167,53 @@ test("list_renders and the Gallery's procedures show the caller's calls only", a
     };
     expect(facets.clients.map((entry) => entry.client)).toEqual(["client.test"]);
     expect(facets.months).toHaveLength(1);
+});
+
+test("get_render gives the details and the picture, whole or in tiles cut from the right places", async () => {
+    const client = await clientAs(maker);
+    const [id] = renderIds((await generate(client, { prompt: "a tiled harbor", negative_prompt: "fog" })).text);
+    const get = async (args: Record<string, unknown>) => {
+        const result = await client.callTool({ name: "get_render", arguments: args });
+        return { isError: result.isError === true, content: result.content as Block[] };
+    };
+    const images = (blocks: Block[]) => blocks.flatMap((block) => (block.type === "image" ? [block] : []));
+    const sizeOf = (block: { data: string }) => new Bun.Image(Uint8Array.fromBase64(block.data)).metadata();
+
+    // Whole: about what the model can see (1568 px on the long side).
+    const whole = await get({ id });
+    expect(whole.content[0]).toMatchObject({ type: "text" });
+    const details = (whole.content[0] as { text: string }).text;
+    expect(details).toContain("prompt: a tiled harbor");
+    expect(details).toContain("negative prompt: fog");
+    expect(details).toContain(`![[render:${id}]]`);
+    expect(images(whole.content)).toHaveLength(1);
+    expect(await sizeOf(images(whole.content)[0]!)).toMatchObject({ width: 1045, height: 1568 });
+
+    // 2x2: four pieces of 600 x 900, each named before it, top left first.
+    const grid = await get({ id, tiles: "2x2" });
+    const tiles = images(grid.content);
+    expect(tiles).toHaveLength(4);
+    expect(grid.content[1]).toEqual({ type: "text", text: "Tile row 1 of 2, column 1 of 2:" });
+    for (const tile of tiles) expect(await sizeOf(tile)).toMatchObject({ width: 600, height: 900 });
+    // The fake's red grows to the right and its green downwards: each tile's middle says where it was cut.
+    const middle = async (block: { data: string }) => {
+        const png = await new Bun.Image(Uint8Array.fromBase64(block.data)).png().bytes();
+        const pixels = readPng(png);
+        if (!pixels) throw new Error("unreadable tile");
+        const at = (450 * pixels.width + 300) * pixels.channels;
+        return { red: pixels.data[at] ?? 0, green: pixels.data[at + 1] ?? 0 };
+    };
+    const [topLeft, topRight, bottomLeft] = await Promise.all(tiles.slice(0, 3).map(middle));
+    expect(topLeft?.red).toBeLessThan(80);
+    expect(topLeft?.green).toBeLessThan(80);
+    expect(topRight?.red).toBeGreaterThan(170);
+    expect(bottomLeft?.green).toBeGreaterThan(170);
+
+    // 3x3: nine; someone else's render is not found.
+    expect(images((await get({ id, tiles: "3x3" })).content)).toHaveLength(9);
+    const asOther = await clientAs(other);
+    const theirs = await asOther.callTool({ name: "get_render", arguments: { id } });
+    expect(theirs.isError).toBe(true);
 });
 
 test("deleting a render keeps its call; deleting a call deletes every render; others' are not found", async () => {

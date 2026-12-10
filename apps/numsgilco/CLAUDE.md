@@ -86,10 +86,12 @@ something of the proxy.
   Tensor.Art's API (`createTams()`, from `TAMS_API_KEY`; `startServer({ tams })`, none in tests unless given, which
   pass `tests/fake-tams.ts`'s); `jobs.ts` (`createRenders`, the context's `ctx.renders`) follows each call to its
   end and resumes those a restart left; `store.ts` the rows and the bucket's files; `images.ts` the PNG, the
-  thumbnail and the model's preview (`Bun.Image`); `answer.ts` what generate and get_job answer (`tool.content`);
+  thumbnail, the model's preview and get_render's view and tiles (`Bun.Image`; `png.ts` reads, cuts and writes
+  PNG pixels, since Bun.Image cannot crop); `answer.ts` what generate and get_job answer (`tool.content`);
   `embeds.ts` what a note's `![[render:<id>]]` shows (`renderShownIn` in `policies.ts`: the space owner's renders
-  only), rendered by `server/markdown.ts`. Procedures in `app/routes/api/(authed)/renders/`: the three tools, and
-  the Gallery's `list`, `facets`, `remove`, `removeCall` (people only: never give those a `tool`). The context also
+  only), rendered by `server/markdown.ts`. Procedures in `app/routes/api/(authed)/renders/`: the four tools
+  (`generate`, `get_job`, `get_render`, `list_renders`), and the Gallery's `list`, `facets`, `remove`,
+  `removeCall` (people only: never give those a `tool`). The context also
   carries `ctx.storage`. Pages: `app/routes/gallery/` (its filters in the address, `_parts/gallery-filter.ts`);
   `note-body.tsx` opens a note's renders in the design system's `Lightbox`. Tests: `tests/renders.test.ts`,
   `tests/gallery-browser.test.ts`.

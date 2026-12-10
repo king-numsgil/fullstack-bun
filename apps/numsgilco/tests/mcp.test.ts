@@ -55,7 +55,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
     return { text: content.map((part) => part.text).join(""), isError: result.isError === true };
 }
 
-test("the model is told how notes are files, and gets the fourteen tools, described", async () => {
+test("the model is told how notes are files, and gets the fifteen tools, described", async () => {
     const client = await clientAs(owner);
     expect(client.getInstructions()).toContain('"/<space>/<parents...>/<title>.md"');
 
@@ -67,6 +67,7 @@ test("the model is told how notes are files, and gets the fourteen tools, descri
         "edit_file",
         "generate",
         "get_job",
+        "get_render",
         "list_directory",
         "list_renders",
         "move_file",
@@ -94,6 +95,7 @@ test("the model is told how notes are files, and gets the fourteen tools, descri
         "render_note",
         "query_notes",
         "get_job",
+        "get_render",
         "list_renders",
     ]) {
         expect(hints(name)?.readOnlyHint).toBe(true);

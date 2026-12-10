@@ -742,6 +742,16 @@ The user's previous MCP server (md-mcp) rendered through Tensor.Art (TAMS) and s
   show; anything else, or a deleted one, is a muted "Render unavailable" box that does not say why, and the note's
   text is never changed. `render_note` gives them as Markdown images.
 - **Default checkpoint** `1058816613198859946` (`TAMS_DEFAULT_MODEL` overrides it).
+- **`list_renders` is short; `get_render` has the rest** (user, same day). A listing is one line per call (id,
+  day, the prompt's first 100 characters, its renders' ids), at most 50, paged with `before` (a call id: ULIDs
+  sort by time), so it does not eat the model's context. `get_render(id)` gives one render's full prompt and
+  settings and the picture at 1568 px on a side (about what the model sees of one image; larger is scaled down
+  before it looks); `tiles: "2x2" | "3x3"` cuts it into that grid instead, each piece up to 1568 px, to see detail.
+  The Gallery keeps its own `renders.list` (no tool, up to 500).
+- **Tiles are cut by hand** (`server/renders/png.ts`): Bun.Image has no crop, so the PNG's pixels are read
+  (`Bun.inflateSync`, the user's choice over `node:zlib`), cut, and written back for Bun.Image to encode.
+  `Bun.deflateSync` ignores `windowBits` in Bun 1.4.5 (raw deflate always, measured), so the zlib header and
+  Adler-32 (`Bun.hash.adler32`) are added by hand.
 
 ## numsgil.co as a PWA (2026-12-10)
 
