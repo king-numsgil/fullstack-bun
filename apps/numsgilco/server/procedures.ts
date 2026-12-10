@@ -1,5 +1,7 @@
 import type { SQL } from "bun";
 import { createProcedures, readSession, sessionToken, type McpCall, type SessionUser } from "@numsgil/framework/server";
+import type { Renders } from "./renders/jobs.ts";
+import type { Storage } from "./storage.ts";
 
 /** What every procedure handler receives as `ctx`. */
 export interface AppContext {
@@ -16,6 +18,10 @@ export interface AppContext {
     sessionId: string | null;
     /** Called as an MCP tool: the call's progress, cancellation and client. Absent over HTTP and sockets. */
     mcp?: McpCall;
+    /** Image generation (TAMS) and the stored renders; null when the server has no TAMS key or no storage. */
+    renders: Renders | null;
+    /** Where stored files are (the bucket); null when the server has none. */
+    storage: Storage | null;
 }
 
 /** The context below `app/routes/api/(authed)/`, whose middleware refuses calls without a user. */
@@ -27,10 +33,13 @@ export interface AuthedContext extends AppContext {
  * Builds the context from the HTTP request (for WebSockets: the upgrade request, so a
  * socket keeps the user it opened with until it reconnects).
  */
-export async function createContext(request: Request, db: SQL): Promise<AppContext> {
-    const session = await readSession(db, sessionToken(request));
-    return { id: crypto.randomUUID(), db, user: session?.user ?? null, sessionId: session?.id ?? null };
+export async function createContext(request: Request, services: Services): Promise<AppContext> {
+    const session = await readSession(services.db, sessionToken(request));
+    return { id: crypto.randomUUID(), ...services, user: session?.user ?? null, sessionId: session?.id ?? null };
 }
+
+/** What the server gives every context, whoever calls. */
+export type Services = Pick<AppContext, "db" | "renders" | "storage">;
 
 /**
  * The app's builders: procedure files in app/routes/api/ export a `query` or `mutation`,

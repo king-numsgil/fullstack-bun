@@ -29,6 +29,7 @@ export {
     type Procedure,
     type ProcedureTree,
     type ProcedureTreeFor,
+    type ToolContent,
     type ToolOption,
 } from "./rpc/procedure.ts";
 export { createOriginCheck } from "./rpc/origin.ts";

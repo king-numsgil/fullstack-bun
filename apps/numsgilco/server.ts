@@ -17,9 +17,11 @@ import {
 import { procedures } from "./server/api.gen.ts";
 import { files, readUpload } from "./server/files.ts";
 import { FS_INSTRUCTIONS } from "./server/fs/tool.ts";
-import { spaceTag, userSpacesTag } from "./server/policies.ts";
+import { spaceTag, userRendersTag, userSpacesTag } from "./server/policies.ts";
 import { pwaRoutes } from "./server/pwa.ts";
-import { createContext, socketGroups } from "./server/procedures.ts";
+import { createContext, socketGroups, type Services } from "./server/procedures.ts";
+import { createRenders } from "./server/renders/jobs.ts";
+import { createTams, type Tams } from "./server/renders/tams.ts";
 import { spaceId, spaces } from "./server/spaces.ts";
 import { storageFromEnv, type Storage } from "./server/storage.ts";
 import { trash } from "./server/trash.ts";
@@ -38,6 +40,13 @@ export interface ServerOptions {
      * folder in tests; null refuses uploads.
      */
     storage?: Storage | null;
+    /**
+     * Image generation. Default: `createTams()`, Tensor.Art with TAMS_API_KEY (null without
+     * one: the tools refuse); none in tests, which give a fake's. Needs storage too.
+     */
+    tams?: Tams | null;
+    /** Between two looks at a TAMS job (default 3 s): tests make it short. */
+    tamsPollMs?: number;
 }
 
 const isProduction = process.env.NODE_ENV === "production";
@@ -87,13 +96,30 @@ export function discordFromEnv(): DiscordApp {
  * that a browser request comes from the site's own pages.
  */
 export function startServer(options: ServerOptions) {
+    const storage = options.storage === undefined ? storageFromEnv() : options.storage;
+    // Tests never reach Tensor.Art (bun test loads .env, key included): they pass a fake's.
+    const tams = options.tams === undefined ? (process.env.NODE_ENV === "test" ? null : createTams()) : options.tams;
+    // Set below, once the RPC server that announces a Gallery's changes exists.
+    let invalidate: (tags: readonly string[]) => void = () => {};
+    const renders =
+        storage && tams
+            ? createRenders({
+                  db: options.db,
+                  storage,
+                  tams,
+                  pollMs: options.tamsPollMs,
+                  onChange: (userId) => invalidate([userRendersTag(userId)]),
+              })
+            : null;
+    const services: Services = { db: options.db, storage, renders };
     // One RPC instance per server, so it publishes invalidations through that server.
     const rpc = createRpcServer({
         procedures,
-        context: (request) => createContext(request, options.db),
+        context: (request) => createContext(request, services),
         // A session's sockets are closed when it ends, and reconnect without its user.
         socketGroups,
     });
+    invalidate = rpc.invalidate;
     const onSessionEnded = (sessionId: string) => rpc.disconnect(`session:${sessionId}`);
     // Discord is the only way in: the password routes do not exist, logout stays.
     const auth = createAuthRoutes({ db: options.db, onSessionEnded, passwords: false });
@@ -113,14 +139,14 @@ export function startServer(options: ServerOptions) {
         authenticate: oauth.authenticate,
         context: (session, _request, call) => ({
             id: crypto.randomUUID(),
-            db: options.db,
+            ...services,
             user: session.user,
             sessionId: session.id,
             mcp: call,
         }),
         invalidate: rpc.invalidate,
-        // Tasks for the tools marked `task` (none yet: TAMS rendering first), each the grant's
-        // own, kept in mcp_tasks; after a restart, run again as that grant while it lasts.
+        // Tasks for the tools marked `task` (generate), each the grant's own, kept in
+        // mcp_tasks; after a restart, run again as that grant while it lasts.
         tasks: {
             db: options.db,
             owner: (session) => session.id,
@@ -130,7 +156,8 @@ export function startServer(options: ServerOptions) {
     });
     // Tasks a previous process left working (a deploy) go on here.
     mcp.resumeTasks().catch((error: unknown) => console.error("Resuming MCP tasks failed:", error));
-    const storage = options.storage === undefined ? storageFromEnv() : options.storage;
+    // So do the renders it left working, MCP task or not.
+    renders?.resume().catch((error: unknown) => console.error("Resuming renders failed:", error));
     const sameOrigin = createOriginCheck();
     // Where the page checks that the CDN answers when this server does not (app/connection.ts).
     const probe = healthProbe(storage);
@@ -154,7 +181,7 @@ export function startServer(options: ServerOptions) {
             if (!sameOrigin(request)) {
                 throw new RpcError("FORBIDDEN", "Cross-origin upload refused");
             }
-            const ctx = await createContext(request, options.db);
+            const ctx = await createContext(request, services);
             if (!ctx.user) {
                 throw new RpcError("UNAUTHORIZED", "Log in to upload");
             }
@@ -181,7 +208,7 @@ export function startServer(options: ServerOptions) {
             if (!sameOrigin(request)) {
                 throw new RpcError("FORBIDDEN", "Cross-origin request refused");
             }
-            const ctx = await createContext(request, options.db);
+            const ctx = await createContext(request, services);
             if (!ctx.user) {
                 throw new RpcError("UNAUTHORIZED", "Log in to delete a space");
             }

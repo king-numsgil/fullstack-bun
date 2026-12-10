@@ -45,7 +45,16 @@ export interface ToolOption<Output> {
      * has inferred the handler's result: as a property it would be checked against `unknown`.
      */
     text?(output: Output): string;
+    /**
+     * What the model gets, as MCP content blocks: text and images (base64 `data` and its
+     * `mimeType`), in order. Instead of `text`, for a tool whose answer is more than text (a
+     * render's preview); giving both throws when the MCP server starts. A method, like `text`.
+     */
+    content?(output: Output): ToolContent[];
 }
+
+/** One block of a tool's answer, as `ToolOption.content` gives it. */
+export type ToolContent = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
 /**
  * A backend function callable from the browser (over the WebSocket) and from

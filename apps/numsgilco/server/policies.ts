@@ -76,3 +76,19 @@ export const spaceTag = (spaceId: Ulid): string => `space:${spaceId}`;
 
 /** A user's list of spaces. */
 export const userSpacesTag = (userId: number): string => `spaces:user:${userId}`;
+
+// Renders (image generation) are their maker's alone: the Gallery is theirs, and a note
+// shows one only in a space its maker owns (`renderShownIn`).
+
+/** A user's Gallery: their calls and renders. */
+export const userRendersTag = (userId: number): string => `renders:user:${userId}`;
+
+/**
+ * Whether a note of `spaceId` shows renders of `makerId`: only in spaces the maker owns.
+ * Anyone else's ![[render:...]] there shows the placeholder.
+ */
+export function renderShownIn(db: SQL, spaceId: Ulid): SQL.Query<unknown> {
+    return db`exists (
+        select 1 from space_members m
+        where m.space_id = ${spaceId} and m.user_id = generations.user_id and m.role = 'owner')`;
+}

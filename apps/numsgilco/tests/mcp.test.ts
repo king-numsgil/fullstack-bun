@@ -55,7 +55,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
     return { text: content.map((part) => part.text).join(""), isError: result.isError === true };
 }
 
-test("the model is told how notes are files, and gets the eleven tools, described", async () => {
+test("the model is told how notes are files, and gets the fourteen tools, described", async () => {
     const client = await clientAs(owner);
     expect(client.getInstructions()).toContain('"/<space>/<parents...>/<title>.md"');
 
@@ -65,7 +65,10 @@ test("the model is told how notes are files, and gets the eleven tools, describe
         "delete_file",
         "directory_tree",
         "edit_file",
+        "generate",
+        "get_job",
         "list_directory",
+        "list_renders",
         "move_file",
         "query_notes",
         "read_file",
@@ -90,6 +93,8 @@ test("the model is told how notes are files, and gets the eleven tools, describe
         "search_files",
         "render_note",
         "query_notes",
+        "get_job",
+        "list_renders",
     ]) {
         expect(hints(name)?.readOnlyHint).toBe(true);
     }
@@ -97,6 +102,7 @@ test("the model is told how notes are files, and gets the eleven tools, describe
     expect(hints("edit_file")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(hints("delete_file")).toMatchObject({ readOnlyHint: false, destructiveHint: true });
     expect(hints("move_file")).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(hints("generate")).toMatchObject({ readOnlyHint: false, destructiveHint: false, openWorldHint: true });
     // edit_file's dryRun has a default: the model may leave it out.
     expect(byName.get("edit_file")?.inputSchema.required).toEqual(["path", "edits"]);
 });

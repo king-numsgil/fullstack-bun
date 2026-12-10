@@ -502,4 +502,46 @@ test("a wrong setup fails at startup: tools sharing a name, an input that is not
     expect(tree({ bad: query({ handler: () => 1, tool: { name: "has space", description: "X" } }) })).toThrow(
         "not a valid tool name",
     );
+    const both = query({
+        handler: () => "x",
+        tool: { description: "B", text: (out) => out, content: (out) => [{ type: "text", text: out }] },
+    });
+    expect(tree({ both })).toThrow("both tool.text and tool.content");
+});
+
+test("tool.content answers with its blocks, images included", async () => {
+    const { query } = createProcedures<null>();
+    // A 1x1 PNG.
+    const pixel = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    const mcp = createMcpServer({
+        name: "content",
+        version: "1",
+        procedures: {
+            picture: query({
+                handler: () => ({ caption: "A pixel", png: pixel }),
+                tool: {
+                    description: "A picture and its caption.",
+                    content: (out) => [
+                        { type: "text", text: out.caption },
+                        { type: "image", data: out.png, mimeType: "image/png" },
+                    ],
+                },
+            }),
+        },
+        authenticate: async () => ({ session: null }),
+        context: () => null,
+    });
+    const contentServer = Bun.serve({ port: 0, routes: mcp.routes });
+    try {
+        const client = new Client({ name: "c", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+        clients.push(client);
+        await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", contentServer.url)));
+        const answer = await client.callTool({ name: "picture", arguments: {} });
+        expect(answer.content).toEqual([
+            { type: "text", text: "A pixel" },
+            { type: "image", data: pixel, mimeType: "image/png" },
+        ]);
+    } finally {
+        await contentServer.stop(true);
+    }
 });

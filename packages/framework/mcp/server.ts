@@ -17,6 +17,7 @@ import {
     type CallInfo,
     type ProcedureTree,
     type ProcedureTreeFor,
+    type ToolContent,
     type ToolOption,
 } from "../rpc/procedure.ts";
 import type { StandardSchemaV1 } from "../rpc/schema.ts";
@@ -120,7 +121,8 @@ interface Entry {
     key: string;
     procedure: AnyProcedure;
     tool: Tool;
-    text: (output: unknown) => string;
+    /** The answer's blocks, from `tool.content`, else one text block from `tool.text`. */
+    content: (output: unknown) => ToolContent[];
     /** Runs as a task for clients that support them (`tool.task`). */
     task: boolean;
     /** A task of it may run again after a restart (not `tool.task: { resume: false }`). */
@@ -146,7 +148,8 @@ const CALLER = "numsgil/caller";
  * What the model sees:
  * - each tool's input schema is the procedure's own, as JSON Schema (its library must
  *   implement Standard JSON Schema: zod 4.2 or later does), with each field's `.describe()`;
- * - a result is text (`tool.text`, else a string as it is or JSON);
+ * - a result is text (`tool.text`, else a string as it is or JSON), or the blocks
+ *   `tool.content` gives (text and images);
  * - a refusal or a failure (an RpcError: NOT_FOUND, FORBIDDEN, invalid input...) is a tool
  *   error carrying its message, which the model reads and can act on. Other errors are
  *   "Internal error" in production, and logged.
@@ -193,7 +196,7 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
             if (entry.procedure.kind === "mutation") {
                 options.invalidate?.(result.tags);
             }
-            return { content: [{ type: "text", text: entry.text(result.data) }] };
+            return { content: entry.content(result.data) };
         } catch (error) {
             if (!(error instanceof RpcError)) {
                 console.error(`MCP tool ${entry.tool.name} failed:`, error);
@@ -406,6 +409,10 @@ function toolEntries(tree: ProcedureTree): Entry[] {
             throw new Error(`mcp: ${taken} and ${key} are both the tool "${name}": give one a tool.name`);
         }
         names.set(name, key);
+        if (option.text && option.content) {
+            throw new Error(`mcp: ${key} gives both tool.text and tool.content: keep one`);
+        }
+        const text = option.text ?? defaultText;
         entries.push({
             key,
             procedure,
@@ -420,7 +427,7 @@ function toolEntries(tree: ProcedureTree): Entry[] {
                     ...option.annotations,
                 },
             },
-            text: option.text ?? defaultText,
+            content: option.content ?? ((output) => [{ type: "text", text: text(output) }]),
             task: option.task !== undefined && option.task !== false,
             resumable: option.task === true,
         });
