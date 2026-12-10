@@ -255,7 +255,7 @@ test("the front page: a description, the notes as cards, and pinned notes", asyn
     await waitFor(`${q("#space-description-body a.wikilink")}?.textContent === "Hamiltonian"`);
     expect(await view.evaluate(`${q("#space-description-body strong")}?.textContent`)).toBe("quantum mechanics");
 
-    // Pin a note from its page; it shows above the others.
+    // Pin a note from its page; it shows above the others, and no longer among them.
     await click("#space-description-body a.wikilink");
     await waitFor(`${q("#note-title")}?.textContent === "Hamiltonian" && !!${q("#note-pin")}`);
     await click("#note-pin");
@@ -264,6 +264,12 @@ test("the front page: a description, the notes as cards, and pinned notes", asyn
     await waitFor(
         `[...document.querySelectorAll("#space-pinned a")].map((a) => a.querySelector("span")?.textContent).join() === "Hamiltonian"`,
     );
+    expect(
+        await view.evaluate(
+            `[...document.querySelectorAll("#space-top a")].map((a) => a.querySelector("span")?.textContent).join()`,
+        ),
+    ).not.toContain("Hamiltonian");
+    expect(await view.evaluate(`[...document.querySelectorAll("#space-top li")].length`)).toBe(1);
 });
 
 /** Chooses a one-pixel PNG in a file input, as a person picking a file would. */

@@ -88,7 +88,8 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
     const editor = () => props.space.role !== "reader";
 
     // How many notes each note holds, and the notes at the top: those without a parent, or
-    // whose parent the caller cannot see (as in the sidebar's tree).
+    // whose parent the caller cannot see (as in the sidebar's tree). Pinned notes have their
+    // own cards above, so they are not repeated here.
     const shape = createMemo(() => {
         const ids = new Set(props.tree.map((note) => note.id));
         const inside = new Map<string, number>();
@@ -96,7 +97,7 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
         for (const note of props.tree) {
             if (note.parentId !== null && ids.has(note.parentId)) {
                 inside.set(note.parentId, (inside.get(note.parentId) ?? 0) + 1);
-            } else {
+            } else if (note.pinnedAt === null) {
                 top.push(note);
             }
         }
@@ -167,30 +168,33 @@ export function SpaceHome(props: { spaceId: string; space: SpaceDetail; tree: No
                             </Show>
                         </section>
                     </Show>
-                    <section id="space-top" class={styles.section}>
-                        <h3>Notes</h3>
-                        <Show
-                            when={shape().top.length > 0}
-                            fallback={
-                                <p id="space-empty" class={styles.hint}>
-                                    No notes here yet.
-                                    <Show when={editor()}>
-                                        {" "}
-                                        <Link href={`/spaces/${props.spaceId}/edit/new`}>Write the first one.</Link>
-                                    </Show>
-                                </p>
-                            }
-                        >
-                            <ul class={styles.grid}>
-                                <For each={shape().top.slice(0, TOP_CARDS)}>{card}</For>
-                            </ul>
-                            <Show when={shape().top.length > TOP_CARDS}>
-                                <p class={styles.hint}>
-                                    And {shape().top.length - TOP_CARDS} more: filter them in the sidebar.
-                                </p>
+                    {/* Hidden when every note at the top is pinned; an empty space still says so. */}
+                    <Show when={shape().top.length > 0 || props.tree.length === 0}>
+                        <section id="space-top" class={styles.section}>
+                            <h3>Notes</h3>
+                            <Show
+                                when={shape().top.length > 0}
+                                fallback={
+                                    <p id="space-empty" class={styles.hint}>
+                                        No notes here yet.
+                                        <Show when={editor()}>
+                                            {" "}
+                                            <Link href={`/spaces/${props.spaceId}/edit/new`}>Write the first one.</Link>
+                                        </Show>
+                                    </p>
+                                }
+                            >
+                                <ul class={styles.grid}>
+                                    <For each={shape().top.slice(0, TOP_CARDS)}>{card}</For>
+                                </ul>
+                                <Show when={shape().top.length > TOP_CARDS}>
+                                    <p class={styles.hint}>
+                                        And {shape().top.length - TOP_CARDS} more: filter them in the sidebar.
+                                    </p>
+                                </Show>
                             </Show>
-                        </Show>
-                    </section>
+                        </section>
+                    </Show>
                     {/* Last, out of the way: the owner's only. */}
                     <Show when={props.space.role === "owner"}>
                         <DeleteSpace spaceId={props.spaceId} name={props.space.name} />
