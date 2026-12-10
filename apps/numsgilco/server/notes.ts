@@ -521,7 +521,8 @@ export const notes = {
 
     /**
      * Moves a note to the trash (server/trash.ts): it is gone from the space, its children
-     * move up to the top, and it can be restored for 30 days (its history is kept).
+     * move up to the top (the trash remembers them, for restoring), and it can be restored for
+     * 30 days (its history is kept).
      */
     async remove(db: SQL, viewer: SessionUser, id: Ulid): Promise<{ spaceId: Ulid }> {
         return await db.begin(async (tx) => {
@@ -532,12 +533,13 @@ export const notes = {
                 throw await refusal(tx, viewer, id);
             }
             await tx`
-                insert into note_trash (note_id, space_id, title, shared_with, deleted_by, created_by)
+                insert into note_trash (note_id, space_id, title, shared_with, deleted_by, created_by, children)
                 values (${id}, ${note.spaceId}, ${note.title},
                     coalesce((select array_agg(user_id) from note_shares where note_id = ${id}), '{}'), ${viewer.id},
-                    (select created_by from notes where id = ${id}))
+                    (select created_by from notes where id = ${id}),
+                    coalesce((select array_agg(c.id) from notes c where c.parent_id = ${id}), '{}'))
                 on conflict (note_id) do update set deleted_at = now(), deleted_by = excluded.deleted_by,
-                    created_by = excluded.created_by`;
+                    created_by = excluded.created_by, children = excluded.children`;
             await tx`delete from notes where id = ${id}`;
             return { spaceId: note.spaceId };
         });

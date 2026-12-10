@@ -169,6 +169,7 @@ test("deleting moves a note to the trash; restoring brings it back whole, under 
         sharedWith: [readerId],
     });
     const child = await create("Child of secret", { parentId: id });
+    const moved = await create("Moved child", { parentId: id });
     await as(editor, "notes.remove", { noteId: id });
 
     expect(await outcome(owner, "notes.get", { noteId: id })).toStartWith("NOT_FOUND");
@@ -177,10 +178,16 @@ test("deleting moves a note to the trash; restoring brings it back whole, under 
     });
     expect(binned.map((n) => [n.id, n.title, n.deletedBy])).toEqual([[id, "Secret", editor.username]]);
     expect(Date.parse(binned[0]!.purgeAt) - Date.now()).toBeGreaterThan((TRASH_DAYS - 1) * 86_400_000);
-    // Its child moved to the top, as before the trash existed.
+    // Its children moved to the top; one of them is then put elsewhere.
     expect((await as<{ parentId: string | null }>(owner, "notes.get", { noteId: child })).parentId).toBeNull();
+    expect((await update(owner, moved, "Moved child", { parentId: parent })).status).toBe(200);
 
     await as(owner, "trash.restore", { noteId: id });
+    // The child still at the top comes back under it; the one moved since stays where it was put.
+    const parentOf = async (noteId: string) =>
+        (await as<{ parentId: string | null }>(owner, "notes.get", { noteId })).parentId;
+    expect(await parentOf(child)).toBe(id);
+    expect(await parentOf(moved)).toBe(parent);
     const back = await as<Note & { parentId: string | null }>(reader, "notes.get", { noteId: id });
     expect([back.title, back.parentId]).toEqual(["Secret", parent]);
     expect(back.html).toContain(`/spaces/${spaceId}/notes/${parent}`);
@@ -193,6 +200,19 @@ test("deleting moves a note to the trash; restoring brings it back whole, under 
     const [row] = await database.db<{ owner: string | null }[]>`
         select u.username as owner from notes n left join users u on u.id = n.created_by where n.id = ${id}`;
     expect(row?.owner).toBe(owner.username);
+});
+
+test("restoring leaves a former child at the top when it has become the note's ancestor", async () => {
+    const grand = await create("Grand");
+    const middle = await create("Middle", { parentId: grand });
+    const below = await create("Below", { parentId: middle });
+    await as(owner, "notes.remove", { noteId: middle });
+    // Below is at the top; Grand moves under it, so Middle would come back under Below's line.
+    expect((await update(owner, grand, "Grand", { parentId: below })).status).toBe(200);
+    await as(owner, "trash.restore", { noteId: middle });
+    const parentOf = async (noteId: string) =>
+        (await as<{ parentId: string | null }>(owner, "notes.get", { noteId })).parentId;
+    expect([await parentOf(middle), await parentOf(grand), await parentOf(below)]).toEqual([grand, below, null]);
 });
 
 test("a trashed note whose title was taken again cannot come back until renamed; forgetting deletes it for good", async () => {

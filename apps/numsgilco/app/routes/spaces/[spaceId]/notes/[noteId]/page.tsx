@@ -10,6 +10,7 @@ import { Link, navigate, preload } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { setActiveTag } from "@/app/routes/_parts/note-filter.ts";
 import { mergeProperties } from "@/app/markdown/compute/controls.ts";
+import { deletedToast } from "../../_parts/deleted-toast.ts";
 import { hasNoteBar, NoteBar } from "../../_parts/note-bar.tsx";
 import { NoteBody } from "../../_parts/note-body.tsx";
 import { overridesOf } from "../../_parts/overrides.ts";
@@ -40,7 +41,6 @@ const styles = {
 };
 
 const VISIBILITY_LABEL = { private: "Private", members: "All members", shared: "Shared" } as const;
-
 /**
  * /spaces/:spaceId/notes/:noteId: a note, inside its space's page (whose bar shows its
  * parents). The text on the left; properties, tags, who can read it, its children and the
@@ -89,19 +89,23 @@ export default function NotePage(props: RouteProps<"/spaces/:spaceId/notes/:note
         }
     }
 
-    /** To the trash, then back where the note was: its parent, or the space. */
+    /**
+     * To the trash without asking, then back where the note was (its parent, or the space),
+     * with a toast to undo it: restoring brings the note and its children back.
+     */
     async function remove(title: string, parentId: string) {
-        if (!confirm(`Delete "${title}"? It goes to the space's trash for 30 days; its children move to the top.`)) {
-            return;
-        }
         setActionError(null);
+        const noteId = props.params.noteId;
         const space = `/spaces/${props.params.spaceId}` as const;
         try {
-            await rpc.api.notes.remove({ noteId: props.params.noteId });
-            navigate(parentId === "" ? space : `${space}/notes/${parentId}`, { replace: true });
+            await rpc.api.notes.remove({ noteId });
         } catch (failure) {
             setActionError(messageFor(failure));
+            return;
         }
+        const landing = parentId === "" ? space : (`${space}/notes/${parentId}` as const);
+        navigate(landing, { replace: true });
+        deletedToast(title, noteId, landing);
     }
 
     return (

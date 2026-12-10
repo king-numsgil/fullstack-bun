@@ -12,6 +12,7 @@ import { rpc } from "@/app/rpc.ts";
 import { uploadFile, type Portrait } from "@/app/upload.ts";
 import { EditorRail, FileButton, type Property, type Visibility } from "./editor-rail.tsx";
 import { ConflictDialog, type Conflict } from "./conflict-dialog.tsx";
+import { deletedToast } from "./deleted-toast.ts";
 import { InsertMenu } from "./insert-menu.tsx";
 import { MarkdownEditor, type MarkdownEditorApi } from "./editor/markdown-editor.tsx";
 import { NoteBody } from "./note-body.tsx";
@@ -326,24 +327,34 @@ export function NoteEditor(props: {
         }
     }
 
+    /**
+     * To the trash, with a toast to undo it (as from the note's page). Asks only when there are
+     * unsaved changes: Undo brings back the note as last saved, not them.
+     */
     async function remove() {
         const id = noteId();
+        const title = savedTitle();
         if (
             id === undefined ||
-            !confirm(
-                `Delete "${savedTitle()}"? It goes to the space's trash for 30 days; its children move to the top.`,
-            )
+            (dirty() &&
+                !confirm(`Delete "${title}"? Your unsaved changes to it will be lost; Undo cannot bring them back.`))
         ) {
             return;
         }
         try {
             await rpc.api.notes.remove({ noteId: id });
-            // Back where the note was: its parent, or the space.
-            const parent = props.initial.parentId;
-            leave(parent === null ? `/spaces/${props.spaceId}` : `/spaces/${props.spaceId}/notes/${parent}`);
         } catch (failure) {
             setError(messageFor(failure));
+            return;
         }
+        // Back where the note was: its parent, or the space.
+        const parent = props.initial.parentId;
+        const landing =
+            parent === null
+                ? (`/spaces/${props.spaceId}` as const)
+                : (`/spaces/${props.spaceId}/notes/${parent}` as const);
+        leave(landing);
+        deletedToast(title, id, landing);
     }
 
     /** Closes the editor; the guard asks first when there are unsaved changes. */

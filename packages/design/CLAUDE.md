@@ -36,7 +36,8 @@ tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.
 recipes/             One recipe per file
 components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (an app's frame; revealSidebar()
                      opens the drawer on phones), Menu (a dropdown), CommandPalette (Ctrl+K search; `suggest`
-                     fills it before anything is typed), icons.tsx (three hand-drawn icons; new ones
+                     fills it before anything is typed), Toaster + toast() (short messages with an optional
+                     button; module-wide like the drawer, so one Toaster per page), icons.tsx (three hand-drawn icons; new ones
                      come from @lucide/solid, a dependency of this package and of apps that use it)
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
                      Apple touch icon), goblin.png (the owner's original 500 × 500 avatar, unused)

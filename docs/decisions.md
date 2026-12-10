@@ -656,6 +656,13 @@ A UI/UX pass over every page with the user, for flow and fewer clicks; the look,
 - **A note's page keeps Edit and New child note in view; Pin, History and Delete go in a "⋯" menu** (user). Delete
   is there as well as in the editor, and returns to the parent note. Pin and History cost one more click.
 - **Deleting asks with the browser's `confirm()` for now** (user); undo through a toast is for later (`TODO.md`).
+  Done 2026-12-10: deleting a note no longer asks (the editor still does when there are unsaved changes, which Undo
+  cannot bring back); a toast offers Undo. **Undo is a whole undo** (user): the trash remembers the note's children
+  (`note_trash.children`), and restoring it, by Undo or from the trash page, puts back under it those still at the
+  top, unless one has become its ancestor since.
+- **Toasts are the design system's** (`toast()`, `<Toaster />`): a `popover` kept open, so they sit in the top
+  layer, and a live region. Above a modal opened before them they show, but cannot be clicked until it closes (the
+  modal makes the rest of the page inert).
 - **Still no keyboard shortcuts** beyond Ctrl+S and Ctrl+K (user).
 - Smaller changes: History and Trash in the breadcrumb; New note hidden while editing; focus on the title of a new
   note, else the text; tags on a note's page filter the sidebar (Escape in the filter clears it); the palette opens

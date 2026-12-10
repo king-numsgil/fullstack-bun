@@ -23,8 +23,11 @@ export interface TrashedNote {
 
 /** The trash row of a note, if the viewer may restore it (owner or editor of its space); NOT_FOUND otherwise. */
 async function trashed(db: SQL, viewer: SessionUser, noteId: Ulid) {
-    const [row] = await db<{ spaceId: Ulid; title: string; sharedWith: number[]; createdBy: number | null }[]>`
-        select space_id as "spaceId", title, shared_with as "sharedWith", created_by as "createdBy"
+    const [row] = await db<
+        { spaceId: Ulid; title: string; sharedWith: number[]; createdBy: number | null; children: Ulid[] }[]
+    >`
+        select space_id as "spaceId", title, shared_with as "sharedWith", created_by as "createdBy",
+            children::text[] as children
         from note_trash where note_id = ${noteId}`;
     if (!row) throw new RpcError("NOT_FOUND", `No note ${noteId} in the trash`);
     await requireRole(db, row.spaceId, viewer, ["owner", "editor"]);
@@ -44,8 +47,10 @@ export const trash = {
 
     /**
      * Puts a note back as it was last saved, under its parent if that is still there (else
-     * at the top), shared with whoever it was and still a member. Its old children stay
-     * where they moved. CONFLICT when another note has taken its title since.
+     * at the top), shared with whoever it was and still a member. Its children come back under
+     * it if they are still at the top, where deleting moved them (one moved elsewhere since
+     * stays there, and so does one that became its ancestor). CONFLICT when another note has
+     * taken its title since.
      */
     async restore(db: SQL, viewer: SessionUser, noteId: Ulid): Promise<{ id: Ulid; spaceId: Ulid }> {
         const row = await trashed(db, viewer, noteId);
@@ -80,6 +85,18 @@ export const trash = {
                     visibility: last.visibility,
                     sharedWith: row.sharedWith,
                 });
+                // Like moving them to the top, not a change to their content: no new versions.
+                if (row.children.length > 0) {
+                    await tx`
+                        with recursive ancestors (id) as (
+                            select parent_id from notes where id = ${noteId}
+                            union
+                            select n.parent_id from notes n join ancestors a on n.id = a.id
+                        )
+                        update notes set parent_id = ${noteId}
+                        where space_id = ${row.spaceId} and parent_id is null and id = any(${row.children})
+                            and id not in (select id from ancestors where id is not null)`;
+                }
                 await recordVersion(tx, noteId, "untrash", viewer.id);
                 await tx`delete from note_trash where note_id = ${noteId}`;
                 return { id: noteId, spaceId: row.spaceId };

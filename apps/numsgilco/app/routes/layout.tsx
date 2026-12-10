@@ -1,7 +1,7 @@
 import { ChevronDown, CircleUser, LogIn, LogOut, Plus } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
 import { createMemo, Errored, For, Loading, Show } from "solid-js";
-import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle } from "@numsgil/design";
+import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle, Toaster } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
@@ -430,6 +430,8 @@ export default function RootLayout() {
             >
                 <Outlet fallback={<p>Loading…</p>} />
             </AppShell>
+            {/* Where toast() messages show ("Deleted. Undo"). */}
+            <Toaster />
         </>
     );
 }

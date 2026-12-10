@@ -494,13 +494,21 @@ test("a save over someone else's: the dialog shows what would change, and saving
     );
 });
 
-test("a note deleted from its page waits in the trash and comes back from it", async () => {
+test("a note deleted from its page comes back with Undo, or later from the trash", async () => {
     // From the history page, back to the note through the breadcrumb, then its menu's Delete.
     await clickText("#space-bar a", "Contested");
     await waitFor(`${q("#note-title")}?.textContent === "Contested"`);
-    await view.evaluate("(window.confirm = () => true, true)");
+    // Nothing asks (a question would be refused here): it goes, and a toast offers to undo it.
+    await view.evaluate("(window.confirm = () => false, true)");
     await click("#note-delete");
     // At the top of the space: back to its front page.
+    await waitFor(`location.pathname === "/spaces/${spaceId}" && !!${q("#space-home")}`);
+    await view.evaluate("(window.confirm = () => true, true)");
+    await waitFor(`${q("#toaster li")}?.textContent.includes("Deleted “Contested”.")`);
+    await clickText("#toaster button", "Undo");
+    await waitFor(`${q("#note-title")}?.textContent === "Contested" && !${q("#toaster li")}`);
+
+    await click("#note-delete");
     await waitFor(`location.pathname === "/spaces/${spaceId}" && !!${q("#space-home")}`);
     await view.navigate(new URL(`/spaces/${spaceId}/trash`, server.url).href);
     await waitFor(`${q("#trash")}?.textContent.includes("Contested")`);

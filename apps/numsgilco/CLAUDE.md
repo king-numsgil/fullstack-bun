@@ -189,7 +189,9 @@ something of the proxy.
   a title clash (also CONFLICT) by fetching the note's version, and shows `_parts/conflict-dialog.tsx`.
   `server/history.ts` lists, shows, restores (as a new version) and compacts, for owners and editors only: readers
   never see past versions. `server/trash.ts`: deleting moves a note to `note_trash` (the row goes; its versions
-  stay), restoring writes its last version back under its id, the daily job purges after 30 days. The upload
+  stay), restoring writes its last version back under its id, and its children (`note_trash.children`) back under
+  it if they are still at the top; the daily job purges after 30 days. Deleting does not ask: a toast offers Undo
+  (`_parts/deleted-toast.ts`; the layout renders the `Toaster`), except in the editor with unsaved changes. The upload
   sweep counts every version as using its images. Pages: `history/[noteId]/`, `trash/`. Tests:
   `tests/history.test.ts`.
 - `server/ulid.ts`: spaces and notes are identified by ULIDs, made by the server (`ulid()`), stored in the `ulid`

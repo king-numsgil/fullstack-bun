@@ -8,4 +8,5 @@ export { ChevronIcon, MenuIcon, PencilIcon } from "./components/icons.tsx";
 export { Logo } from "./components/logo.tsx";
 export { Menu } from "./components/menu.tsx";
 export { ThemeToggle } from "./components/theme-toggle.tsx";
+export { toast, Toaster, type ToastOptions } from "./components/toaster.tsx";
 export { applyStoredTheme, currentTheme, setTheme, storedTheme, type ThemeName } from "./theme.ts";

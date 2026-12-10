@@ -21,6 +21,7 @@ import { panel } from "./recipes/panel.ts";
 import { sidebarLink } from "./recipes/sidebar-link.ts";
 import { slider } from "./recipes/slider.ts";
 import { tag } from "./recipes/tag.ts";
+import { toast } from "./recipes/toast.ts";
 import { toggleSwitch } from "./recipes/toggle-switch.ts";
 import { breakpoints, tokens } from "./tokens.ts";
 import { textStyles } from "./type.ts";
@@ -36,7 +37,7 @@ import { textStyles } from "./type.ts";
  *
  * Recipes reach apps as `@/styled-system/recipes` (`button`, `bareButton`, `field`, `panel`, `tag`,
  * `alert`, `toggleSwitch`, `slider`, `knob`, `controlPanel`, `dataTable`, `meter`, `barList`, `chart`,
- * `kanban`, `navLink`, `sidebarLink`, `dialog`, `menu`), and this package's
+ * `kanban`, `navLink`, `sidebarLink`, `dialog`, `menu`, `toast`), and this package's
  * components as `@numsgil/design/recipes`. The app also needs the fonts
  * (`@numsgil/design/fonts`). The `/styleguide` page shows all of it.
  */
@@ -51,6 +52,6 @@ export const numsgil = definePreset({
         semanticTokens: { colors, shadows },
         textStyles,
         recipes: { button, bareButton, panel, tag, toggleSwitch, slider, dataTable, navLink, sidebarLink },
-        slotRecipes: { field, alert, meter, barList, chart, kanban, knob, controlPanel, dialog, menu },
+        slotRecipes: { field, alert, meter, barList, chart, kanban, knob, controlPanel, dialog, menu, toast },
     },
 });

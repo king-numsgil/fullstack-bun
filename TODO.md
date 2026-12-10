@@ -40,6 +40,25 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 
 ## Future plans
 
+### numsgil.co as a PWA
+
+Wanted (user, 2026-12-10): installable, with no offline use (the app is live over its WebSocket, and offline
+copies go against that). Toasts came first and are built. Left, in order:
+
+- **Manifest and icons**: `manifest.webmanifest` (name, `start_url`, `display: standalone`, theme and background
+  colors) and icons at 192 and 512 px plus a maskable one (the design system stops at 180). Probably routes in
+  `server.ts` (`Bun.file`), since the HTML bundler would hash the manifest without rewriting the icon paths in it
+  (not checked). `theme-color` should follow the theme toggle (`setTheme`).
+- **A service worker** only for what installing needs and for updates: the HTML network first (each visit still
+  checks it, as today), hashed chunks cache first. At `/sw.js`, unhashed, `no-cache`, production only. A "new
+  version, reload" toast when it finds a deploy. Whether Chrome still requires a service worker to offer installing
+  is not checked.
+- **An offline toast**: say when the connection is lost and when it is back. The RPC client reconnects on its own
+  but tells the page nothing: it needs a connection-state signal from `createRpcClient` (framework).
+- **iOS is untested**: nobody around has one. An installed app on iOS keeps its own cookies, so the Discord login,
+  which leaves for discord.com and comes back, may sign in Safari rather than the app. Android opens it in a tab over
+  the app and returns.
+
 ### MCP
 
 Built (2026-12-04) and live since numsgil.co went up on the droplet (2026-12-08): procedures opt in as tools,
@@ -170,12 +189,12 @@ What was found (2026-11-30, FastMail developer docs and RFC 8621):
 
 ## Design system follow-ups
 
-- **Few interactive components**: `dialog` (a recipe for the modal `<dialog>`), `Menu` and `CommandPalette`. No
-  tooltips, tabs, toasts or general comboboxes yet (the Pathfinder pages want a combobox). `toggleSwitch` is only a
+- **Few interactive components**: `dialog` (a recipe for the modal `<dialog>`), `Menu`, `CommandPalette` and
+  toasts. No tooltips, tabs or general comboboxes yet (the Pathfinder pages want a combobox). `toggleSwitch` is only a
   style; the page handles the click. The three hand-drawn icons in `icons.tsx` predate Lucide and could move to it.
-- **Toasts, for undo** (user, 2026-12-06): deleting a note asks with the browser's `confirm()` today, though the note
-  only goes to the trash. A toast component ("Deleted. Undo", restoring from the trash) would replace the question;
-  the same could confirm other quiet actions (pinned, saved).
+- **More toasts in numsgil.co**: only deleting a note uses one. Other quiet actions could confirm with one (pinned,
+  saved), and deleting from the trash for good or forgetting old versions still asks with `confirm()` (those cannot
+  be undone).
 - **Leaning toward platform primitives, built as they are needed** rather than a full kit up front: `<dialog>` with
   `showModal()` (focus trapping, Escape, a backdrop), the `popover` attribute (light dismiss, the top layer), CSS
   anchor positioning. Each piece a small Solid component with a recipe for its look. A headless library skinned with

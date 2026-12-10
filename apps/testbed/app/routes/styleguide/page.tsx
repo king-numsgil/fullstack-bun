@@ -10,6 +10,7 @@ import { Initiative } from "./_parts/initiative.tsx";
 import { Menus } from "./_parts/menus.tsx";
 import { Palette, Type } from "./_parts/palette.tsx";
 import { Sidebar } from "./_parts/sidebar.tsx";
+import { Toasts } from "./_parts/toasts.tsx";
 
 const styles = {
     page: css({ display: "grid", gap: "4" }),
@@ -73,6 +74,7 @@ export default function StyleGuide() {
                 <ControlPanel />
                 <Dialog />
                 <Menus />
+                <Toasts />
                 <Sidebar />
                 <Type />
             </div>
