@@ -41,6 +41,26 @@ export interface ServerOptions {
 
 const isProduction = process.env.NODE_ENV === "production";
 
+/** The CDN file the page fetches to tell its reader offline from this server gone. */
+export const HEALTH_PROBE_KEY = "health.txt";
+
+/** The probe's public address on the bucket's domain, or null for storage without one (tests' folders). */
+function healthProbe(storage: Storage | null): string | null {
+    try {
+        const url = storage?.publicUrl(HEALTH_PROBE_KEY);
+        return url?.startsWith("https://") || url?.startsWith("http://") ? url : null;
+    } catch {
+        return null;
+    }
+}
+
+/** Puts the probe on the bucket if it is not there (each start: a check, rarely a write). */
+async function ensureHealthProbe(storage: Storage): Promise<void> {
+    if (healthProbe(storage) && !(await storage.stat(HEALTH_PROBE_KEY))) {
+        await storage.put(HEALTH_PROBE_KEY, "ok\n", { public: true });
+    }
+}
+
 /** What the login needs to know of the Discord application (tests: a fake Discord's). */
 export type DiscordApp = Pick<DiscordLoginOptions, "clientId" | "clientSecret" | "admins" | "endpoints">;
 
@@ -100,6 +120,9 @@ export function startServer(options: ServerOptions) {
     });
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
     const sameOrigin = createOriginCheck();
+    // Where the page checks that the CDN answers when this server does not (app/connection.ts).
+    const probe = healthProbe(storage);
+    const health = probe ? { ok: true, probe } : { ok: true };
 
     /** An app route's failure, answered like a procedure's (an RpcError payload); others logged. */
     function failure(error: unknown, what: string): Response {
@@ -181,7 +204,7 @@ export function startServer(options: ServerOptions) {
             ...oauth.routes,
             // POST /mcp: the MCP endpoint, behind the OAuth server's tokens.
             ...mcp.routes,
-            "/api/health": () => Response.json({ ok: true }),
+            "/api/health": () => Response.json(health, { headers: { "cache-control": "no-store" } }),
             // The web app manifest and its icons (installing the app).
             ...pwaRoutes,
             "/uploads/:spaceId": { POST: upload },
@@ -230,6 +253,11 @@ if (import.meta.main) {
     const storage = storageFromEnv();
     const server = startServer({ db, storage });
     console.log(`Listening on ${server.url}`);
+    if (storage) {
+        ensureHealthProbe(storage).catch((error: unknown) => {
+            console.error("Putting the health probe on the bucket failed:", error);
+        });
+    }
     // Once a day: expired sessions, notes in the trash past 30 days, then uploads nothing
     // uses (the trash first, so its images can go the same day). Each caught on its own: a
     // failed run left to reject would exit the process, and one failing should not stop the rest.

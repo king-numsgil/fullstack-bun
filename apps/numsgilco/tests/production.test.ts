@@ -21,6 +21,7 @@ let database: TestDatabase;
 let outdir: string;
 let server: Bun.Subprocess;
 let base: string;
+let port: number;
 let cookie: string;
 let view: Bun.WebView;
 
@@ -29,10 +30,30 @@ beforeAll(async () => {
     await importRules(database.db, buildRows(smallCodex()).rows);
     outdir = await mkdtemp(join(tmpdir(), "numsgilco-prod-"));
     await buildApp({ outdir, log: false });
-    const port = 4100 + Math.floor(Math.random() * 800);
+    port = 4100 + Math.floor(Math.random() * 800);
     // Not localhost: WebViews of one test process share cookies by host (ports aside), and the
     // other files' logins there would replace this session's cookie.
     base = `http://127.0.0.1:${port}`;
+    await startBuilt();
+    const [user] = await database.db<{ id: number }[]>`
+        insert into users (username, role) values ('production-test', 'admin') returning id`;
+    const { token } = await createSession(database.db, user!.id);
+    cookie = `session=${token}`;
+    view = new Bun.WebView({ width: 1280, height: 800 });
+    await view.navigate(`${base}/`);
+    await view.evaluate(`(document.cookie = ${JSON.stringify(`${cookie}; path=/`)}, true)`);
+}, 120_000);
+
+afterAll(async () => {
+    view?.close();
+    server?.kill();
+    await server?.exited;
+    await rm(outdir, { recursive: true, force: true });
+    await database?.drop();
+});
+
+/** Runs the build's server and waits until it answers. */
+async function startBuilt(): Promise<void> {
     // From inside the build folder, like the service: the asset manifest is cwd-relative.
     server = Bun.spawn(["bun", "server.js"], {
         cwd: outdir,
@@ -53,27 +74,12 @@ beforeAll(async () => {
     for (let attempt = 0; attempt < 100; attempt++) {
         try {
             await fetch(`${base}/api/health`);
-            break;
+            return;
         } catch {
             await Bun.sleep(50);
         }
     }
-    const [user] = await database.db<{ id: number }[]>`
-        insert into users (username, role) values ('production-test', 'admin') returning id`;
-    const { token } = await createSession(database.db, user!.id);
-    cookie = `session=${token}`;
-    view = new Bun.WebView({ width: 1280, height: 800 });
-    await view.navigate(`${base}/`);
-    await view.evaluate(`(document.cookie = ${JSON.stringify(`${cookie}; path=/`)}, true)`);
-}, 120_000);
-
-afterAll(async () => {
-    view?.close();
-    server?.kill();
-    await server?.exited;
-    await rm(outdir, { recursive: true, force: true });
-    await database?.drop();
-});
+}
 
 /** Calls a procedure over HTTP as the test's user. */
 async function call<T>(key: string, input: unknown): Promise<T> {
@@ -92,7 +98,12 @@ async function call<T>(key: string, input: unknown): Promise<T> {
 async function waitUntil(script: string, what: string, timeoutMs = 8000): Promise<void> {
     const started = Date.now();
     while (!(await view.evaluate(script))) {
-        if (Date.now() - started > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
+        if (Date.now() - started > timeoutMs) {
+            const toasts = await view.evaluate(
+                `[...document.querySelectorAll("#toaster li")].map((li) => li.textContent).join(" | ")`,
+            );
+            throw new Error(`Timed out waiting for ${what} (toasts: ${toasts || "none"})`);
+        }
         await Bun.sleep(50);
     }
 }
@@ -207,8 +218,8 @@ test("the Pathfinder pages render and settle", async () => {
     }
 }, 60_000);
 
-// Last: it stops the server.
-test("with the server gone, the app still opens from what the service worker kept", async () => {
+// Last: it stops the server and starts it again.
+test("with the server gone, the app opens from what the service worker kept, says so, and comes back", async () => {
     await view.navigate(`${base}/pathfinder/feats`);
     await waitUntil("navigator.serviceWorker.controller !== null", "the service worker to control the page");
     server.kill();
@@ -217,4 +228,17 @@ test("with the server gone, the app still opens from what the service worker kep
     // An address not opened before: the kept HTML, and the app's frame drawn by the kept code.
     await view.navigate(`${base}/pathfinder/characters?offline`);
     await waitUntil(`document.querySelector("header #theme-toggle") !== null`, "the app's frame without a server");
-}, 30_000);
+    // No bucket here, so no CDN to ask, and the browser is online.
+    const toasts = `[...document.querySelectorAll("#toaster li")].map((li) => li.textContent).join("|")`;
+    await waitUntil(`(${toasts}).includes("numsgil.co can't be reached")`, "the toast naming the cause", 12_000);
+    // As if this page were from before a deploy: its entry script is not the one the server names.
+    await view.evaluate(
+        `(document.querySelector("script[type=module][src]").setAttribute("src", "/old-entry.js"), true)`,
+    );
+    await startBuilt();
+    await waitUntil(
+        `(${toasts}) === "Connected again.|A new version of numsgil.co is ready.Reload"`,
+        "the toasts saying it is back, with a new version",
+        12_000,
+    );
+}, 45_000);

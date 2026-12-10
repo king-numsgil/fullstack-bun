@@ -3,7 +3,9 @@ import { applyStoredTheme } from "@numsgil/design";
 import "@numsgil/design/fonts";
 import "@/styled-system/styles.css";
 import "./math.css";
+import { watchConnection } from "./connection.ts";
 import { Router } from "./router.ts";
+import { rpc } from "./rpc.ts";
 
 const root = document.getElementById("root");
 if (!root) {
@@ -24,4 +26,6 @@ if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
         });
     });
 }
+// Toasts when the connection drops (naming why), comes back, or brings a new version.
+watchConnection(rpc);
 render(() => <Router />, root);

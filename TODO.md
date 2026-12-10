@@ -42,27 +42,10 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 
 ### numsgil.co as a PWA
 
-Wanted (user, 2026-12-10): installable, with no offline use (the app is live over its WebSocket, and offline
-copies go against that). Built: toasts, the manifest (`server/pwa.ts`; Chrome reports the app installable with
-no service worker, checked 2026-12-10 in `tests/pwa.test.ts`), and the service worker
-(`server/service-worker.ts`: pages from the network, the kept HTML when it fails or nginx answers 502 to 504
-(user: the app's frame with a message beats the browser's offline page); built files cache first; never data nor
-the CDN's files). Left:
+Built 2026-12-10 (`docs/decisions.md`, "numsgil.co as a PWA"). Open:
 
-- **A "new version, reload" toast** after a deploy. A tab stays open across deploys without a full load, so the
-  service worker never sees it: on the WebSocket's reconnect (a deploy restarts the server), fetch "/" and compare
-  its entry script with the page's.
-- **Offline or down, told apart** (user, 2026-12-10). When numsgil.co fails to answer: nginx answering 502, 503 or
-  504 means the Bun server is down ("The server is down"); no answer from numsgil.co but one from the CDN means the
-  droplet is unreachable ("numsgil.co can't be reached"); neither means the reader is offline ("You're offline").
-  The CDN check is a `no-cors` fetch of `health.txt` at the bucket's root (Cloudflare, not the droplet; no third
-  party), which the server puts there at startup when it is missing. `navigator.onLine` only hints (Wi-Fi without
-  internet says online). Both CDN and droplet down reads as offline: accepted.
-    - Opening the installed app: the service worker serves the cached HTML when the network fails; the app's first
-      failed call runs the check and the page says which case it is.
-    - In use: the RPC client reconnects on its own but tells the page nothing, so it needs a connection-state
-      signal from `createRpcClient` (framework). A drop shows "Reconnecting…" and names the cause only after a
-      couple of seconds, so a deploy's restart (a brief 502) never says the server is down.
+- **Only the dev and build tests have seen it**: not yet installed from the droplet, nor the 502 path behind the
+  real nginx (`app/connection-cause.ts` is tested with a fake fetch).
 - **iOS is untested**: nobody around has one. An installed app on iOS keeps its own cookies, so the Discord login,
   which leaves for discord.com and comes back, may sign in Safari rather than the app. Android opens it in a tab over
   the app and returns.

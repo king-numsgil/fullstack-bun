@@ -18,6 +18,11 @@ export function Toasts() {
             action: { label: "Undo", run: () => setCrates((count) => count + 1) },
         });
     }
+    /** A `key`: the second toast replaces the first in place. */
+    function summon() {
+        toast({ key: "herald", message: "A herald approaches…", tone: "warning", duration: null });
+        setTimeout(() => toast({ key: "herald", message: "The herald has arrived." }), 1000);
+    }
     return (
         <section class={panel()}>
             <h3>Toasts</h3>
@@ -38,6 +43,9 @@ export function Toasts() {
                     onClick={() => toast({ message: "The ladle is missing.", tone: "danger", duration: null })}
                 >
                     Danger, until closed
+                </button>
+                <button type="button" class={button({ tone: "ghost" })} onClick={summon}>
+                    One that changes
                 </button>
             </div>
             <p class={styles.hint}>

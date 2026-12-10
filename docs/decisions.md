@@ -690,3 +690,25 @@ RPC server, the auth routes, the OAuth consent and an app's own routes) now allo
 checks the origin gets it without being told. The variable is read when each piece is created (tests set it around
 `startServer`), and anything but an origin alone throws, so a trailing slash fails at startup rather than as a 403.
 `allowedOrigins` stays for other sites' pages, and `origin` on Discord and OAuth as an override.
+
+## numsgil.co as a PWA (2026-12-10)
+
+- **Installable, never offline** (user): the app is live over its WebSocket, and offline copies of notes go against
+  every decision so far. The service worker keeps the app itself, never data: pages from the network, and the kept
+  HTML when the network fails or nginx answers 502 to 504 (user: the app's frame with a message beats the
+  browser's offline page); built files (hashed names) cache first, so an old tab still finds its chunks after a
+  deploy. Procedures, uploads and the CDN go untouched. Chrome reports the app installable without a service
+  worker (checked); it is there for the failure page and the chunks.
+- **The manifest is a server route** (`server/pwa.ts`), linked from `main.tsx`: Bun's HTML bundler resolves a
+  `<link>` to it as a file and fails, and a bundled manifest would keep icon paths it does not rewrite. Its icons
+  are imported by the server and served through the framework's `importedFile`.
+- **Offline and down are told apart** (user): when the socket drops, `/api/health` answering 502 to 504 means the
+  server is down; no answer, but one from the CDN's `health.txt` (Cloudflare, not the droplet; no third party),
+  means the droplet is unreachable; neither means offline. The server puts `health.txt` on the bucket at startup and
+  tells pages where it is (`/api/health`'s `probe`). Both down at once reads as offline: accepted. Nothing shows
+  for the first 2 s, so a deploy's restart or a login's reconnect passes unnoticed.
+- **A new version is found on reconnect**, not by the service worker: a tab stays open across a deploy without a
+  full load, and a deploy restarts the server, so the page compares its entry script with the one "/" names
+  then, and offers to reload.
+- **iOS is untested** (nobody around has one): an installed app there keeps its own cookies, so the Discord login,
+  which leaves for discord.com, may sign in Safari rather than the app.

@@ -14,11 +14,21 @@ export interface ToastOptions {
      * until it is closed. The time stops while the pointer or the focus is on a toast.
      */
     duration?: number | null;
+    /**
+     * A toast with the same key, if one is showing, is replaced in place rather than joined
+     * by a new one: a state that changes ("Reconnecting…", then "Connected again.").
+     */
+    key?: string;
 }
 
 interface Entry {
     id: number;
     options: ToastOptions;
+}
+
+/** The toast showing with this key, if any: read before writing (Solid batches signal writes). */
+function keyed(key: string | undefined): Entry | undefined {
+    return key === undefined ? undefined : entries().find((entry) => entry.options.key === key);
 }
 
 /** At most this many at once: a new one pushes out the oldest. */
@@ -79,8 +89,15 @@ export function toast(options: ToastOptions): () => void {
         timers.set(id, { left: duration, since: 0 });
         start(id);
     }
-    // A toast pushed out keeps its timer, which then finds nothing to close.
-    setEntries((list) => [...list, { id, options }].slice(-MAX_SHOWN));
+    const replaced = keyed(options.key);
+    if (replaced) {
+        stop(replaced.id);
+        timers.delete(replaced.id);
+        setEntries((list) => list.map((entry) => (entry.id === replaced.id ? { id, options } : entry)));
+    } else {
+        // A toast pushed out keeps its timer, which then finds nothing to close.
+        setEntries((list) => [...list, { id, options }].slice(-MAX_SHOWN));
+    }
     // A modal opened since the region was shown sits above it in the top layer: come back on
     // top. Seen, not clickable: a modal makes the rest of the page inert until it closes.
     if (region?.isConnected && document.querySelector("dialog:modal")) {

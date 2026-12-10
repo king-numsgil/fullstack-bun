@@ -69,6 +69,14 @@ test("three at most: a fourth pushes out the oldest; Close closes one", async ()
     await waitFor(`${toasts}.length === 1`);
 });
 
+test("a toast with a key replaces the one showing with that key, in place", async () => {
+    await waitFor(`${toasts}.length === 0`, 12_000);
+    await press("Warning");
+    await press("One that changes");
+    await waitFor(`${toasts}.join("|") === "The court is restless.|A herald approaches…"`);
+    await waitFor(`${toasts}.join("|") === "The court is restless.|The herald has arrived."`);
+}, 20_000);
+
 test("on a phone they span the window's width", async () => {
     await view.resize(500, 800);
     await press("Warning");

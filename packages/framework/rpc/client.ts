@@ -68,6 +68,14 @@ export interface RpcClient<R> {
      */
     reconnect(): void;
     close(): void;
+    /** Whether the WebSocket is open now. */
+    readonly connected: boolean;
+    /**
+     * Runs `listener` with `false` when the open connection drops, and `true` when it is open
+     * again (not on each failed attempt in between). `reconnect()` makes a drop too, followed
+     * at once by the new connection. Returns an unsubscribe.
+     */
+    onConnectionChange(listener: (connected: boolean) => void): () => void;
 }
 
 export interface RpcClientOptions {
@@ -116,6 +124,17 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
     let closed = false;
     /** Set by reconnect(): the next close reconnects at once instead of after a delay. */
     let reconnectNow = false;
+    let open = false;
+    const connectionListeners = new Set<(connected: boolean) => void>();
+    function setOpen(next: boolean): void {
+        if (open === next) {
+            return;
+        }
+        open = next;
+        for (const listener of connectionListeners) {
+            listener(next);
+        }
+    }
 
     // Several tags of one query can be invalidated at once; run each listener once.
     const due = new Set<() => void>();
@@ -166,6 +185,7 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
                 live.forEach(schedule);
             }
             connectedBefore = true;
+            setOpen(true);
         };
         ws.onmessage = (event) => {
             const message: ServerMessage = JSON.parse(String(event.data));
@@ -199,6 +219,7 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
                     entry.reject(new RpcError("DISCONNECTED", "Connection lost"));
                 }
             }
+            setOpen(false);
             if (closed) {
                 return;
             }
@@ -291,6 +312,13 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
         close() {
             closed = true;
             socket?.close();
+        },
+        get connected() {
+            return open;
+        },
+        onConnectionChange(listener) {
+            connectionListeners.add(listener);
+            return () => connectionListeners.delete(listener);
         },
     };
 }
