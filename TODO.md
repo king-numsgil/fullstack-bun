@@ -63,6 +63,12 @@ through TAMS) moves onto numsgil.co. Open:
     - **Not tried against the real Tensor.Art yet**: only the fake (`tests/fake-tams.ts`). `TAMS_API_KEY` is not in
       the app's `.env` nor on the droplet. How long a render takes with `upscale` and `count: 4` is not measured.
     - **The old renders** (md-mcp's `image-gen/renders/` and `renders-oui/`) are not moved: a migration script, later.
+      Its ids are made from each render's own time (user, 2026-12-10): `ulid(time)` in `server/ulid.ts` takes it.
+      md-mcp's render notes have a `created:` line, to the second; a few milliseconds per call, in file order, keep
+      calls of the same second (or known only by their date folder) in sequence. A call's images can share its time
+      (`position` orders them). Set `created_at` and `finished_at` to that time too (`created_at` defaults to
+      `now()`), so the Gallery's months and the "Made" line agree with the id, and `list_renders`'s `before` pages
+      them in place. An address then shows the render's original date, like a new one shows its own.
     - **The Gallery lists the newest 500 calls**, no paging. Its lightbox shows the original PNG, several MB once
       upscaled: heavy on a phone's data (a mid-size WebP, like the thumbnail, would fix it).
     - **A note does not refetch when a render it shows is deleted**: notes follow their space's tag, renders their
