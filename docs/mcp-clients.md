@@ -160,11 +160,21 @@ the extension text below comes from the spec repository through Context7 (SEP-26
       progress token was not logged then; it is now, `progressReaches`). Without progress the close came at 240 s:
       two clocks, the tool layer's 230 s and something at 240 s when nothing streams. Either way the ceiling is
       about 230 s.
-    - Still to run: `debug_sleep_task` (the same as a task) from claude.ai: does it take the task and poll it?
-      `MCP_TASK` lines log each task's events (created, polled, cancelled, finished):
+    - **300 s as a task (`debug_sleep_task`): it works.** claude.ai took the task at once: the chat answered
+      "It's running" with the task id and its own background job, and the conversation was free meanwhile. It polled
+      `tasks/get` every 5 s (our `pollIntervalMs`) for the first minute, then about every 10 s, well past 230 s;
+      the task finished at 300.2 s with 29 progress reports in its status message; the next poll saw `completed`
+      (two polls, 0.5 s apart), and the result came back to the chat as a later message ("Slept 300 s, with 29
+      progress notification(s)"). The SDK's extra `content: []` on the task body bothered nothing.
+      `MCP_TASK` lines log each task's events:
       `journalctl -u numsgilco --since today --no-pager -o cat | grep -E "DEBUG_SLEEP|MCP_TASK"`.
-- **Plan leaning** (not a decision): the server owns the job (table; it finishes and saves the render itself). Then the
-  hybrid: `generate` waits up to about 200 s with progress notifications, and if the job is unfinished returns the job
+- **Answers** (2026-12-10): a call from claude.ai is cut at about 230 s whatever it sends (progress included), and
+  a job tied to its request dies with it. claude.ai's chat declares tasks and uses them properly, past the limit,
+  without blocking the conversation. Long work (TAMS) should be a task, the server owning the job; clients that do
+  not declare tasks get the hybrid below. Desktop and Claude Code in a terminal were not run: claude.ai's chat goes
+  through Claude Code, which declares tasks on every call, so they likely behave alike.
+- **Plan leaning** (not a decision; the answers above make tasks the main path): the server owns the job (table; it
+  finishes and saves the render itself), and `generate` is a task for clients that take one. Then the hybrid: `generate` waits up to about 200 s with progress notifications, and if the job is unfinished returns the job
   ID; `get_job` waits the same budget. The old server's `wait` / `get_job` contract carries over. Tasks go on top
   (the spike says the handler can take them), with the hybrid as the fallback for clients that do not declare the
   extension. The ceiling measured at 230 s means "about 200 s" must stay under it.

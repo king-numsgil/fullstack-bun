@@ -69,8 +69,8 @@ through TAMS) moves onto numsgil.co. Open:
   2026-12-10: unlisted ULID addresses are their privacy, so they can be sent to friends).
 - **The long-call experiment** (2026-12-10): `debug_sleep` and `debug_sleep_task`, admin-only tools that wait,
   with or without progress, the second as an MCP task; they log what each client declares and when it gives up
-  (`docs/mcp-clients.md`, "Long calls", with the results so far: a 230 s ceiling that progress does not move).
-  Left: the task run from claude.ai. Then remove both tools (`app/routes/api/(authed)/debug/`,
+  (`docs/mcp-clients.md`, "Long calls": a 230 s ceiling that progress does not move; tasks work from claude.ai,
+  polled past it). Done: remove both tools (`app/routes/api/(authed)/debug/`,
   `server/debug-sleep.ts`, its test, their lines in `tests/mcp.test.ts`, and the `tasks` option in `server.ts`
   unless a real tool uses tasks by then).
 - **MCP tasks live in memory** (`packages/framework/mcp/tasks.ts`): a restart loses them, where the spec wants
