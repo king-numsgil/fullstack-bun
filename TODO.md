@@ -120,10 +120,10 @@ spellbook import. Left:
       again (any change in the space): 1.2 MB of JSON at 2000 notes (116 KB gzipped). Fine at a person's scale;
       narrow it (only the notes its parts can reach) or send changes only if spaces grow. The editor does not
       complete the settings of meters, plots and controls. Controls stay disabled in the editor's Preview.
-    - **Widgets, phase 3**: editable table columns and dragging kanban cards (they write other notes), several
-      series in one plot (with a legend), a styled plot tooltip that keyboard focus shows too (today a sample's
-      hover is the browser's own `<title>` tooltip, and keyboards read the Values table), an explicit column order
-      for a kanban (today the language's order).
+    - **Widgets, later**: several series in one plot (with a legend), a styled plot tooltip that keyboard focus
+      shows too (today a sample's hover is the browser's own `<title>` tooltip, and keyboards read the Values
+      table), an explicit column order for a kanban (today the language's order). Editing other notes from a table
+      or a kanban is not wanted (`docs/decisions.md`, Widgets).
     - **Overrides across a reload**: kept in memory only for now; `sessionStorage` per note would keep a reader's
       tried values through a reload (the user's idea, to revisit).
     - Renaming a note does not rewrite `[[links]]` in code: a `from [[Note]]` query, a vars block, a `= value`.

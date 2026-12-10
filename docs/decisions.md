@@ -412,7 +412,9 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
     - **`render_note` leaves meters, plots and controls out**: they are for people.
     - **Phases**: 0, vars in their column and the evaluator shared; 1, outputs that need no browser code (`bars` and
       a read-only `kanban` query output, ` ```meter `, ` ```plot `), styled by the design system's
-      recipes; 2, controls; 3, editing other notes from a table or a kanban.
+      recipes; 2, controls; 3, editing other notes from a table or a kanban, **dropped** (2026-12-09, the user's
+      call): nothing saves a note that is not open, so a table or a kanban never writes the notes it lists. To
+      change Bram, open Bram.
     - **Drawn in the design system** (the user asked for it to be consistent): `meter` grew a label, a value and a
       status; `barList`, `chart` and `kanban` are new recipes, on `/styleguide`. They follow the dataviz rules
       (thin marks, hairline solid grid, text in text colors, a level shown with an icon and a word, a table view)
