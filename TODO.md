@@ -43,14 +43,15 @@ app has its own `.data/`, but both default to port 55432). Not tried.
 ### numsgil.co as a PWA
 
 Wanted (user, 2026-12-10): installable, with no offline use (the app is live over its WebSocket, and offline
-copies go against that). Toasts came first, then the manifest (`server/pwa.ts`): Chrome reports the app
-installable with no service worker (checked 2026-12-10, `tests/pwa.test.ts`). Left, in order:
+copies go against that). Built: toasts, the manifest (`server/pwa.ts`; Chrome reports the app installable with
+no service worker, checked 2026-12-10 in `tests/pwa.test.ts`), and the service worker
+(`server/service-worker.ts`: pages from the network, the kept HTML when it fails or nginx answers 502 to 504
+(user: the app's frame with a message beats the browser's offline page); built files cache first; never data nor
+the CDN's files). Left:
 
-- **A service worker** for updates and the failure page, not for installing: the HTML network first (each visit still
-  checks it, as today) with the cached copy when the network fails (user: the app's frame with a message beats the
-  browser's offline page), hashed chunks cache first. Never notes or other data (they come over the WebSocket
-  anyway), nor the CDN's files. At `/sw.js`, unhashed, `no-cache`, production only. A "new
-  version, reload" toast when it finds a deploy.
+- **A "new version, reload" toast** after a deploy. A tab stays open across deploys without a full load, so the
+  service worker never sees it: on the WebSocket's reconnect (a deploy restarts the server), fetch "/" and compare
+  its entry script with the page's.
 - **Offline or down, told apart** (user, 2026-12-10). When numsgil.co fails to answer: nginx answering 502, 503 or
   504 means the Bun server is down ("The server is down"); no answer from numsgil.co but one from the CDN means the
   droplet is unreachable ("numsgil.co can't be reached"); neither means the reader is offline ("You're offline").

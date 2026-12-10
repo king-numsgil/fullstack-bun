@@ -88,6 +88,15 @@ async function call<T>(key: string, input: unknown): Promise<T> {
     return (await response.json()) as T;
 }
 
+/** Waits until `script` is true in the page, or fails naming `what`. */
+async function waitUntil(script: string, what: string, timeoutMs = 8000): Promise<void> {
+    const started = Date.now();
+    while (!(await view.evaluate(script))) {
+        if (Date.now() - started > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
+        await Bun.sleep(50);
+    }
+}
+
 /** Rendered: pages set their title from their data. */
 const titled = (title: string) => `document.title === ${JSON.stringify(title)}`;
 
@@ -152,6 +161,24 @@ test("the notes pages render and settle", async () => {
     }
 }, 60_000);
 
+test("the service worker takes the page, and keeps the app's files (not its data)", async () => {
+    await view.navigate(`${base}/pathfinder/feats`);
+    await waitUntil("navigator.serviceWorker.controller !== null", "the service worker to control the page");
+    // A reload goes through it: the HTML kept, the built files it loaded kept.
+    await view.navigate(`${base}/pathfinder/spells`);
+    await waitUntil(titled("Spells · numsgil.co"), "the spells page");
+    const kept = JSON.parse(
+        (await view.evaluate(`(async () => {
+            const shell = await (await caches.open("shell")).keys();
+            const assets = await (await caches.open("assets")).keys();
+            return JSON.stringify({ shell: shell.map((r) => new URL(r.url).pathname), assets: assets.map((r) => r.url) });
+        })()`)) as string,
+    ) as { shell: string[]; assets: string[] };
+    expect(kept.shell).toEqual(["/"]);
+    expect(kept.assets.length).toBeGreaterThan(0);
+    expect(kept.assets.every((url) => /^\/[^/]+-[a-z0-9]{8}\.[a-z0-9]+$/.test(new URL(url).pathname))).toBe(true);
+}, 30_000);
+
 test("the Pathfinder pages render and settle", async () => {
     const spell = await call<{ name: string }>("rules.spells.get", { id: "spell:gate" });
     const feat = await call<{ name: string }>("rules.feats.get", { id: "feat:weapon-focus" });
@@ -179,3 +206,15 @@ test("the Pathfinder pages render and settle", async () => {
         await expectSettles(path, ready);
     }
 }, 60_000);
+
+// Last: it stops the server.
+test("with the server gone, the app still opens from what the service worker kept", async () => {
+    await view.navigate(`${base}/pathfinder/feats`);
+    await waitUntil("navigator.serviceWorker.controller !== null", "the service worker to control the page");
+    server.kill();
+    await server.exited;
+    expect(await fetch(`${base}/`).catch(() => "refused")).toBe("refused");
+    // An address not opened before: the kept HTML, and the app's frame drawn by the kept code.
+    await view.navigate(`${base}/pathfinder/characters?offline`);
+    await waitUntil(`document.querySelector("header #theme-toggle") !== null`, "the app's frame without a server");
+}, 30_000);

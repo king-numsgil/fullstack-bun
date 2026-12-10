@@ -1,9 +1,10 @@
-// What makes numsgil.co installable: its web app manifest and the icons it names. No offline
-// use (TODO.md, "numsgil.co as a PWA").
+// What makes numsgil.co an installable app: its web app manifest, the icons it names, and the
+// service worker. No offline use (TODO.md, "numsgil.co as a PWA").
 import icon192 from "@numsgil/design/assets/goblin-192.png";
 import icon512 from "@numsgil/design/assets/goblin-512.png";
 import maskable512 from "@numsgil/design/assets/goblin-maskable-512.png";
 import { importedFile } from "@numsgil/framework/server";
+import { serviceWorkerScript } from "./service-worker.ts";
 
 const icons = [
     { file: importedFile(icon192), sizes: "192x192", purpose: "any" },
@@ -28,11 +29,19 @@ const manifest = {
     icons: icons.map((icon) => ({ src: icon.file.url, sizes: icon.sizes, type: "image/png", purpose: icon.purpose })),
 };
 
-/** `/manifest.webmanifest` (`app/index.html` links it) and its icons, for `Bun.serve`'s routes. */
+/**
+ * `/manifest.webmanifest` (`app/main.tsx` links it), its icons, and `/sw.js`, the service
+ * worker (`server/service-worker.ts`), for `Bun.serve`'s routes.
+ */
 export const pwaRoutes: Record<string, () => Response> = {
     "/manifest.webmanifest": () =>
         new Response(JSON.stringify(manifest), {
             headers: { "content-type": "application/manifest+json", "cache-control": "no-cache" },
+        }),
+    // At the root, so its scope is the whole site; always checked, so a deploy's new one is found.
+    "/sw.js": () =>
+        new Response(serviceWorkerScript, {
+            headers: { "content-type": "text/javascript", "cache-control": "no-cache" },
         }),
     ...Object.fromEntries(icons.map((icon) => [icon.file.url, icon.file.route])),
 };

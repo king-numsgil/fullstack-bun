@@ -128,6 +128,8 @@ assets.ts               importedFile: serves a file server code imported (a mani
   URL of a hashed copy beside `server.js` (`"/icon-a1b2c3.png"`, from `publicPath`) that nothing serves:
   `importedFile` (`assets.ts`) serves it either way. Bun's HTML bundler resolves every local `<link href>` as a
   file, `/manifest.webmanifest` included, and fails when it is a server route: link those from script.
+- Browser code may read `process.env.NODE_ENV`: Bun writes the value in at bundling, `"development"` in the dev
+  server and `"production"` in the build (`define`); `process` itself does not exist there (measured on 1.4.5).
 - Bun's HTML bundler ignores `<link rel="modulepreload">` in source HTML, and a second `<script>` is merged into the
   entry (leaving a stub chunk), so preloads are written into the built HTML instead.
 - In a metafile, chunks created by `import()` also carry `entryPoint`; compare against the HTML's script src instead.

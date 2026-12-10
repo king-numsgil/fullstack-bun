@@ -15,4 +15,13 @@ applyStoredTheme();
 // The web app manifest (server/pwa.ts), linked from here: in index.html, Bun's bundler takes
 // the link for a file to bundle and fails to find it. Chrome reads a link added later too.
 document.head.append(Object.assign(document.createElement("link"), { rel: "manifest", href: "/manifest.webmanifest" }));
+// The service worker (server/service-worker.ts), in production only: in dev it would keep
+// built files that hot reloading replaces. Bun writes the mode in at bundling, in both.
+if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch((error: unknown) => {
+            console.warn("The service worker did not register:", error);
+        });
+    });
+}
 render(() => <Router />, root);

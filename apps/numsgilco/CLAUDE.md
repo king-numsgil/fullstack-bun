@@ -69,7 +69,10 @@ something of the proxy.
   `goblin-192`, `-512` and `-maskable-512`, served through `importedFile`). `app/main.tsx` adds the manifest's
   `<link>`: in `index.html`, Bun's bundler takes it for a file to bundle and fails. The `theme-color` meta in
   `index.html` is the bar's dark color; the design system's `theme.ts` keeps it in step with the theme. No offline
-  use (`TODO.md`, "numsgil.co as a PWA"). Tests: `tests/pwa.test.ts`, and `production.test.ts` for the built icons.
+  use (`TODO.md`, "numsgil.co as a PWA"). `/sw.js` is `server/service-worker.ts`, one function sent as its own
+  source (so it may use nothing outside itself), registered by `main.tsx` in production only: pages from the
+  network with the kept HTML as the fallback, built files cache first, never data. Tests: `tests/pwa.test.ts`, and
+  `production.test.ts` for the built icons and the worker (its last test stops the server).
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session
