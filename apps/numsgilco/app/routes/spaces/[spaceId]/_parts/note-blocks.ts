@@ -154,17 +154,14 @@ export const noteBlocks = css({
     "& .md-query-card-portrait": { display: "block", width: "full", height: "[8rem]", objectFit: "cover" },
     "& .md-query-card-body": { display: "grid", gap: "1.5", padding: "3" },
     "& .md-query-card-title": { textStyle: "title", fontSize: "lg" },
-    // A label takes at most half the card and wraps past that, so its value always has room.
+    // Each label over its value, so both have the card's whole width.
     "& .md-query-card dl": {
         display: "grid",
-        gridTemplateColumns: "[fit-content(50%) minmax(0, 1fr)]",
-        alignItems: "baseline",
-        columnGap: "3",
-        rowGap: "1",
         margin: "0",
         fontSize: "sm",
         "& dt": { textStyle: "label", color: "muted" },
         "& dd": { margin: "0", overflowWrap: "anywhere" },
+        "& dd + dt": { marginBlockStart: "2" },
     },
     "& .md-query-card-tags": { color: "sky", fontSize: "sm" },
     "& .md-query-empty": { color: "muted", fontStyle: "italic" },
