@@ -107,6 +107,8 @@ test("the starter notes render: links resolve, and the kitchen sink computes wha
     // Bars, richest first; the board's columns.
     expect(sink).toMatch(/Corin<\/a><span class="bar-list__track">.*?<span class="bar-list__value">210<\/span>/);
     expect(sink).toContain('<span class="md-kanban-name">ready</span><span class="kanban__count">2</span>');
+    // Cards label each value with its column's name, or what `as` calls it; never a formula.
+    expect(sink).toContain("<dt>Level</dt><dd>3</dd><dt>Gold after the heist</dt><dd>420</dd>");
     // Values in the text: the projectile at the stored Speed (25) and Angle (45).
     for (const value of ["63.7", "3.6", "24", "48", "3", "-1", "Hail, Dela!", "starter"]) {
         expect(sink).toContain(`<span class="md-value">${value}</span>`);

@@ -90,10 +90,11 @@ from #example
 sort Level desc
 ```
 
-Cards show each note's portrait when it has one, its values and its tags:
+Cards show each note's portrait when it has one, its values and its tags. A column is labelled with what it says,
+unless `as` names it:
 
 ```query
-cards Role, "Level " + Level
+cards Role, Level, Gold * 2 as "Gold after the heist"
 from #example
 ```
 
