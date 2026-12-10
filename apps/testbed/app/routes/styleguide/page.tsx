@@ -7,6 +7,7 @@ import { ControlPanel } from "./_parts/control-panel.tsx";
 import { Buttons, Fields, Status } from "./_parts/controls.tsx";
 import { Dialog } from "./_parts/dialog.tsx";
 import { Initiative } from "./_parts/initiative.tsx";
+import { LightboxSection } from "./_parts/lightbox.tsx";
 import { Menus } from "./_parts/menus.tsx";
 import { Palette, Type } from "./_parts/palette.tsx";
 import { Sidebar } from "./_parts/sidebar.tsx";
@@ -73,6 +74,7 @@ export default function StyleGuide() {
                 <Charts />
                 <ControlPanel />
                 <Dialog />
+                <LightboxSection />
                 <Menus />
                 <Toasts />
                 <Sidebar />

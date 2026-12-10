@@ -5,6 +5,7 @@ export { noAutofill } from "./autofill.ts";
 export { AppShell, revealSidebar, SidebarSection } from "./components/app-shell.tsx";
 export { CommandPalette, type PaletteGroup, type PaletteItem } from "./components/command-palette.tsx";
 export { ChevronIcon, MenuIcon, PencilIcon } from "./components/icons.tsx";
+export { Lightbox, type LightboxImage } from "./components/lightbox.tsx";
 export { Logo } from "./components/logo.tsx";
 export { Menu } from "./components/menu.tsx";
 export { ThemeToggle } from "./components/theme-toggle.tsx";
