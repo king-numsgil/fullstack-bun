@@ -396,7 +396,12 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
       when wrong, being known only when they run.
     - **`= expression` in backticks** shows a value in the text: Dataview's inline syntax, so it reads the same in
       Obsidian.
-    - **Failures** (cycles, limits) give nothing, as everywhere in queries, and a vars block's table says why.
+    - **Failures** (cycles, limits) give nothing, as everywhere in queries.
+    - **A vars block shows nothing** (2026-12-09, the user's call, correcting a table of names, formulas and values
+      that showed "function" for each function): it is code. A value shows where something asks for it, `= value`
+      in the text or a query; `render_note` leaves the block out too. Only when a value in it fails (a cycle, a
+      limit) does the block's place show a box saying which and why (the user's call too), as nothing else on the
+      page would.
 - **Widgets** (2026-12-09, the user's calls, after weighing a server round trip): knobs and the like are for people
   only (the MCP never sees them), and they compute **in the browser**: a drag can update what follows it, and a
   hostile note costs its own reader's tab, not the droplet. One evaluator, shared (`app/markdown/compute/`), in the

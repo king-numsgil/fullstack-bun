@@ -246,9 +246,9 @@ test("= values in the text: code spans starting with =, outside fences", () => {
     );
 });
 
-test("rendering: values in the text, a vars block as a table, computed from the body", () => {
+test("rendering: values in the text, computed from the body; a vars block shows only what fails", () => {
     const body = [
-        "Snik moves `= Speed` ft, carries `= Missing`, and `= Level >` is wrong.",
+        "Snik moves `= Speed` ft, carries `= Missing`, and `= Level >` is wrong. Doubled: `= double(Encumbrance)`.",
         "",
         "```vars",
         "Encumbrance = Gold / Weight",
@@ -262,10 +262,17 @@ test("rendering: values in the text, a vars block as a table, computed from the 
     expect(html).toContain(
         '<code class="md-value-error" title="Line 1, column 8: Expected a field or a value, found the end">= Level &gt;</code>',
     );
-    expect(html).toContain('<tr><th scope="row">Encumbrance</th><td><code>Gold / Weight</code></td><td>25</td></tr>');
-    expect(html).toContain(
-        '<tr><th scope="row">double(x)</th><td><code>x * 2</code></td><td class="md-vars-function">function</td></tr>',
-    );
+    expect(html).toContain('Doubled: <span class="md-value">50</span>');
+    // The block itself: nothing, the paragraph being all there is.
+    expect(html).not.toContain("<table");
+    expect(html).not.toContain("Gold / Weight");
+    expect(html.trim()).toEndWith("</p>");
+    // A value that fails: the block's place says which and why.
+    const looping = ["```vars", "a = b + 1", "b = a + 1", "Fine = 1", "```"].join("\n");
+    const failing = renderMarkdown(looping, () => null, { computed: computeBody(NOTES, { id: "S" }, looping) });
+    expect(failing).toContain("This vars block has problems");
+    expect(failing).toContain("<code>a: cycle: a → b → a</code><br /><code>b: cycle: a → b → a</code>");
+    expect(failing).not.toContain("Fine");
     // Without data (no context), values stay code.
     expect(renderMarkdown("`= Speed`", () => null)).toContain("<code>= Speed</code>");
 });

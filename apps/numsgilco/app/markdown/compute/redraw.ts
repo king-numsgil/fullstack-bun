@@ -21,7 +21,10 @@ export function queryHtml(outcome: QueryOutcome | undefined): string {
     return OUTPUTS[outcome.result.query.output](outcome.result);
 }
 
-/** A computed construct's HTML; `id` makes ids for the controls' inputs. */
+/**
+ * A computed construct's HTML; `id` makes ids for the controls' inputs. A ```vars block is code:
+ * its values show where something asks for them (a `= value`, a query), so it shows only what fails.
+ */
 export function blockHtml(outcome: BlockOutcome, id: (prefix: string) => string): string {
     switch (outcome.kind) {
         case "vars":

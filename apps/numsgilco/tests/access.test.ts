@@ -357,7 +357,7 @@ test("vars and = values read only the notes the reader may see", async () => {
     await create("Hoard", { visibility: "private", body: "```vars\nGold = 1000\n```" });
     await create("Purse", { visibility: "members", body: "```vars\nGold = 7\n```" });
     const body = [
-        "Hoard `= [[Hoard]].Gold`, purse `= [[Purse]].Gold`.",
+        "Hoard `= [[Hoard]].Gold`, purse `= [[Purse]].Gold`, total `= Total`.",
         "",
         "```vars",
         "Total = default([[Hoard]].Gold, 0) + [[Purse]].Gold",
@@ -367,12 +367,12 @@ test("vars and = values read only the notes the reader may see", async () => {
     const html = async (user: TestUser) => (await as<Note>(user, "notes.get", { noteId: ids.Sums })).html;
     const owners = await html(owner);
     expect(owners).toContain('Hoard <span class="md-value">1000</span>, purse <span class="md-value">7</span>');
-    expect(owners).toContain("<td>1007</td>");
+    expect(owners).toContain('total <span class="md-value">1007</span>');
     const readers = await html(reader);
     expect(readers).toContain(
         'Hoard <span class="md-value md-value-empty">—</span>, purse <span class="md-value">7</span>',
     );
-    expect(readers).toContain("<td>7</td>");
+    expect(readers).toContain('total <span class="md-value">7</span>');
 });
 
 test("controls: the page's notes are the reader's, no source names a hidden note, only editors save", async () => {

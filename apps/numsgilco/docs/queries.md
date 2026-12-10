@@ -354,9 +354,11 @@ drag(v, cd) =
 - **Saving refuses** a block that cannot be read, a name that is also a property's, and a call to a function of its
   own note that does not exist or takes other arguments. Calls into other notes are only known when they run: a
   wrong one gives nothing.
-- **On the page**, the block is a table: each name, its formula, its value (a function shows "function").
+- **On the page, the block shows nothing**: it is code. Its values show where something asks for them: a value in
+  the text (`` `= carry([[Ash]].Strength)` ``, below), a query's column, a meter.
 
-**What cannot be computed gives nothing**, as everywhere in queries, and the block's table says why:
+**What cannot be computed gives nothing**, as everywhere in queries. A value in the text that fails shows its code,
+marked, with why on hover; in the block's place a box lists each value that failed and why:
 
 - A value that needs itself, through others or not (`a = b + 1`, `b = a + 1`), or a function that calls itself:
   `cycle: a → b → a`. Everything that needs it gives nothing too.

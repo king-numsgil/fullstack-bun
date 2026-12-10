@@ -60,7 +60,8 @@ something of the proxy.
   (`computedProblems` in `queries.ts`: failed vars values, mistaken `= values` and queries, calls into other
   notes that missed, which `noticesOf` collects while evaluating).
   Two tools of our own beside them, in `queries.ts`: `render_note` (a note's Markdown, each ` ```query ` block
-  replaced by its results, each ` ```vars ` block by its table and each `` `= value` `` by its value, as on its page)
+  replaced by its results and each `` `= value` `` by its value, as on its page; ` ```vars ` blocks are code and
+  are left out; on the page they show only a box of the values that failed, if any)
   and `query_notes` (a query run in a space, or in a note read as `this`). Results are Markdown
   tables whose first column is each note's path (so `read_file` can follow), capped at `MAX_ROWS`; they reuse the
   query layers (load, `evaluateQuery`), never the HTML. Tests: `tests/fs-queries.test.ts`.

@@ -1,6 +1,7 @@
 // The query tools, for the MCP endpoint: render_note (a note as a reader sees it: its
-// Markdown with each ```query block replaced by its results, each ```vars block by its values,
-// each `= value` by its value, and each embedded rules entry by its text) and query_notes (one query,
+// Markdown with each ```query block replaced by its results, each `= value` by its value, the
+// ```vars blocks (code: only what fails in them shows) and the constructs for people (meters,
+// plots, controls) left out, and each embedded rules entry by its text) and query_notes (one query,
 // run in a space or in a note, which it then reads as `this`). Results are Markdown tables
 // whose first column is each note's file path, so the model can read_file any row.
 import type { SQL } from "bun";
@@ -20,7 +21,6 @@ import {
     type BlockOutcome,
     type QueryOutcome,
     type ValueOutcome,
-    type VarsOutcome,
 } from "@/app/markdown/compute/outcomes.ts";
 import { loadQueryNotes } from "../query/load.ts";
 import { runBody } from "../query/run.ts";
@@ -71,14 +71,19 @@ function outcomeText(outcome: QueryOutcome | undefined, tree: SpaceTree): string
 }
 
 /**
- * What a computed construct becomes: a ```vars block a table of its names, formulas and
- * values, then its mistakes. The ones only a person can use (meters, plots) are left out.
+ * What a computed construct becomes: a ```vars block is code that shows nothing (its values show
+ * where `= values` and queries ask for them) but what fails in it, as on the page; meters, plots
+ * and controls are for people, left out.
  */
 export function blockText(computed: BlockOutcome | undefined): string {
     if (!computed) return "This block was not computed.";
     switch (computed.kind) {
-        case "vars":
-            return varsTable(computed.outcome);
+        case "vars": {
+            const problems = blockProblems(computed);
+            return problems.length === 0
+                ? LEFT_OUT
+                : ["This vars block has problems:", ...problems.map((problem) => `- ${problem}`)].join("\n");
+        }
         case "meter":
         case "plot":
         case "controls":
@@ -125,22 +130,6 @@ function blockProblems(computed: BlockOutcome): string[] {
     }
 }
 
-function varsTable(outcome: VarsOutcome): string {
-    const lines: string[] = [];
-    if (outcome.rows.length > 0) {
-        lines.push("| Name | Formula | Value |", "| --- | --- | --- |");
-        for (const row of outcome.rows) {
-            const value = row.error !== null ? `(${row.error})` : row.value === null ? "function" : row.value || "—";
-            lines.push(`| ${[row.label, `\`${row.formula}\``, value].map(cell).join(" | ")} |`);
-        }
-    }
-    for (const mistake of outcome.mistakes) {
-        if (lines.length > 0) lines.push("");
-        lines.push(`This vars block has a mistake: ${mistake}`);
-    }
-    return lines.join("\n");
-}
-
 /** A `= value` in the text: its value (a dash when it has none), or the code as written and its mistake. */
 function valueText(whole: string, outcome: ValueOutcome | undefined): string {
     if (!outcome) return whole;
@@ -149,8 +138,8 @@ function valueText(whole: string, outcome: ValueOutcome | undefined): string {
 }
 
 /**
- * `source` with each query block and ```vars block (in containers and callouts too) replaced
- * by what it gives: `run` gets the block's fence name and content.
+ * `source` with each query block and computed construct (in containers and callouts too)
+ * replaced by what it gives: `run` gets the block's fence name and content.
  */
 function withResults(source: string, run: (name: string, content: string) => string, depth = 0): string {
     if (depth > MAX_DEPTH) return source;

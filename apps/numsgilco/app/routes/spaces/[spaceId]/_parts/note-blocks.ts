@@ -195,10 +195,6 @@ export const noteBlocks = css({
     "& .md-meter-error": { fontSize: "sm", color: "danger" },
     "& figure": { marginBlock: "4" },
 
-    // ```vars: the plain table look; a function's and a failure's value set apart.
-    "& .md-vars th[scope=row]": { fontWeight: "normal", whiteSpace: "nowrap" },
-    "& .md-vars-function": { color: "muted", fontStyle: "italic" },
-    "& .md-vars-error": { color: "danger" },
     // `= value` in the text: a value reads as text; one that has none, or a mistake, is marked.
     "& .md-value-empty": { color: "muted" },
     "& .md-value-error": { color: "danger", textDecoration: "underline wavy", cursor: "help" },

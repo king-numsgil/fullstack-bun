@@ -96,6 +96,7 @@ beforeAll(async () => {
 
 const LEDGER = [
     "Trolls carry `= [[Trolls]].Gold` gold; drag at 10 m/s is `= [[Physics]].drag(10, 1)`. Hoard: `= [[Vault]].Hoard`.",
+    "Total `= Total`, a share `= Share`, among five `= perHead(5)`.",
     "",
     "```vars",
     "Total = [[Trolls]].Gold + [[Goblins]].Gold",
@@ -104,16 +105,11 @@ const LEDGER = [
     "```",
 ];
 
-test("render_note: = values and ```vars blocks show what they compute, as the caller may see it", async () => {
-    const table = [
-        "| Name | Formula | Value |",
-        "| --- | --- | --- |",
-        "| Total | `[[Trolls]].Gold + [[Goblins]].Gold` | 130 |",
-        "| perHead(n) | `Total / n` | function |",
-        "| Share | `perHead(2)` | 65 |",
-    ];
+test("render_note: = values show what the note computes, as the caller may see it; vars blocks are left out", async () => {
     expect(await tool(owner, "render_note", { path: "/Bestiary/Ledger.md" })).toBe(
-        ["Trolls carry 100 gold; drag at 10 m/s is 61.25. Hoard: 1000.", "", ...table].join("\n"),
+        ["Trolls carry 100 gold; drag at 10 m/s is 61.25. Hoard: 1000.", "Total 130, a share 65, among five 26."].join(
+            "\n",
+        ),
     );
     // The vault is the owner's alone: a reader gets nothing from it.
     expect(await tool(reader, "render_note", { path: "/Bestiary/Ledger.md" })).toStartWith(
@@ -179,14 +175,12 @@ test("edit_file: a dry run says when saving would be refused; the edit itself is
         path: "/Bestiary/Ledger.md",
         edits: [{ oldText: "Share = perHead(2)", newText: "Share = perHead(2" }],
     };
-    const reason = 'body: In a vars block: Line 6, column 18: Expected ")"';
+    const reason = 'body: In a vars block: Line 7, column 18: Expected ")"';
     expect(await tool(owner, "edit_file", { ...edit, dryRun: true })).toStartWith(
         `Dry run, nothing saved (saving it would be refused: ${reason}):\n`,
     );
     expect(await failure(owner, "edit_file", edit)).toEqual({ code: "INVALID_INPUT", message: reason });
-    expect(await tool(owner, "render_note", { path: "/Bestiary/Ledger.md" })).toContain(
-        "| Share | `perHead(2)` | 65 |",
-    );
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Ledger.md" })).toContain("a share 65");
     // A dry run of an edit that would save says nothing more.
     const fine = {
         path: "/Bestiary/Ledger.md",
@@ -200,7 +194,12 @@ test("edit_file: a dry run says when saving would be refused; the edit itself is
         edits: [{ oldText: "Share = perHead(2)", newText: "Share = Share + 1" }],
     };
     expect(await tool(owner, "edit_file", cycle)).toEndWith(
-        "\n\nSaved, but what it computes has problems (render_note shows them in place):\n- Share: cycle: Share → Share",
+        "\n\nSaved, but what it computes has problems (render_note shows them in place):\n- Share: cycle: Share → Share\n- `= Share`: cycle: Share → Share",
+    );
+    // In place: the failing block shows what fails, where a working one shows nothing.
+    expect(await tool(owner, "render_note", { path: "/Bestiary/Ledger.md" })).toEndWith(
+        "a share `= Share` (this value has a mistake: cycle: Share → Share), among five 26.\n\n" +
+            "This vars block has problems:\n- Share: cycle: Share → Share",
     );
     await tool(owner, "edit_file", {
         path: "/Bestiary/Ledger.md",

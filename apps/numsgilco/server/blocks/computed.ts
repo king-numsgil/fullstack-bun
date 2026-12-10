@@ -1,7 +1,8 @@
 // The computed constructs (```vars, ```meter, ```plot, ```controls): their content computes
 // in the note before rendering (app/markdown/compute/outcomes.ts, COMPUTED), and their HTML
 // comes from the outcome through the shared code the browser redraws with
-// (app/markdown/compute/redraw.ts). render_note shows vars as a table and leaves the others out.
+// (app/markdown/compute/redraw.ts). A vars block shows only what fails in it (it is code);
+// render_note leaves all of them out.
 import { mistakeHtml } from "@/app/markdown/compute/html.ts";
 import type { BlockOutcome } from "@/app/markdown/compute/outcomes.ts";
 import { blockHtml } from "@/app/markdown/compute/redraw.ts";

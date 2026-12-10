@@ -162,7 +162,9 @@ from #example
 
 A `vars` block names values and functions, one per line, computed in the note. A value reads like a property, in
 this note's queries and from other notes (`[[Kitchen sink]].Shot`). A function runs with what it is given and this
-note's values, so any note can be a library: the members call `[[Kitchen sink]].carry(Strength)`.
+note's values, so any note can be a library: the members call `[[Kitchen sink]].carry(Strength)`. The block is code
+and shows nothing on the page (open the editor to read it), unless a value in it fails: its values show where
+something asks for them, as in the text below.
 
 ```vars
 // Functions, for this note and any other.
@@ -186,7 +188,8 @@ Code that starts with `=` shows a value in the text:
 - A shot at `= Speed` m/s and `= Angle`° lands `= Shot` m away after `= Airtime` s; at 45° it would reach
   `= Best` m.
 - At a `= Pace` pace the expedition covers `= Daily` km a day, and `= Light`.
-- Bram carries up to `= [[Bram]].Carry` kg; a strength of 16 gives a modifier of `= modifier(16)`, and Corin's is
+- Bram carries up to `= [[Bram]].Carry` kg, as his note computes it; calling the function with Ash's strength gives
+  `= carry([[Ash]].Strength)` kg. A strength of 16 gives a modifier of `= modifier(16)`, and Corin's is
   `= [[Corin]].Modifier`.
 - `= greet("Dela")` This note's tags: `= join(file.tags, ", ")`.
 
