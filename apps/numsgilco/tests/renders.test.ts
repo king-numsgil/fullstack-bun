@@ -176,6 +176,60 @@ test("deleting a render keeps its call; deleting a call deletes every render; ot
     expect(await database.db`select 1 from generations where id = ${callId}`).toHaveLength(0);
 });
 
+test("a note shows a render in a space its maker owns; elsewhere, or once deleted, a placeholder", async () => {
+    const asMaker = await clientAs(maker);
+    const [id] = renderIds((await generate(asMaker, { prompt: "a lighthouse" })).text);
+    const body = `Before.\n\n![[render:${id}|The lighthouse]]\n\nInline ![[render:${id}]] too, and [[render:${id}|a link]].`;
+
+    // The maker's own space: shown.
+    const mine = (await (await call(server.url, maker, "spaces.create", { name: "Coast" })).json()) as { id: string };
+    const written = await asMaker.callTool({
+        name: "write_file",
+        arguments: { path: "/Coast/Lighthouse.md", content: body },
+    });
+    expect(written.isError).not.toBe(true);
+    const html = async (user: TestUser, title: string) => {
+        const [note] = await database.db<{ id: string }[]>`select id from notes where title = ${title}`;
+        const detail = (await (await call(server.url, user, "notes.get", { noteId: note?.id })).json()) as {
+            html: string;
+        };
+        return detail.html;
+    };
+    const shown = await html(maker, "Lighthouse");
+    expect(shown).toContain('<figure class="render-embed">');
+    expect(shown).toContain(`data-render="${id}"`);
+    expect(shown).toContain('alt="The lighthouse"');
+    // The thumbnail's own size: 341 x 512 for a 1200 x 1800 render.
+    expect(shown).toContain('width="341" height="512"');
+    expect(shown).toContain('class="render-open render-inline"');
+    expect(shown).toContain('class="wikilink render-open"');
+    expect(shown).not.toContain("render-missing");
+    const rendered = await asMaker.callTool({ name: "render_note", arguments: { path: "/Coast/Lighthouse.md" } });
+    expect((rendered.content as { text: string }[])[0]?.text).toContain(`![The lighthouse](/files/renders/${id}.png)`);
+
+    // Another's space, where the maker edits: the same text shows the placeholder.
+    const theirs = (await (await call(server.url, other, "spaces.create", { name: "Inland" })).json()) as {
+        id: string;
+    };
+    await call(server.url, other, "spaces.members.add", {
+        spaceId: theirs.id,
+        username: maker.username,
+        role: "editor",
+    });
+    await asMaker.callTool({ name: "write_file", arguments: { path: "/Inland/Borrowed.md", content: body } });
+    const borrowed = await html(other, "Borrowed");
+    expect(borrowed).not.toContain(`data-render="${id}"`);
+    expect(borrowed).toContain('<p class="render-missing">');
+    expect(borrowed).toContain("Render unavailable");
+
+    // Deleted: the note's text stays, the page shows the placeholder.
+    expect((await call(server.url, maker, "renders.remove", { id })).status).toBe(200);
+    expect(await html(maker, "Lighthouse")).toContain('<p class="render-missing">');
+    const [note] = await database.db<{ body: string }[]>`select body from notes where title = 'Lighthouse'`;
+    expect(note?.body).toContain(`![[render:${id}|The lighthouse]]`);
+    expect(mine.id).toBeTruthy();
+});
+
 /** A raw 2026 tools/call or tasks/get that declares tasks (the SDK client cannot take a task). */
 let rpcId = 1;
 async function taskRpc(token: string, method: string, params: Record<string, unknown>) {

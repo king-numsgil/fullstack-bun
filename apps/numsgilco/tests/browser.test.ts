@@ -605,7 +605,7 @@ test("Ctrl+K searches everything the caller may open; Enter goes to the selected
             `[...document.querySelectorAll("#palette-results [role=option]")].map((a) => a.textContent).join("|")`,
         ),
     ).split("|");
-    expect(suggested).toEqual(["Hamiltonian", "Contested", "Spells", "Feats", "Spellbooks", "All spaces"]);
+    expect(suggested).toEqual(["Hamiltonian", "Contested", "Spells", "Feats", "Spellbooks", "Gallery", "All spaces"]);
     await view.press("Escape");
     await waitFor(`!${q("#palette")}.open`);
 });

@@ -58,13 +58,20 @@ numsgil.co serves its filesystem tools at `/mcp` behind its own OAuth server. De
 docs, in `docs/mcp-clients.md`. The goal behind it: the user's previous MCP server (notes plus image generation
 through TAMS) moves onto numsgil.co. Open:
 
-- **Text only**: results are one text block. No `structuredContent`/`outputSchema`, images (TAMS) or resources.
-- **Image generation (TAMS)**: the server owns each render (a jobs table; it finishes and saves the render
-  itself), and `generate` is a durable task for clients that take tasks, else the wait-then-`get_job` fallback
-  (`docs/decisions.md`, "Long MCP calls"). How long a render takes with `upscale` and `count: 4` is not measured.
-  MCP Apps (`ui`) could show a render as it finishes, to the user only. TAMS credentials stay on the server; its
-  renders go on the public bucket like uploads (user, 2026-12-10: unlisted ULID addresses are their privacy, so
-  they can be sent to friends).
+- **Results are text and images** (`tool.content`): no `structuredContent`/`outputSchema` or resources.
+- **Image generation** is built (2026-12-10; `docs/decisions.md`, "Image generation and the Gallery"). Open:
+    - **Not tried against the real Tensor.Art yet**: only the fake (`tests/fake-tams.ts`). `TAMS_API_KEY` is not in
+      the app's `.env` nor on the droplet. How long a render takes with `upscale` and `count: 4` is not measured.
+    - **OpenWebUI** made renders on the old server (kept apart by IP). Here every call needs an OAuth grant through
+      a client metadata document (no registration): whether OpenWebUI can sign in that way is unchecked.
+    - **The old renders** (md-mcp's `image-gen/renders/` and `renders-oui/`) are not moved: a migration script, later.
+    - **The Gallery lists the newest 500 calls**, no paging. Its lightbox shows the original PNG, several MB once
+      upscaled: heavy on a phone's data (a mid-size WebP, like the thumbnail, would fix it).
+    - **A note does not refetch when a render it shows is deleted**: notes follow their space's tag, renders their
+      maker's. The placeholder shows on the next fetch.
+    - **The editor knows nothing of `render:`**: no completion, no live preview (the Preview pane shows it).
+    - **Deleting a user** deletes their calls (`on delete cascade`) but leaves their files on the bucket.
+    - MCP Apps (`ui`) could show a render as it finishes, to the user only.
 - **MCP tasks, one process per database**: a task row names the process running it, and `resumeTasks` takes over
   those of any other, so two live server processes on one database would take each other's tasks. Fine on the
   droplet (one service); a heartbeat would be needed for more. `tasks/update` (mid-task input) is not served.

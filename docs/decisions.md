@@ -713,6 +713,36 @@ whatever it sends, progress included, and a job tied to its request dies with it
   the SDK has no runtime for the extension, but lets a server return the task and serve its methods). `/mcp`
   turns off Bun's 10 s idle timeout per request, which had cut a streamed answer between two progress reports.
 
+## Image generation and the Gallery (2026-12-10)
+
+The user's previous MCP server (md-mcp) rendered through Tensor.Art (TAMS) and saved each render as a note. Here
+(the user's plan, settled question by question):
+
+- **Calls, not notes**: a `generations` row per call (its user, the OAuth client's host, prompt, model and
+  settings), with its renders in `generation_images`. Deleting a render keeps its call; deleting a call deletes its
+  renders. A call that fails is deleted, its reason only in the tool's answer (`get_job` remembers it an hour).
+- **`generate` is an MCP task** (`tool.task`), else waits 200 s and answers with the call's id for `get_job`. The
+  server follows each job to its end whatever the request does, and a restart follows the calls left working
+  (those TAMS had); a resumed task waits on the call it saved (`saveState`) rather than paying twice. Tests use a
+  fake TAMS: the real one is never called from tests (no TAMS without `tams` in tests, like storage).
+- **On the public bucket** as `renders/<ulid>.png` (no user id in the address: two shared links do not tell they are
+  one person's), with a WebP thumbnail at most 512 px (`renders/<ulid>.thumb.webp`), both made with `Bun.Image`.
+  The model sees a 1024 px JPEG of each, as image blocks (`tool.content`, a framework option: text and images).
+- **Deleting is for people only**: `renders.remove` and `renders.removeCall` have no `tool`, and ask first (a
+  dialog; the files go for good, there is no trash). The tools are `generate`, `get_job`, `list_renders`.
+- **The Gallery** is a third area (`/gallery`, in the scope menu after Pathfinder; "All spaces" left that menu): a
+  flat grid of thumbnails, newest first, filtered by client (host) or month from the sidebar (in the address). A
+  click opens the lightbox on the original; its ⓘ panel shows the prompt and settings, Copy prompt and the deletes.
+- **The Lightbox** is the design system's (`Lightbox`): a full-screen modal `<dialog>` (Android's Back closes it, no
+  history entry), arrows, keys and swipes, pinch zoom off while open (`touch-action: none`, and Safari's gesture
+  events), the info panel beside the picture or under it on phones.
+- **Notes show a render by its own id** (one image, not its call): `![[render:<id>]]` is its thumbnail, a figure
+  alone in its paragraph, inline elsewhere; `[[render:<id>|text]]` a link. A click opens the lightbox over the
+  note's renders, without the info panel (readers never see prompts). Only renders made by the space's owner
+  show; anything else, or a deleted one, is a muted "Render unavailable" box that does not say why, and the note's
+  text is never changed. `render_note` gives them as Markdown images.
+- **Default checkpoint** `1058816613198859946` (`TAMS_DEFAULT_MODEL` overrides it).
+
 ## numsgil.co as a PWA (2026-12-10)
 
 - **Installable, never offline** (user): the app is live over its WebSocket, and offline copies of notes go against

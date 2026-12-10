@@ -9,7 +9,8 @@ import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { findBlocks, type Block } from "@/app/markdown/blocks.ts";
 import { replaceInlineValues } from "@/app/markdown/inline-values.ts";
-import { expandRulesEmbeds } from "../markdown.ts";
+import { expandRenderEmbeds, expandRulesEmbeds } from "../markdown.ts";
+import { loadNoteRenders } from "../renders/embeds.ts";
 import { notes } from "../notes.ts";
 import { loadRulesEntries } from "../rules/links.ts";
 import type { QueryResult } from "@/app/markdown/compute/evaluate.ts";
@@ -225,6 +226,10 @@ export const queryTools = {
         // Embedded rules entries show their text, as on the page.
         if (text.includes("![[")) {
             text = expandRulesEmbeds(text, await loadRulesEntries(db, text));
+        }
+        // Renders show as Markdown images of their originals, or say they are unavailable.
+        if (text.includes("render:")) {
+            text = expandRenderEmbeds(text, await loadNoteRenders(db, note.spaceId, text));
         }
         return { text };
     },

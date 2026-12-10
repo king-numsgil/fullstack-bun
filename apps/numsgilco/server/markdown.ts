@@ -15,6 +15,8 @@ import { blockKey, COMPUTED_FENCES, type BodyOutcomes, type ValueOutcome } from 
 import { valueHtml } from "@/app/markdown/compute/outputs.ts";
 import { markComputed, type ComputedKind } from "@/app/markdown/compute/redraw.ts";
 import type { RulesEntries, RulesEntry } from "./rules/links.ts";
+import { renderTarget } from "@/app/markdown/render-links.ts";
+import type { NoteRender, NoteRenders } from "./renders/embeds.ts";
 
 /**
  * What a body needs from the database to render, fetched before (rendering is synchronous):
@@ -27,6 +29,8 @@ export interface RenderData {
     attachments?: Attachments;
     /** The rules entries it links to or embeds, by `rulesLookup` (server/rules/links.ts). */
     rules?: RulesEntries;
+    /** The renders it shows that its space may show, by id (server/renders/embeds.ts). */
+    renders?: NoteRenders;
 }
 
 /** Where a [[link]] goes: a note, or the page that creates it. Null renders plain text. */
@@ -120,6 +124,11 @@ export function linkedRules(body: string): RulesTarget[] {
     return linkTargets(body).flatMap((target) => rulesTarget(target) ?? []);
 }
 
+/** The renders a body links to or shows ([[render:<id>]]), each once, by id. */
+export function linkedRenders(body: string): string[] {
+    return [...new Set(linkTargets(body).flatMap((target) => renderTarget(target) ?? []))];
+}
+
 /** The rules entries a body embeds (![[spell:Fireball]]), outside code, each once (lookup keys). */
 export function embeddedRules(body: string): string[] {
     const found = new Set<string>();
@@ -205,6 +214,26 @@ export function expandRulesEmbeds(body: string, rules: RulesEntries): string {
             });
         })
         .join("\n");
+}
+
+/**
+ * `body` with each render it shows (![[render:<id>]]) as a Markdown image of the original,
+ * and each one it cannot show as "(render unavailable)". For the MCP's render_note.
+ */
+export function expandRenderEmbeds(body: string, renders: NoteRenders): string {
+    return rewriteLinks(
+        body,
+        (whole, target, rest) => {
+            const id = renderTarget(target);
+            if (!id) return whole;
+            const render = renders.get(id);
+            if (!render) return "(render unavailable)";
+            const bar = rest.indexOf("|");
+            const label = bar === -1 ? "Render" : rest.slice(bar + 1).replace(/[[\]]/g, "");
+            return `![${label}](${render.url})`;
+        },
+        EMBED,
+    );
 }
 
 /**
@@ -297,6 +326,7 @@ export function renderMarkdown(
         resolve,
         attachments: data.attachments ?? new Map(),
         rules: data.rules ?? new Map(),
+        renders: data.renders ?? new Map(),
         values: computed.inline,
         markable,
     };
@@ -350,6 +380,7 @@ interface Found {
     resolve: (title: string) => LinkTarget | null;
     attachments: Attachments;
     rules: RulesEntries;
+    renders: NoteRenders;
     values: ReadonlyMap<string, ValueOutcome>;
     /** Whether a `= value` is marked for the browser to recompute (a page with controls, no hidden note named). */
     markable: (source: string) => boolean;
@@ -380,6 +411,45 @@ function prepareRules(text: string, rules: RulesEntries, token: (n: number) => s
     return { text: labelled, embeds };
 }
 
+/** Lucide's image-off icon, for the placeholder of a render a note cannot show. */
+const IMAGE_OFF =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="2" x2="22" y1="2" y2="22"/><path d="M10.41 10.41a2 2 0 1 1-2.83-2.83"/><line x1="13.5" x2="6" y1="13.5" y2="21"/><line x1="18" x2="21" y1="12" y2="15"/><path d="M3.59 3.59A1.99 1.99 0 0 0 3 5v14a2 2 0 0 0 2 2h14c.55 0 1.052-.22 1.41-.59"/><path d="M21 15V5a2 2 0 0 0-2-2H9"/></svg>';
+
+/**
+ * A render in a note: its thumbnail, a link to the original (the note page opens it in the
+ * lightbox; without script it opens in a new tab). A render the note cannot show (deleted,
+ * not its space owner's) is a placeholder that does not say why.
+ */
+function renderHtml(render: NoteRender | undefined, label: string, block: boolean): string {
+    if (!render) {
+        const tag = block ? "p" : "span";
+        return `<${tag} class="render-missing">${IMAGE_OFF}<span>Render unavailable</span></${tag}>${block ? "\n" : ""}`;
+    }
+    // The thumbnail's own size (at most 512 px on a side), so it is never stretched.
+    const scale = Math.min(1, 512 / Math.max(render.width, render.height));
+    const image =
+        `<img src="${escapeAttribute(render.thumbUrl)}" alt="${escapeAttribute(label || "Render")}" ` +
+        `width="${Math.round(render.width * scale)}" height="${Math.round(render.height * scale)}" loading="lazy">`;
+    const link = `<a class="render-open${block ? "" : " render-inline"}" href="${escapeAttribute(render.url)}" target="_blank" rel="noopener" data-render="${render.id}">${image}</a>`;
+    return block ? `<figure class="render-embed">${link}</figure>\n` : link;
+}
+
+/** Embeds of renders (![[render:<id>]]) outside code, each replaced by `token(n)`. */
+function prepareRenders(text: string, token: (n: number) => string) {
+    const embeds: { id: string; label: string }[] = [];
+    const withTokens = rewriteLinks(
+        text,
+        (whole, target, rest) => {
+            const id = renderTarget(target);
+            if (!id) return whole;
+            const bar = rest.indexOf("|");
+            return token(embeds.push({ id, label: bar === -1 ? "" : rest.slice(bar + 1) }) - 1);
+        },
+        EMBED,
+    );
+    return { text: withTokens, embeds };
+}
+
 /** The rules entry a link's target names, if it names one that exists. */
 function findEntry(rules: RulesEntries, target: string): RulesEntry | undefined {
     const parsed = rulesTarget(target.trim());
@@ -387,7 +457,7 @@ function findEntry(rules: RulesEntries, target: string): RulesEntry | undefined 
 }
 
 /** Markdown with [[links]], math, attachments and colored code, without blocks. */
-function renderPlain(body: string, { resolve, attachments, rules, values, markable }: Found): string {
+function renderPlain(body: string, { resolve, attachments, rules, renders, values, markable }: Found): string {
     // A token no note can contain: letters and digits only, so Markdown leaves it alone.
     const nonce = crypto.randomUUID().replaceAll("-", "");
     const token = (n: number) => `MATHx${nonce}x${n}x`;
@@ -396,8 +466,10 @@ function renderPlain(body: string, { resolve, attachments, rules, values, markab
     const embedded: { file: Attachment; label: string }[] = [];
     const extracted = extractMath(body, token);
     const math = extracted.math;
+    // Embeds of renders, likewise: a figure when alone in its paragraph, else an inline picture.
+    const shownRenders = prepareRenders(extracted.text, (n) => `RENDERx${nonce}x${n}x`);
     // Embeds of the rules, likewise: the entry when alone in its paragraph, else a link.
-    const prepared = prepareRules(extracted.text, rules, (n) => `RULESx${nonce}x${n}x`);
+    const prepared = prepareRules(shownRenders.text, rules, (n) => `RULESx${nonce}x${n}x`);
     // `= values` computed before rendering: each becomes a token, then its value. Those not
     // computed (no data) stay code.
     const shown: string[] = [];
@@ -431,6 +503,23 @@ function renderPlain(body: string, { resolve, attachments, rules, values, markab
             element(element) {
                 const title = linkTitle(decodeEntities(element.getAttribute("data-target") ?? ""));
                 element.removeAttribute("data-target");
+                // [[render:<id>]]: a link to the render, opened in the lightbox like an embed.
+                const renderId = renderTarget(title);
+                if (renderId) {
+                    const render = renders.get(renderId);
+                    if (render) {
+                        element.tagName = "a";
+                        element.setAttribute("href", render.url);
+                        element.setAttribute("class", "wikilink render-open");
+                        element.setAttribute("target", "_blank");
+                        element.setAttribute("rel", "noopener");
+                        element.setAttribute("data-render", render.id);
+                    } else {
+                        element.tagName = "span";
+                        element.setAttribute("class", "wikilink unknown");
+                    }
+                    return;
+                }
                 if (isRulesTarget(title)) {
                     const entry = findEntry(rules, title);
                     if (entry) {
@@ -497,6 +586,14 @@ function renderPlain(body: string, { resolve, attachments, rules, values, markab
                 return alone !== undefined
                     ? attachmentBlock(found.file, found.label)
                     : attachmentInline(found.file, found.label);
+            },
+        )
+        .replace(
+            new RegExp(`<p>RENDERx${nonce}x(\\d+)x</p>\\n?|RENDERx${nonce}x(\\d+)x`, "g"),
+            (whole, alone: string | undefined, inline: string | undefined) => {
+                const embed = shownRenders.embeds[Number(alone ?? inline)];
+                if (!embed) return whole;
+                return renderHtml(renders.get(embed.id), asTex(embed.label).trim(), alone !== undefined);
             },
         )
         .replace(

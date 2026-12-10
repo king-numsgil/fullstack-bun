@@ -1,4 +1,5 @@
-import { createEffect } from "solid-js";
+import { createEffect, createSignal } from "solid-js";
+import { Lightbox, type LightboxImage } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { navigate } from "@/app/router.ts";
 import { codeTheme } from "./code-theme.ts";
@@ -52,7 +53,38 @@ export const noteBody = css({
     "& a.wikilink.missing": { color: "muted", textDecorationStyle: "dashed" },
     // A link to a note the reader cannot see: the text only.
     "& .wikilink.unknown": { color: "muted" },
+    // Renders (![[render:<id>]]): their thumbnail, opening the lightbox.
+    "& figure.render-embed": { marginBlock: "3", marginInline: "0" },
+    "& a.render-open": { display: "inline-block", cursor: "zoom-in" },
+    "& a.render-open img": { display: "block" },
+    "& a.render-inline": { verticalAlign: "middle" },
+    "& a.render-inline img": { maxHeight: "[8rem]", width: "auto" },
+    // A render the note cannot show (deleted, someone else's): a quiet box, never why.
+    "& .render-missing": {
+        display: "inline-flex",
+        alignItems: "center",
+        gap: "2",
+        color: "muted",
+        fontSize: "sm",
+        paddingBlock: "1",
+        paddingInline: "2",
+        borderWidth: "thin",
+        borderStyle: "dashed",
+        borderColor: "line",
+    },
+    "& p.render-missing": { display: "flex", justifyContent: "center", paddingBlock: "8", paddingInline: "4" },
 });
+
+/** The renders a body shows, in order, each once: what the lightbox moves through. */
+function rendersIn(element: HTMLElement): { id: string; src: string; alt: string }[] {
+    const seen = new Set<string>();
+    return [...element.querySelectorAll<HTMLAnchorElement>("a.render-open[data-render]")].flatMap((link) => {
+        const id = link.dataset.render ?? "";
+        if (seen.has(id)) return [];
+        seen.add(id);
+        return [{ id, src: link.href, alt: link.querySelector("img")?.alt || link.textContent || "Render" }];
+    });
+}
 
 /** Links to this site open in place, like a <Link>; the others behave as usual. */
 function followInPlace(event: MouseEvent) {
@@ -94,13 +126,38 @@ export function NoteBody(props: { html: string; id?: string; live?: LiveNote }) 
         () => ({ html: props.html, live: props.live, fetched: props.live?.fetched }),
         ({ live }) => (element && live ? startLiveNote(element, live.spaceId, live.noteId) : undefined),
     );
+    const [pictures, setPictures] = createSignal<LightboxImage[]>([]);
+    const [shown, setShown] = createSignal<number | null>(null);
+
+    /** A render opens in the lightbox, among the note's others; a modified click is the browser's (a new tab). */
+    function openRender(event: MouseEvent): boolean {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+        const link = event.target instanceof Element ? event.target.closest("a.render-open[data-render]") : null;
+        if (!(link instanceof HTMLAnchorElement) || !element) return false;
+        event.preventDefault();
+        const all = rendersIn(element);
+        setPictures(all.map((render) => ({ src: render.src, alt: render.alt, full: render.src })));
+        setShown(
+            Math.max(
+                0,
+                all.findIndex((render) => render.id === link.dataset.render),
+            ),
+        );
+        return true;
+    }
+
     return (
-        <div
-            ref={element}
-            id={props.id}
-            class={`${noteBody} ${noteBlocks} ${codeTheme}`}
-            innerHTML={props.html}
-            onClick={followInPlace}
-        />
+        <>
+            <div
+                ref={element}
+                id={props.id}
+                class={`${noteBody} ${noteBlocks} ${codeTheme}`}
+                innerHTML={props.html}
+                onClick={(event) => {
+                    if (!openRender(event)) followInPlace(event);
+                }}
+            />
+            <Lightbox label="Render" images={pictures()} index={shown()} onIndex={setShown} />
+        </>
     );
 }

@@ -1,6 +1,6 @@
 import { ChevronDown, CircleUser, LogIn, LogOut, Plus } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
-import { createMemo, Errored, For, Loading, Show } from "solid-js";
+import { createMemo, Errored, For, Loading, Show, type Element as SolidElement } from "solid-js";
 import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle, Toaster } from "@numsgil/design";
 import { Outlet } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
@@ -9,6 +9,7 @@ import { bareButton, button, menu, sidebarLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { Link, location, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
+import { galleryFilter, galleryHref, sameFilter, type GalleryFilter } from "./_parts/gallery-filter.ts";
 import { NewSpaceDialog, openNewSpace } from "./_parts/new-space.tsx";
 import { SpaceNotes } from "./_parts/space-notes.tsx";
 
@@ -56,6 +57,8 @@ const styles = {
         transitionDuration: "fast",
         _hover: { background: "accent.deep" },
     }),
+    // A filter's count of renders, at the end of its line.
+    facetCount: css({ marginInlineStart: "auto", color: "muted", fontSize: "xs" }),
     // Entries that hang under another (characters under Spellbooks), along a guide line.
     children: css({
         display: "grid",
@@ -67,10 +70,14 @@ const styles = {
     }),
 };
 
-type Area = "notes" | "pathfinder";
+type Area = "notes" | "pathfinder" | "gallery";
 
 /** Which part of the app the page belongs to: it decides the scope and the sidebar. */
-const area = (): Area => (location().pathname.startsWith("/pathfinder") ? "pathfinder" : "notes");
+const area = (): Area => {
+    const path = location().pathname;
+    if (path.startsWith("/pathfinder")) return "pathfinder";
+    return path === "/gallery" || path.startsWith("/gallery/") ? "gallery" : "notes";
+};
 
 /** The id of the space the page is in, if any. */
 const spaceIdInPath = (): string | null => /^\/spaces\/([0-9A-Z]{26})(\/|$)/.exec(location().pathname)?.[1] ?? null;
@@ -112,7 +119,8 @@ function ScopeMenu() {
     const spaces = createLiveQuery(rpc, "spaces.list");
     const m = menu();
     const openSpace = createMemo(() => spaces().find((space) => space.id === spaceIdInPath()) ?? null);
-    const current = () => (area() === "pathfinder" ? "Pathfinder" : (openSpace()?.name ?? "Spaces"));
+    const current = () =>
+        area() === "pathfinder" ? "Pathfinder" : area() === "gallery" ? "Gallery" : (openSpace()?.name ?? "Spaces");
     return (
         <Menu
             id="scope"
@@ -127,9 +135,12 @@ function ScopeMenu() {
                 </>
             }
         >
-            {/* Always in this order: Pathfinder, then the spaces. */}
+            {/* Always in this order: Pathfinder, the Gallery, then the spaces. */}
             <Link href="/pathfinder/spells" class={m.item} current={area() === "pathfinder"}>
                 Pathfinder
+            </Link>
+            <Link href="/gallery" class={m.item} current={area() === "gallery"}>
+                Gallery
             </Link>
             <hr class={m.separator} />
             <div class={`${m.heading} ${styles.spacesHead}`}>
@@ -152,9 +163,6 @@ function ScopeMenu() {
                     </Link>
                 )}
             </For>
-            <Link href="/" class={m.item} current={area() === "notes" && spaceIdInPath() === null}>
-                All spaces
-            </Link>
         </Menu>
     );
 }
@@ -264,6 +272,7 @@ async function suggestions(): Promise<PaletteGroup[]> {
             { href: "/pathfinder/spells", label: "Spells" },
             { href: "/pathfinder/feats", label: "Feats" },
             ...(me ? [{ href: "/pathfinder/characters", label: "Spellbooks" }] : []),
+            ...(me ? [{ href: "/gallery", label: "Gallery" }] : []),
             ...(me ? [{ href: "/", label: "All spaces" }] : []),
         ],
     };
@@ -382,13 +391,63 @@ function NotesLinks() {
     );
 }
 
+/** The Gallery's sidebar: its filters, by client and by month, each with its count of renders. */
+function GalleryLinks() {
+    const facets = createLiveQuery(rpc, "renders.facets");
+    const total = () => facets().clients.reduce((sum, entry) => sum + entry.renders, 0);
+    /** A filter's link: marked while it is the one shown. */
+    const FilterLink = (props: { filter: GalleryFilter; children: SolidElement }) => (
+        <Link
+            href={galleryHref(props.filter)}
+            class={navClass(sameFilter(galleryFilter(), props.filter))}
+            current={sameFilter(galleryFilter(), props.filter)}
+        >
+            {props.children}
+        </Link>
+    );
+    return (
+        <>
+            <FilterLink filter={{}}>
+                All renders <span class={styles.facetCount}>{total()}</span>
+            </FilterLink>
+            <Show when={facets().clients.length > 1}>
+                <h2 class={styles.heading}>From</h2>
+                <For each={facets().clients}>
+                    {(entry) => (
+                        <FilterLink filter={{ client: entry.client }}>
+                            {entry.client || "numsgil.co"} <span class={styles.facetCount}>{entry.renders}</span>
+                        </FilterLink>
+                    )}
+                </For>
+            </Show>
+            <Show when={facets().months.length > 0}>
+                <h2 class={styles.heading}>Month</h2>
+                <For each={facets().months}>
+                    {(entry) => (
+                        <FilterLink filter={{ month: entry.month }}>
+                            {entry.month} <span class={styles.facetCount}>{entry.renders}</span>
+                        </FilterLink>
+                    )}
+                </For>
+            </Show>
+        </>
+    );
+}
+
 /** What the sidebar holds: the area's own content. Visitors only have Pathfinder. */
 function Sidebar() {
     const me = createLiveQuery(rpc, "auth.me");
     return (
         <nav class={styles.nav} aria-label="Main">
             <Loading fallback={null}>
-                <Show when={me() && area() === "notes"} fallback={<PathfinderLinks />}>
+                <Show
+                    when={me() && area() === "notes"}
+                    fallback={
+                        <Show when={me() && area() === "gallery"} fallback={<PathfinderLinks />}>
+                            <GalleryLinks />
+                        </Show>
+                    }
+                >
                     <NotesLinks />
                 </Show>
             </Loading>

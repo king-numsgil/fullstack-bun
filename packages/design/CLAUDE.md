@@ -38,7 +38,8 @@ components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (
                      opens the drawer on phones), Menu (a dropdown), CommandPalette (Ctrl+K search; `suggest`
                      fills it before anything is typed), Toaster + toast() (short messages with an optional
                      button, `key` to replace one in place; module-wide like the drawer, so one Toaster per
-                     page), icons.tsx (three hand-drawn icons; new ones
+                     page), Lightbox (pictures over the whole screen: arrows, keys, swipes, an
+                     optional info panel; pinch zoom off while open), icons.tsx (three hand-drawn icons; new ones
                      come from @lucide/solid, a dependency of this package and of apps that use it)
 assets/              goblin.svg (logo and favicon), goblin-32.png and goblin-180.png (favicon fallback and
                      Apple touch icon), goblin-192.png, goblin-512.png and goblin-maskable-512.png (an app

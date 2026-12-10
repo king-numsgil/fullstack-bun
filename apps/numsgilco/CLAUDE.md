@@ -80,8 +80,19 @@ something of the proxy.
 - **MCP tasks are on** (`server.ts`, `tasks`): a tool marked `tool.task` answers a client that declares tasks
   with one, owned by the grant's session and kept in `mcp_tasks`, each event logged as an `MCP_TASK` line.
   `startServer` resumes the tasks a previous process left working (a deploy), as their grant
-  (`oauth.restoreSession`); the daily job deletes expired ones. None is marked yet: TAMS rendering will be the
-  first (`docs/decisions.md`, "Long MCP calls").
+  (`oauth.restoreSession`); the daily job deletes expired ones. `generate` is the one marked
+  (`docs/decisions.md`, "Long MCP calls").
+- `server/renders/`: image generation (`docs/decisions.md`, "Image generation and the Gallery"). `tams.ts` is
+  Tensor.Art's API (`createTams()`, from `TAMS_API_KEY`; `startServer({ tams })`, none in tests unless given, which
+  pass `tests/fake-tams.ts`'s); `jobs.ts` (`createRenders`, the context's `ctx.renders`) follows each call to its
+  end and resumes those a restart left; `store.ts` the rows and the bucket's files; `images.ts` the PNG, the
+  thumbnail and the model's preview (`Bun.Image`); `answer.ts` what generate and get_job answer (`tool.content`);
+  `embeds.ts` what a note's `![[render:<id>]]` shows (`renderShownIn` in `policies.ts`: the space owner's renders
+  only), rendered by `server/markdown.ts`. Procedures in `app/routes/api/(authed)/renders/`: the three tools, and
+  the Gallery's `list`, `facets`, `remove`, `removeCall` (people only: never give those a `tool`). The context also
+  carries `ctx.storage`. Pages: `app/routes/gallery/` (its filters in the address, `_parts/gallery-filter.ts`);
+  `note-body.tsx` opens a note's renders in the design system's `Lightbox`. Tests: `tests/renders.test.ts`,
+  `tests/gallery-browser.test.ts`.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session

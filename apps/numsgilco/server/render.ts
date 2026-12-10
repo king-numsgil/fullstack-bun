@@ -7,6 +7,7 @@ import { loadAttachments } from "./attachments.ts";
 import type { RenderData } from "./markdown.ts";
 import type { QuerySelf } from "@/app/markdown/compute/outcomes.ts";
 import { runBody } from "./query/run.ts";
+import { loadNoteRenders } from "./renders/embeds.ts";
 import { loadRulesEntries } from "./rules/links.ts";
 import type { Ulid } from "./ulid.ts";
 
@@ -21,10 +22,11 @@ export async function loadRenderData(
     self: QuerySelf | null,
     body: string,
 ): Promise<Required<RenderData>> {
-    const [computed, attachments, rules] = await Promise.all([
+    const [computed, attachments, rules, renders] = await Promise.all([
         runBody(db, viewer, spaceId, self, body),
         loadAttachments(db, spaceId, body),
         loadRulesEntries(db, body),
+        loadNoteRenders(db, spaceId, body),
     ]);
-    return { computed, attachments, rules };
+    return { computed, attachments, rules, renders };
 }

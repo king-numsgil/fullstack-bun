@@ -193,7 +193,8 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   an hour, refresh tokens rotate and a reused one ends the grant. A password change ends grants; a browser logout
   does not. `authenticate(request)` turns a Bearer token into the session, or the 401 that tells the client where
   to sign in. `listGrants` / `revokeGrant` are for a "connected apps" page.
-- **MCP tools**: a procedure with a `tool: { description, name?, annotations?, text? }` option is also an MCP tool.
+- **MCP tools**: a procedure with a `tool: { description, name?, annotations?, text? }` option is also an MCP tool
+  (`content?` instead of `text?` answers with text and image blocks).
   `createMcpServer({ name, version, instructions, procedures, authenticate: oauth.authenticate, context, invalidate:
 rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-07-28 and the 2025 fallback,
   stateless). A call runs through the same core as the other transports (`transport: "mcp"` in `CallInfo`):
