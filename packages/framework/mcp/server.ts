@@ -184,7 +184,11 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
         return serverFor(caller.session, caller.request);
     });
 
-    async function handle(request: Request): Promise<Response> {
+    async function handle(request: Request, server: Bun.Server<unknown>): Promise<Response> {
+        // Bun closes a connection after 10 s without data, a streamed answer's quiet spells
+        // included: a long tool call sending progress now and then would be cut between two.
+        // How long a call may last is the client's to decide.
+        server.timeout(request, 0);
         const auth = await options.authenticate(request);
         if ("response" in auth) {
             return auth.response;

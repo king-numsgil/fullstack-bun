@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { setRole } from "@numsgil/framework/db";
-import { createAttemptLimiter, createMcpServer, createProcedures } from "@numsgil/framework/server";
+import { createAttemptLimiter, createMcpServer, createProcedures, type McpCall } from "@numsgil/framework/server";
 import {
     createTestDatabase,
     encode,
@@ -201,6 +201,66 @@ test("a tool's change reaches the user's open pages: their live queries are inva
     }
     expect(heard).toContain(`todos:owner:${await userId(user)}`);
 });
+
+test("a long call reports progress, outlives Bun's idle timeout between reports, and sees the client hang up", async () => {
+    // A server of its own: handlers get the McpCall as their context.
+    const { query } = createProcedures<McpCall>();
+    const hungUp: string[] = [];
+    const mcp = createMcpServer({
+        name: "long",
+        version: "1",
+        procedures: {
+            // Progress once, then quiet for longer than Bun's 10 s idle timeout.
+            slow: query({
+                handler: async (call) => {
+                    await call.progress(1, 2, "halfway");
+                    await Bun.sleep(12_000);
+                    return "done";
+                },
+                tool: { description: "Waits 12 s after one progress report." },
+            }),
+            // Waits until the client goes away.
+            hang: query({
+                handler: async (call) => {
+                    await new Promise((resolve) => call.signal.addEventListener("abort", resolve));
+                    hungUp.push(String(call.signal.reason));
+                    return "gone";
+                },
+                tool: { description: "Waits until the client cancels or hangs up." },
+            }),
+        },
+        authenticate: async () => ({ session: null }),
+        context: (_session, _request, call) => call,
+    });
+    const longServer = Bun.serve({ port: 0, routes: mcp.routes });
+    try {
+        const client = new Client(
+            { name: "long", version: "1" },
+            { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+        );
+        clients.push(client);
+        await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", longServer.url)));
+
+        const seen: string[] = [];
+        const slow = await client.callTool(
+            { name: "slow", arguments: {} },
+            { timeout: 30_000, onprogress: (progress) => seen.push(`${progress.progress}/${progress.total}`) },
+        );
+        expect(seen).toEqual(["1/2"]);
+        expect((slow.content as { text: string }[])[0]?.text).toBe("done");
+
+        const abort = new AbortController();
+        setTimeout(() => abort.abort(), 500);
+        await client.callTool({ name: "hang", arguments: {} }, { signal: abort.signal }).catch(() => null);
+        const started = Date.now();
+        while (hungUp.length === 0 && Date.now() - started < 5000) {
+            await Bun.sleep(20);
+        }
+        expect(hungUp).toHaveLength(1);
+    } finally {
+        await longServer.stop(true);
+    }
+}, 30_000);
 
 test("a wrong setup fails at startup: tools sharing a name, an input that is not an object", () => {
     const { query } = createProcedures<unknown>();

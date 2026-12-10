@@ -128,6 +128,9 @@ assets.ts               importedFile: serves a file server code imported (a mani
   URL of a hashed copy beside `server.js` (`"/icon-a1b2c3.png"`, from `publicPath`) that nothing serves:
   `importedFile` (`assets.ts`) serves it either way. Bun's HTML bundler resolves every local `<link href>` as a
   file, `/manifest.webmanifest` included, and fails when it is a server route: link those from script.
+- `Bun.serve` closes a connection after 10 s without data (`idleTimeout`, at most 255), a streamed answer's quiet
+  spells included: an MCP call that sent one progress report was cut at the next 10 s pause. `/mcp` turns it off
+  per request (`server.timeout(request, 0)`); any other long stream must too.
 - Browser code may read `process.env.NODE_ENV`: Bun writes the value in at bundling, `"development"` in the dev
   server and `"production"` in the build (`define`); `process` itself does not exist there (measured on 1.4.5).
 - Bun's HTML bundler ignores `<link rel="modulepreload">` in source HTML, and a second `<script>` is merged into the

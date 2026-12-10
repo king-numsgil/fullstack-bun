@@ -140,6 +140,16 @@ the extension text below comes from the spec repository through Context7 (SEP-26
   270 s silent call is not cut by our own server. Runs to make, per client: 200 s and 300 s, with and without
   progress. Read the logs on the droplet:
   `journalctl -u numsgilco --since today --no-pager -o cat | grep DEBUG_SLEEP`.
+- **Results so far** (2026-12-10, from claude.ai's chat):
+    - The call reaches us from `claude-code` `2.1.342-ccs…` (the Claude Code session behind the chat), which
+      declares `extensions: { "io.modelcontextprotocol/tasks": {}, "io.modelcontextprotocol/ui": { mimeTypes:
+      ["text/html;profile=mcp-app"] } }`, form and URL elicitation, and roots. So claude.ai's chat does declare tasks.
+    - 300 s without progress: the client closed the connection at **240.2 s** (no cancel message); the chat said
+      "timed out after 230s". The handler went on until the close aborted it: nothing finishes a job whose request
+      is gone unless the server owns it.
+    - 300 s with progress: cut at 19 s, by **our own server**: Bun closes a connection quiet for 10 s, a streamed
+      answer's pauses between progress reports included. Fixed (`server.timeout(request, 0)` on `/mcp`); to run
+      again.
 - **Plan leaning** (not a decision): the server owns the job (table; it finishes and saves the render itself). Then the
   hybrid: `generate` waits up to about 200 s with progress notifications, and if the job is unfinished returns the job
   ID; `get_job` waits the same budget. The old server's `wait` / `get_job` contract carries over. Tasks go on top once
