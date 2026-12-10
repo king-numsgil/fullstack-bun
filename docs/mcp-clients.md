@@ -132,6 +132,14 @@ the extension text below comes from the spec repository through Context7 (SEP-26
   block) and the host also renders the linked UI for the user. It does not help with waiting, since the model's call
   still blocks. From memory of the spec, not checked against the SDK; Claude Code declares `ui` only when the call
   comes through claude.ai or Desktop.
+- **The experiment** (built 2026-12-10, results to come): `debug_sleep` (admins only) waits `seconds`, sending
+  progress every `every` seconds when `progress` is on, and logs `DEBUG_SLEEP` JSON lines: `start` (with the
+  client's `_meta` envelope: protocol, client info, capabilities, so whether it declares
+  `io.modelcontextprotocol/tasks`), each `progress`, then `done` or `cancelled` (with the elapsed time: when the
+  client gave up, by a cancel or by closing the connection). Checked locally: progress reaches the SDK client, and a
+  270 s silent call is not cut by our own server. Runs to make, per client: 200 s and 300 s, with and without
+  progress. Read the logs on the droplet:
+  `journalctl -u numsgilco --since today --no-pager -o cat | grep DEBUG_SLEEP`.
 - **Plan leaning** (not a decision): the server owns the job (table; it finishes and saves the render itself). Then the
   hybrid: `generate` waits up to about 200 s with progress notifications, and if the job is unfinished returns the job
   ID; `get_job` waits the same budget. The old server's `wait` / `get_job` contract carries over. Tasks go on top once

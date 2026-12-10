@@ -338,7 +338,9 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the
   images the MCP server will generate with TAMS, are served by an app route that checks the session and the rules
   in `server/policies.ts` before streaming them. Since the public bucket shows everything in it, they need a second
-  bucket with no public domain.
+  bucket with no public domain. **Reversed 2026-12-10** (user): TAMS renders go on the public bucket like uploads, so
+  they can be sent to friends; their unlisted ULID addresses, unindexed and meaningless to people, are the privacy.
+  No second bucket and no private file route until something needs one.
 - **The editor is CodeMirror 6** (2026-12-03), chosen for features and feel, not size (bundle size does not matter
   to the user). It is what Obsidian's editor is built on; its decorations and widgets give live preview over the
   Markdown source, and its parser takes extensions, so each new syntax gets highlighting, completion and inline

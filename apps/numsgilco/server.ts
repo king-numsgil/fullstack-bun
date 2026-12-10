@@ -110,11 +110,12 @@ export function startServer(options: ServerOptions) {
         instructions: FS_INSTRUCTIONS,
         procedures,
         authenticate: oauth.authenticate,
-        context: (session) => ({
+        context: (session, _request, call) => ({
             id: crypto.randomUUID(),
             db: options.db,
             user: session.user,
             sessionId: session.id,
+            mcp: call,
         }),
         invalidate: rpc.invalidate,
     });

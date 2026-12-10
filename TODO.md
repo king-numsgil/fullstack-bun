@@ -65,7 +65,12 @@ through TAMS) moves onto numsgil.co. Open:
   own, so a dropped connection loses nothing. Claude's 240 s tool timeout caps that: a longer render needs tasks,
   which are an extension the SDK has no runtime for yet (checked on 2.4.0, 2026-12-08; see
   `docs/mcp-clients.md`, "Long calls"). MCP Apps (`ui`) could show a render as it finishes, to the
-  user only. TAMS credentials stay on the server; its images need the private bucket (Notes app follow-ups).
+  user only. TAMS credentials stay on the server; its renders go on the public bucket like uploads (user,
+  2026-12-10: unlisted ULID addresses are their privacy, so they can be sent to friends).
+- **The long-call experiment** (2026-12-10): `debug_sleep`, an admin-only tool that waits, with or without
+  progress, and logs what each client declares and when it gives up (`docs/mcp-clients.md`, "Long calls"). Run it
+  from claude.ai, Desktop and Claude Code, record the answers there, then remove the tool
+  (`app/routes/api/(authed)/debug/`, `server/debug-sleep.ts`, its test, its line in `tests/mcp.test.ts`).
 - **More filesystem tools**: full-text search and the query language, with names of their own. Attachments
   (`![name](address)`) have no file of their own.
 - **The tool list is fixed** at startup, the same for every user: tools a user may not use (an admin's) are listed
@@ -114,9 +119,6 @@ spellbook import. Left:
 
 ### Notes app follow-ups
 
-- **Private files served by the app**, for the MCP server's TAMS images first: a route that checks the session and
-  `server/policies.ts`, then streams the file. They need a second R2 bucket with no public domain (everything in
-  `numsgilco-r2` is public), so a second set of S3 variables or a second `S3Client`.
 - **Constructs with browser code** (a map's pan and zoom): the design is agreed and written in
   `apps/numsgilco/CLAUDE.md`, "Adding to the notes"; built with the first construct that needs it.
 - **Where a space keeps settings** such as a fantasy calendar (a note of its own, or a column on `spaces`): undecided.

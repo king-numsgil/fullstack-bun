@@ -1,5 +1,5 @@
 import type { SQL } from "bun";
-import { createProcedures, readSession, sessionToken, type SessionUser } from "@numsgil/framework/server";
+import { createProcedures, readSession, sessionToken, type McpCall, type SessionUser } from "@numsgil/framework/server";
 
 /** What every procedure handler receives as `ctx`. */
 export interface AppContext {
@@ -14,6 +14,8 @@ export interface AppContext {
     user: SessionUser | null;
     /** The session's id, or null: its WebSockets are closed when it ends. */
     sessionId: string | null;
+    /** Called as an MCP tool: the call's progress, cancellation and client. Absent over HTTP and sockets. */
+    mcp?: McpCall;
 }
 
 /** The context below `app/routes/api/(authed)/`, whose middleware refuses calls without a user. */

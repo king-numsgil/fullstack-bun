@@ -198,7 +198,9 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
 rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-07-28 and the 2025 fallback,
   stateless). A call runs through the same core as the other transports (`transport: "mcp"` in `CallInfo`):
   middleware, validation, handler, then the mutation's invalidations. RpcErrors become `isError` text for the model;
-  an unknown tool is a protocol error. The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
+  an unknown tool is a protocol error. `context` gets each call's `McpCall` as its third argument (`progress()`,
+  a `signal` aborted when the client cancels or hangs up, the client's `_meta` envelope); numsgil.co puts it in
+  `ctx.mcp`. The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
   `.describe()` every field. Setup mistakes (duplicate names, non-object inputs) throw at startup. Tests get tokens
   from `grantAccessToken` (`/testing`) and use `@modelcontextprotocol/client`, pinned to `2026-07-28`.
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the

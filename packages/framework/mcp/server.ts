@@ -31,14 +31,36 @@ export interface McpServerOptions<R extends ProcedureTree, Ctx, Session> {
     procedures: R & ProcedureTreeFor<Ctx>;
     /** The caller, from the request: `createOAuthServer`'s `authenticate`. Its 401 is answered as is. */
     authenticate: (request: Request) => Promise<{ session: Session } | { response: Response }>;
-    /** The procedures' context for that caller (`ctx.user` from the grant's user). */
-    context: (session: Session, request: Request) => Ctx | Promise<Ctx>;
+    /**
+     * The procedures' context for that caller (`ctx.user` from the grant's user), built for
+     * each tool call. `call` is what the call brings beyond its arguments: put it in the
+     * context for a handler that reports progress or watches for cancellation.
+     */
+    context: (session: Session, request: Request, call: McpCall) => Ctx | Promise<Ctx>;
     /** Announces a mutation's tags: the RPC server's `invalidate`, so live queries refetch. */
     invalidate?: (tags: readonly string[]) => void;
     /** The endpoint's path; the OAuth server's `resourcePath`. Default "/mcp". */
     path?: string;
     /** Send unexpected error messages to the model. Default: not in production. */
     exposeInternalErrors?: boolean;
+}
+
+/** One tool call, as `createMcpServer`'s `context` gets it. */
+export interface McpCall {
+    /** The tool's name. */
+    tool: string;
+    /**
+     * Tells the client how far along the call is (`notifications/progress`), when it asked
+     * for progress (a progress token in the request); does nothing otherwise.
+     */
+    progress(progress: number, total?: number, message?: string): Promise<void>;
+    /** Aborted when the client cancels the call, or closes the connection it came on. */
+    signal: AbortSignal;
+    /**
+     * What the client said about itself, as received, for logs and diagnosis: the request's
+     * `_meta` envelope (protocol 2026-07-28: its info, protocol version and capabilities).
+     */
+    client: unknown;
 }
 
 /** A tool and the procedure it runs. */
@@ -93,23 +115,41 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
     const byName = new Map(entries.map((entry) => [entry.tool.name, entry]));
     const tools = entries.map((entry) => entry.tool);
 
-    /** One MCP server per request: it knows the caller, and builds their context on the first call. */
+    /** One MCP server per request: it knows the caller, and builds their context for each call. */
     function serverFor(session: Session, request: Request): Server {
         const server = new Server(
             { name: options.name, version: options.version },
             { capabilities: { tools: {} }, instructions: options.instructions },
         );
-        let context: Promise<Ctx> | undefined;
         server.setRequestHandler("tools/list", () => ({ tools }));
-        server.setRequestHandler("tools/call", async (call) => {
+        server.setRequestHandler("tools/call", async (call, served) => {
             const entry = byName.get(call.params.name);
             if (!entry) {
                 throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Unknown tool: ${call.params.name}`);
             }
             const info: CallInfo = { key: entry.key, kind: entry.procedure.kind, transport: "mcp" };
+            const token = served.mcpReq._meta?.progressToken;
+            const mcpCall: McpCall = {
+                tool: entry.tool.name,
+                async progress(progress, total, message) {
+                    if (token === undefined) return;
+                    await served.mcpReq.notify({
+                        method: "notifications/progress",
+                        params: {
+                            progressToken: token,
+                            progress,
+                            ...(total === undefined ? {} : { total }),
+                            ...(message === undefined ? {} : { message }),
+                        },
+                    });
+                },
+                // A cancel from the client, or its connection closing (it gave up waiting).
+                signal: AbortSignal.any([served.mcpReq.signal, request.signal]),
+                client: served.mcpReq.envelope ?? null,
+            };
             try {
-                context ??= Promise.resolve(options.context(session, request));
-                const result = await runProcedure(entry.procedure, await context, call.params.arguments ?? {}, info);
+                const context = await options.context(session, request, mcpCall);
+                const result = await runProcedure(entry.procedure, context, call.params.arguments ?? {}, info);
                 if (entry.procedure.kind === "mutation") {
                     options.invalidate?.(result.tags);
                 }
