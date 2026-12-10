@@ -122,12 +122,18 @@ the extension text below comes from the spec repository through Context7 (SEP-26
   2026's flat body), and its source says the 2026 registry has no `Task*` methods. No `io.modelcontextprotocol/tasks`
   string, no task store, no `tasks/get|update|cancel` handlers. `inputRequired` / `inputResponse` (mid-call input) are
   a different mechanism. Building tasks means the job table, advertising the extension, reading per-request client
-  capabilities, returning the task body from a tool, and serving the three methods. **Unchecked**: whether
-  `createMcpHandler` lets us register custom methods or return a custom result body; that decides small addition or
-  fork. A spike against it comes first.
-- **Timeouts**: 240 s on claude.ai and Desktop (issues report Desktop on Windows hard-killing calls at about 4 minutes,
-  not configurable); Claude Code's `MCP_TOOL_TIMEOUT`. Whether progress notifications reset claude.ai's clock is not
-  verified, and neither is how long a TAMS render takes with `upscale` and `count: 4`. Measure both.
+  capabilities, returning the task body from a tool, and serving the three methods.
+- **Spike (2026-12-10): a small addition, no fork.** Through `createMcpHandler`: `extensions` in the `Server`'s
+  capabilities reaches `server/discover`; a `tools/call` handler's `resultType: "task"` passes through
+  (`stampResultType` lets `tools/call`, `prompts/get` and `resources/read` carry other result types; the SDK adds
+  an empty `content: []` to the body); `setRequestHandler("tasks/get", { params }, handler)` registers the methods
+  (custom methods take a Standard Schema for their params). The 2026 transport wants an `Mcp-Name` header
+  repeating the target: the tool's name, or the task's id for `tasks/*`. Built in the framework (`mcp/tasks.ts`):
+  `tool.task: true` and `createMcpServer({ tasks: { owner, log } })`; in memory, owner-only, tested in the
+  testbed's `tests/mcp.test.ts`.
+- **Timeouts**: about 230 s from claude.ai (measured below; progress does not reset it); issues report Desktop on
+  Windows hard-killing calls at about 4 minutes, not configurable; Claude Code's `MCP_TOOL_TIMEOUT`. How long a TAMS
+  render takes with `upscale` and `count: 4` is not measured.
 - **MCP Apps (`ui`)** adds to the tool result, it does not replace it: the model still gets its content (an image
   block) and the host also renders the linked UI for the user. It does not help with waiting, since the model's call
   still blocks. From memory of the spec, not checked against the SDK; Claude Code declares `ui` only when the call
@@ -148,10 +154,17 @@ the extension text below comes from the spec repository through Context7 (SEP-26
       "timed out after 230s". The handler went on until the close aborted it: nothing finishes a job whose request
       is gone unless the server owns it.
     - 300 s with progress: cut at 19 s, by **our own server**: Bun closes a connection quiet for 10 s, a streamed
-      answer's pauses between progress reports included. Fixed (`server.timeout(request, 0)` on `/mcp`); to run
-      again.
+      answer's pauses between progress reports included. Fixed (`server.timeout(request, 0)` on `/mcp`).
+    - 300 s with progress, again: 22 reports sent every 10 s, then the client closed the connection at **230.2 s**,
+      matching the chat's "timed out after 230s". Progress does not extend the limit (whether the request carried a
+      progress token was not logged then; it is now, `progressReaches`). Without progress the close came at 240 s:
+      two clocks, the tool layer's 230 s and something at 240 s when nothing streams. Either way the ceiling is
+      about 230 s.
+    - Still to run: `debug_sleep_task` (the same as a task) from claude.ai: does it take the task and poll it?
+      `MCP_TASK` lines log each task's events (created, polled, cancelled, finished):
+      `journalctl -u numsgilco --since today --no-pager -o cat | grep -E "DEBUG_SLEEP|MCP_TASK"`.
 - **Plan leaning** (not a decision): the server owns the job (table; it finishes and saves the render itself). Then the
   hybrid: `generate` waits up to about 200 s with progress notifications, and if the job is unfinished returns the job
-  ID; `get_job` waits the same budget. The old server's `wait` / `get_job` contract carries over. Tasks go on top once
-  the spike says the handler can take them, with the hybrid as the fallback for clients that do not declare the
-  extension.
+  ID; `get_job` waits the same budget. The old server's `wait` / `get_job` contract carries over. Tasks go on top
+  (the spike says the handler can take them), with the hybrid as the fallback for clients that do not declare the
+  extension. The ceiling measured at 230 s means "about 200 s" must stay under it.

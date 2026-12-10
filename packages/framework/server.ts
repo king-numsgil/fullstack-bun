@@ -17,6 +17,7 @@ export {
 export { importedFile } from "./assets.ts";
 export { withCacheHeaders } from "./cache.ts";
 export { createMcpServer, type McpCall, type McpServerOptions } from "./mcp/server.ts";
+export { type TaskEvent } from "./mcp/tasks.ts";
 export {
     chain,
     createProcedures,

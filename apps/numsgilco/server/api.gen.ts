@@ -16,6 +16,7 @@ import authed_characters_spells_remove_procedure from "@/app/routes/api/(authed)
 import authed_characters_spells_set_procedure from "@/app/routes/api/(authed)/characters/spells/set.ts";
 import authed_characters_update_procedure from "@/app/routes/api/(authed)/characters/update.ts";
 import authed_debug_sleep_procedure from "@/app/routes/api/(authed)/debug/sleep.ts";
+import authed_debug_sleepTask_procedure from "@/app/routes/api/(authed)/debug/sleepTask.ts";
 import authed_fs_delete_file_procedure from "@/app/routes/api/(authed)/fs/delete_file.ts";
 import authed_fs_directory_tree_procedure from "@/app/routes/api/(authed)/fs/directory_tree.ts";
 import authed_fs_edit_file_procedure from "@/app/routes/api/(authed)/fs/edit_file.ts";
@@ -86,7 +87,10 @@ export const procedures = {
         },
         update: guard(authed_middleware, authed_characters_update_procedure),
     },
-    debug: { sleep: guard(authed_middleware, authed_debug_sleep_procedure) },
+    debug: {
+        sleep: guard(authed_middleware, authed_debug_sleep_procedure),
+        sleepTask: guard(authed_middleware, authed_debug_sleepTask_procedure),
+    },
     fs: {
         delete_file: guard(authed_middleware, authed_fs_delete_file_procedure),
         directory_tree: guard(authed_middleware, authed_fs_directory_tree_procedure),

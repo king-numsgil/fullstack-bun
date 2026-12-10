@@ -50,6 +50,8 @@ auth/oauth/             The OAuth 2.1 authorization server: routes.ts (createOAu
                         (grantAccessToken, exported from /testing)
 mcp/server.ts           createMcpServer: procedures with a `tool` option as MCP tools, through the SDK's
                         createMcpHandler (a low-level Server per request), behind authenticate()
+mcp/tasks.ts            MCP tasks (2026 extension): the in-memory store, tasks/get|cancel's params, and
+                        whether a request's envelope declares them
 dev.ts                  numsgil-dev: starts Postgres, builds the design system, starts the app's dev:design and
                         dev:css watchers and the hot server (from the workspace root), stops them all on Ctrl+C
 app-root.ts             appRoot(): the app's folder, for every default app path
@@ -90,6 +92,9 @@ assets.ts               importedFile: serves a file server code imported (a mani
   `authenticate()` found travels as an id in `authInfo.extra`, looked up in a map that lives for that request. The
   factory builds a low-level `Server` (not `McpServer`): `tools/list` answers the prebuilt list, and `tools/call`
   goes through `runProcedure`, so the SDK never validates arguments. The SDK answers 2025-era requests as SSE.
+  Tasks: the SDK has no runtime for the 2026 extension but lets `tools/call` return `resultType: "task"` and
+  registers `tasks/get|cancel` as custom methods (with a Standard Schema for params). A task's procedure runs after
+  the request is answered, with a context built from that request and the task's own abort signal.
 - **Router**: the root route is bundled with the app, every other route is lazy. On every navigation the router
   starts the whole matched chain's chunks and loaders at once (no per-level waterfall). The build adds a
   `modulepreload` for the "/" page to the HTML, so the server needs no route manifest.

@@ -77,9 +77,11 @@ something of the proxy.
   and `/api/health` names it), then "Connected again.", then a new version to reload. Tests: `tests/pwa.test.ts`,
   `tests/connection.test.ts`, and `production.test.ts` for the built icons, the worker and the reconnect (its last
   test stops the server and starts it again; in dev, the hot reload client reloads the page instead).
-- **`debug_sleep`** (`app/routes/api/(authed)/debug/sleep.ts`, `server/debug-sleep.ts`): a temporary admin-only
-  MCP tool for the long-call experiment (`docs/mcp-clients.md`, "Long calls"); it logs `DEBUG_SLEEP` lines. Remove
-  it, its test and its line in `tests/mcp.test.ts` once the results are written down.
+- **`debug_sleep` and `debug_sleep_task`** (`app/routes/api/(authed)/debug/`, `server/debug-sleep.ts`): temporary
+  admin-only MCP tools for the long-call experiment (`docs/mcp-clients.md`, "Long calls"), the second as an MCP
+  task (`server.ts` turns tasks on, owned by the grant's session, logged as `MCP_TASK` lines). They log
+  `DEBUG_SLEEP` lines. Remove them, their test and their lines in `tests/mcp.test.ts` once the results are written
+  down (`TODO.md`).
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session

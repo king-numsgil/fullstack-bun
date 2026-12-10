@@ -20,6 +20,14 @@ import {
     type ToolOption,
 } from "../rpc/procedure.ts";
 import type { StandardSchemaV1 } from "../rpc/schema.ts";
+import {
+    createTaskStore,
+    declaresTasks,
+    TASKS_EXTENSION,
+    taskIdParams,
+    type TaskEvent,
+    type TaskStoreOptions,
+} from "./tasks.ts";
 
 export interface McpServerOptions<R extends ProcedureTree, Ctx, Session> {
     /** The server's name and version, as clients show them. */
@@ -43,6 +51,13 @@ export interface McpServerOptions<R extends ProcedureTree, Ctx, Session> {
     path?: string;
     /** Send unexpected error messages to the model. Default: not in production. */
     exposeInternalErrors?: boolean;
+    /**
+     * Turns on MCP tasks for the tools marked `tool.task`: advertised in `server/discover`,
+     * served by `tasks/get` and `tasks/cancel`. `owner` names whose a task is (a session id):
+     * only that caller may read or cancel it. `log` hears each task's events. Tasks are kept
+     * in memory (`createTaskStore`): a restart loses them.
+     */
+    tasks?: TaskStoreOptions & { owner: (session: Session) => string; log?: (event: TaskEvent) => void };
 }
 
 /** One tool call, as `createMcpServer`'s `context` gets it. */
@@ -54,8 +69,18 @@ export interface McpCall {
      * for progress (a progress token in the request); does nothing otherwise.
      */
     progress(progress: number, total?: number, message?: string): Promise<void>;
-    /** Aborted when the client cancels the call, or closes the connection it came on. */
+    /**
+     * Whether `progress()` reaches the client: it asked for progress (a progress token), or
+     * the call runs as a task, whose status message then says how far along it is.
+     */
+    progressRequested: boolean;
+    /**
+     * Aborted when the client cancels the call, or closes the connection it came on. For a
+     * task, only `tasks/cancel` aborts it: the request that started it is long answered.
+     */
     signal: AbortSignal;
+    /** Set when the call runs as a task. */
+    taskId?: string;
     /**
      * What the client said about itself, as received, for logs and diagnosis: the request's
      * `_meta` envelope (protocol 2026-07-28: its info, protocol version and capabilities).
@@ -69,6 +94,8 @@ interface Entry {
     procedure: AnyProcedure;
     tool: Tool;
     text: (output: unknown) => string;
+    /** Runs as a task for clients that support them (`tool.task`). */
+    task: boolean;
 }
 
 /** MCP's rule for tool names. Procedure names are already narrower; a `tool.name` may not be. */
@@ -114,12 +141,45 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
     const entries = toolEntries(options.procedures);
     const byName = new Map(entries.map((entry) => [entry.tool.name, entry]));
     const tools = entries.map((entry) => entry.tool);
+    const taskOptions = options.tasks;
+    const taskStore = taskOptions ? createTaskStore(taskOptions) : undefined;
+
+    /**
+     * Runs a tool's procedure as the caller: its answer for the model, or the error as a tool
+     * error (the model reads it and can act on it).
+     */
+    async function runTool(
+        entry: Entry,
+        session: Session,
+        request: Request,
+        call: McpCall,
+        args: unknown,
+    ): Promise<CallToolResult> {
+        const info: CallInfo = { key: entry.key, kind: entry.procedure.kind, transport: "mcp" };
+        try {
+            const context = await options.context(session, request, call);
+            const result = await runProcedure(entry.procedure, context, args, info);
+            if (entry.procedure.kind === "mutation") {
+                options.invalidate?.(result.tags);
+            }
+            return { content: [{ type: "text", text: entry.text(result.data) }] };
+        } catch (error) {
+            if (!(error instanceof RpcError)) {
+                console.error(`MCP tool ${entry.tool.name} failed:`, error);
+            }
+            const payload = toPayload(error, exposeInternal);
+            return { content: [{ type: "text", text: errorText(payload) }], isError: true };
+        }
+    }
 
     /** One MCP server per request: it knows the caller, and builds their context for each call. */
     function serverFor(session: Session, request: Request): Server {
         const server = new Server(
             { name: options.name, version: options.version },
-            { capabilities: { tools: {} }, instructions: options.instructions },
+            {
+                capabilities: taskStore ? { tools: {}, extensions: { [TASKS_EXTENSION]: {} } } : { tools: {} },
+                instructions: options.instructions,
+            },
         );
         server.setRequestHandler("tools/list", () => ({ tools }));
         server.setRequestHandler("tools/call", async (call, served) => {
@@ -127,7 +187,35 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
             if (!entry) {
                 throw new ProtocolError(ProtocolErrorCode.InvalidParams, `Unknown tool: ${call.params.name}`);
             }
-            const info: CallInfo = { key: entry.key, kind: entry.procedure.kind, transport: "mcp" };
+            const args = call.params.arguments ?? {};
+            const client = served.mcpReq.envelope ?? null;
+
+            // A task, for a client that declared it can take one (never to one that did not).
+            if (taskStore && taskOptions && entry.task && declaresTasks(client)) {
+                const owner = taskOptions.owner(session);
+                const { view, signal } = taskStore.create(owner);
+                const taskCall: McpCall = {
+                    tool: entry.tool.name,
+                    async progress(progress, total, message) {
+                        taskStore.update(
+                            view.taskId,
+                            message ?? (total === undefined ? `${progress}` : `${progress} of ${total}`),
+                        );
+                    },
+                    progressRequested: true,
+                    signal,
+                    client,
+                    taskId: view.taskId,
+                };
+                taskOptions.log?.({ event: "created", taskId: view.taskId, tool: entry.tool.name });
+                void runTool(entry, session, request, taskCall, args).then((result) => {
+                    const status = taskStore.finish(view.taskId, result);
+                    if (status) taskOptions.log?.({ event: "finished", taskId: view.taskId, status });
+                });
+                // The flat CreateTaskResult; the SDK passes a tools/call `resultType` through.
+                return { resultType: "task", ...view } as unknown as CallToolResult;
+            }
+
             const token = served.mcpReq._meta?.progressToken;
             const mcpCall: McpCall = {
                 tool: entry.tool.name,
@@ -144,27 +232,32 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
                     });
                 },
                 // A cancel from the client, or its connection closing (it gave up waiting).
+                progressRequested: token !== undefined,
                 signal: AbortSignal.any([served.mcpReq.signal, request.signal]),
-                client: served.mcpReq.envelope ?? null,
+                client,
             };
-            try {
-                const context = await options.context(session, request, mcpCall);
-                const result = await runProcedure(entry.procedure, context, call.params.arguments ?? {}, info);
-                if (entry.procedure.kind === "mutation") {
-                    options.invalidate?.(result.tags);
-                }
-                return { content: [{ type: "text", text: entry.text(result.data) }] } satisfies CallToolResult;
-            } catch (error) {
-                if (!(error instanceof RpcError)) {
-                    console.error(`MCP tool ${entry.tool.name} failed:`, error);
-                }
-                const payload = toPayload(error, exposeInternal);
-                return {
-                    content: [{ type: "text", text: errorText(payload) }],
-                    isError: true,
-                } satisfies CallToolResult;
-            }
+            return runTool(entry, session, request, mcpCall, args);
         });
+
+        if (taskStore && taskOptions) {
+            const owner = taskOptions.owner(session);
+            // Someone else's task is as unknown as a missing one.
+            server.setRequestHandler("tasks/get", { params: taskIdParams }, (params) => {
+                const task = taskStore.get(owner, params.taskId);
+                if (!task) {
+                    throw new ProtocolError(ProtocolErrorCode.InvalidParams, `No task ${params.taskId}`);
+                }
+                taskOptions.log?.({ event: "polled", taskId: task.taskId, status: task.status });
+                return { ...task };
+            });
+            server.setRequestHandler("tasks/cancel", { params: taskIdParams }, (params) => {
+                if (!taskStore.cancel(owner, params.taskId)) {
+                    throw new ProtocolError(ProtocolErrorCode.InvalidParams, `No task ${params.taskId}`);
+                }
+                taskOptions.log?.({ event: "cancelled", taskId: params.taskId });
+                return {};
+            });
+        }
         return server;
     }
 
@@ -241,6 +334,7 @@ function toolEntries(tree: ProcedureTree): Entry[] {
                 },
             },
             text: option.text ?? defaultText,
+            task: option.task === true,
         });
     }
     return entries;

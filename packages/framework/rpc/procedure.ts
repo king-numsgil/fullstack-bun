@@ -29,6 +29,13 @@ export interface ToolOption<Output> {
      */
     annotations?: { destructiveHint?: boolean; idempotentHint?: boolean; openWorldHint?: boolean };
     /**
+     * Runs as an MCP task (the 2026 tasks extension) for clients that support them, when the
+     * server enables tasks: the call answers at once with a task the client polls, and the
+     * procedure goes on in the background, past the client's time limit on a call (about
+     * 230 s for Claude). Other clients wait for the answer as usual.
+     */
+    task?: boolean;
+    /**
      * The text the model reads, from the result. Default: a string as it is, anything else as JSON.
      * A method, so a prebuilt option (a helper's return value) is accepted before TypeScript
      * has inferred the handler's result: as a property it would be checked against `unknown`.

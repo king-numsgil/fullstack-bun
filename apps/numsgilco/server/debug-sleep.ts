@@ -38,6 +38,10 @@ export async function debugSleep(ctx: AuthedContext, input: SleepInput): Promise
         progress: input.progress,
         every: input.every,
         transport: ctx.mcp ? "mcp" : "rpc",
+        // Whether progress() reaches the client (a progress token, or a task's status): without
+        // it, the "progress" lines only count our attempts.
+        progressReaches: ctx.mcp?.progressRequested ?? false,
+        taskId: ctx.mcp?.taskId ?? null,
         client: ctx.mcp?.client ?? null,
     });
     let sent = 0;
@@ -50,8 +54,8 @@ export async function debugSleep(ctx: AuthedContext, input: SleepInput): Promise
         if (input.progress && ctx.mcp && second % input.every === 0 && second < input.seconds) {
             try {
                 await ctx.mcp.progress(second, input.seconds, `${second} s of ${input.seconds}`);
-                sent++;
-                log(call, started, "progress", { second });
+                if (ctx.mcp.progressRequested) sent++;
+                log(call, started, "progress", { second, sent: ctx.mcp.progressRequested });
             } catch (error) {
                 log(call, started, "progress-failed", { second, error: String(error) });
             }

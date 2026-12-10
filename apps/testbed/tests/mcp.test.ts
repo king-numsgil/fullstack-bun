@@ -262,6 +262,115 @@ test("a long call reports progress, outlives Bun's idle timeout between reports,
     }
 }, 30_000);
 
+test("tasks: a client that declares them gets a task it polls to the result, others the answer; owners only", async () => {
+    // A server of its own: the session is the X-User header, handlers get the McpCall.
+    const { query } = createProcedures<McpCall>();
+    const events: string[] = [];
+    let aborted = "";
+    const mcp = createMcpServer({
+        name: "tasks",
+        version: "1",
+        procedures: {
+            slow: query({
+                handler: async (call) => {
+                    await call.progress(1, 2, "Halfway");
+                    await Bun.sleep(600);
+                    if (call.signal.aborted) aborted = String(call.signal.reason);
+                    return `done (${call.taskId ? "task" : "plain"})`;
+                },
+                tool: { description: "Takes 0.6 s; a task when the client can take one.", task: true },
+            }),
+        },
+        authenticate: async (request) => ({ session: request.headers.get("x-user") ?? "nobody" }),
+        context: (_session, _request, call) => call,
+        tasks: { owner: (session) => session, pollIntervalMs: 100, log: (event) => events.push(event.event) },
+    });
+    const tasksServer = Bun.serve({ port: 0, routes: mcp.routes });
+    let id = 1;
+    /** A raw 2026 request (the SDK client cannot take a task), as `user`; its JSON-RPC answer. */
+    async function rpc(method: string, params: Record<string, unknown>, user = "ann", withTasks = true) {
+        const meta = {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": { name: "raw", version: "1" },
+            "io.modelcontextprotocol/clientCapabilities": withTasks
+                ? { extensions: { "io.modelcontextprotocol/tasks": {} } }
+                : {},
+        };
+        const name = typeof params.name === "string" ? params.name : params.taskId;
+        const response = await fetch(new URL("/mcp", tasksServer.url), {
+            method: "POST",
+            headers: {
+                accept: "application/json, text/event-stream",
+                "content-type": "application/json",
+                "mcp-method": method,
+                "mcp-protocol-version": "2026-07-28",
+                "x-user": user,
+                ...(typeof name === "string" ? { "mcp-name": name } : {}),
+            },
+            body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params: { ...params, _meta: meta } }),
+        });
+        return (await response.json()) as {
+            result?: {
+                resultType?: string;
+                taskId?: string;
+                status?: string;
+                statusMessage?: string;
+                result?: unknown;
+            };
+            error?: { message: string };
+        };
+    }
+    try {
+        // Advertised to every client.
+        const client = new Client({ name: "t", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
+        clients.push(client);
+        await client.connect(new StreamableHTTPClientTransport(new URL("/mcp", tasksServer.url)));
+        expect(client.getServerCapabilities()?.extensions).toEqual({ "io.modelcontextprotocol/tasks": {} });
+
+        // Not declared: the plain answer.
+        const plain = await rpc("tools/call", { name: "slow", arguments: {} }, "ann", false);
+        expect(plain.result?.resultType).toBe("complete");
+        expect(JSON.stringify(plain.result)).toContain("done (plain)");
+
+        // Declared: a task at once, polled to its result.
+        const created = await rpc("tools/call", { name: "slow", arguments: {} });
+        expect(created.result).toMatchObject({ resultType: "task", status: "working" });
+        const taskId = created.result?.taskId ?? "";
+        expect((await rpc("tasks/get", { taskId })).result).toMatchObject({
+            status: "working",
+            statusMessage: "Halfway",
+        });
+        // Someone else's task is unknown to them.
+        expect((await rpc("tasks/get", { taskId }, "bob")).error?.message).toContain("No task");
+        await Bun.sleep(800);
+        const done = await rpc("tasks/get", { taskId });
+        expect(done.result).toMatchObject({
+            status: "completed",
+            result: { content: [{ type: "text", text: "done (task)" }] },
+        });
+
+        // Cancelled: the handler is told, and the task stays cancelled.
+        const second = await rpc("tools/call", { name: "slow", arguments: {} });
+        const secondId = second.result?.taskId ?? "";
+        expect((await rpc("tasks/cancel", { taskId: secondId })).error).toBeUndefined();
+        await Bun.sleep(800);
+        expect((await rpc("tasks/get", { taskId: secondId })).result?.status).toBe("cancelled");
+        expect(aborted).toContain("Cancelled by the client");
+        expect(events).toEqual([
+            "created",
+            "polled",
+            "finished",
+            "polled",
+            "created",
+            "cancelled",
+            "finished",
+            "polled",
+        ]);
+    } finally {
+        await tasksServer.stop(true);
+    }
+}, 30_000);
+
 test("a wrong setup fails at startup: tools sharing a name, an input that is not an object", () => {
     const { query } = createProcedures<unknown>();
     const authenticate = async () => ({ session: null });
