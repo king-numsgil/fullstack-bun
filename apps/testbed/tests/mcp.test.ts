@@ -4,7 +4,13 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { setRole } from "@numsgil/framework/db";
-import { createAttemptLimiter, createMcpServer, createProcedures, type McpCall } from "@numsgil/framework/server";
+import {
+    createAttemptLimiter,
+    createMcpServer,
+    createOAuthServer,
+    createProcedures,
+    type McpCall,
+} from "@numsgil/framework/server";
 import {
     createTestDatabase,
     encode,
@@ -262,6 +268,39 @@ test("a long call reports progress, outlives Bun's idle timeout between reports,
     }
 }, 30_000);
 
+let rpcId = 1;
+/**
+ * A raw 2026 request to `base`'s /mcp (the SDK client cannot take a task), as `user` (the
+ * X-User header the task servers read), declaring tasks or not; its JSON-RPC answer.
+ */
+async function taskRpc(base: URL, method: string, params: Record<string, unknown>, user: string, withTasks: boolean) {
+    const meta = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": { name: "raw", version: "1" },
+        "io.modelcontextprotocol/clientCapabilities": withTasks
+            ? { extensions: { "io.modelcontextprotocol/tasks": {} } }
+            : {},
+    };
+    // The 2026 transport repeats the target in a header: the tool's name, or the task's id.
+    const name = typeof params.name === "string" ? params.name : params.taskId;
+    const response = await fetch(new URL("/mcp", base), {
+        method: "POST",
+        headers: {
+            accept: "application/json, text/event-stream",
+            "content-type": "application/json",
+            "mcp-method": method,
+            "mcp-protocol-version": "2026-07-28",
+            "x-user": user,
+            ...(typeof name === "string" ? { "mcp-name": name } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: rpcId++, method, params: { ...params, _meta: meta } }),
+    });
+    return (await response.json()) as {
+        result?: { resultType?: string; taskId?: string; status?: string; statusMessage?: string; result?: unknown };
+        error?: { message: string };
+    };
+}
+
 test("tasks: a client that declares them gets a task it polls to the result, others the answer; owners only", async () => {
     // A server of its own: the session is the X-User header, handlers get the McpCall.
     const { query } = createProcedures<McpCall>();
@@ -283,43 +322,16 @@ test("tasks: a client that declares them gets a task it polls to the result, oth
         },
         authenticate: async (request) => ({ session: request.headers.get("x-user") ?? "nobody" }),
         context: (_session, _request, call) => call,
-        tasks: { owner: (session) => session, pollIntervalMs: 100, log: (event) => events.push(event.event) },
+        tasks: {
+            db: database.db,
+            owner: (session) => session,
+            pollIntervalMs: 100,
+            log: (event) => events.push(event.event),
+        },
     });
     const tasksServer = Bun.serve({ port: 0, routes: mcp.routes });
-    let id = 1;
-    /** A raw 2026 request (the SDK client cannot take a task), as `user`; its JSON-RPC answer. */
-    async function rpc(method: string, params: Record<string, unknown>, user = "ann", withTasks = true) {
-        const meta = {
-            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
-            "io.modelcontextprotocol/clientInfo": { name: "raw", version: "1" },
-            "io.modelcontextprotocol/clientCapabilities": withTasks
-                ? { extensions: { "io.modelcontextprotocol/tasks": {} } }
-                : {},
-        };
-        const name = typeof params.name === "string" ? params.name : params.taskId;
-        const response = await fetch(new URL("/mcp", tasksServer.url), {
-            method: "POST",
-            headers: {
-                accept: "application/json, text/event-stream",
-                "content-type": "application/json",
-                "mcp-method": method,
-                "mcp-protocol-version": "2026-07-28",
-                "x-user": user,
-                ...(typeof name === "string" ? { "mcp-name": name } : {}),
-            },
-            body: JSON.stringify({ jsonrpc: "2.0", id: id++, method, params: { ...params, _meta: meta } }),
-        });
-        return (await response.json()) as {
-            result?: {
-                resultType?: string;
-                taskId?: string;
-                status?: string;
-                statusMessage?: string;
-                result?: unknown;
-            };
-            error?: { message: string };
-        };
-    }
+    const rpc = (method: string, params: Record<string, unknown>, user = "ann", withTasks = true) =>
+        taskRpc(tasksServer.url, method, params, user, withTasks);
     try {
         // Advertised to every client.
         const client = new Client({ name: "t", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
@@ -370,6 +382,108 @@ test("tasks: a client that declares them gets a task it polls to the result, oth
         await tasksServer.stop(true);
     }
 }, 30_000);
+
+test("tasks outlive a restart: run again with their saved state, or failed when they cannot be", async () => {
+    // Two servers on one database, as two processes: the first is left hanging mid-task
+    // (a process gone), the second takes its tasks over.
+    let release: () => void = () => {};
+    const hanging = new Promise<void>((resolve) => (release = resolve));
+    function taskServer(runner: string) {
+        const { query } = createProcedures<McpCall>();
+        const mcp = createMcpServer({
+            name: "tasks",
+            version: "1",
+            procedures: {
+                job: query({
+                    input: z.object({ label: z.string() }),
+                    handler: async (call, input) => {
+                        if (call.state === null) {
+                            await call.saveState({ step: "rendering", label: input.label });
+                            await hanging;
+                            return "the first run finished";
+                        }
+                        const state = call.state as { step: string; label: string };
+                        return `${state.label}: resumed at ${state.step}`;
+                    },
+                    tool: { description: "A job that saves its step, then resumes from it.", task: true },
+                }),
+                once: query({
+                    handler: async () => {
+                        await hanging;
+                        return "ran once";
+                    },
+                    tool: { description: "A job that must not run twice.", task: { resume: false } },
+                }),
+            },
+            authenticate: async (request) => ({ session: request.headers.get("x-user") ?? "nobody" }),
+            context: (_session, _request, call) => call,
+            // Ann's access lasts; Gus's ended while the server was down.
+            tasks: { db: database.db, owner: (s) => s, restore: async (o) => (o === "ann" ? o : null), runner },
+        });
+        return { mcp, server: Bun.serve({ port: 0, routes: mcp.routes }) };
+    }
+    const first = taskServer("first");
+    const second = taskServer("second");
+    try {
+        const start = (tool: string, args: Record<string, unknown>, user: string) =>
+            taskRpc(first.server.url, "tools/call", { name: tool, arguments: args }, user, true);
+        const job = (await start("job", { label: "Portrait" }, "ann")).result?.taskId ?? "";
+        const once = (await start("once", {}, "ann")).result?.taskId ?? "";
+        const orphan = (await start("job", { label: "Map" }, "gus")).result?.taskId ?? "";
+        // Until the first run saved its state.
+        const saved = async () => {
+            const [row] = await database.db<{ n: number }[]>`
+                select count(*)::int as n from mcp_tasks where id in (${job}, ${orphan}) and state is not null`;
+            return row?.n ?? 0;
+        };
+        for (let wait = 0; wait < 50 && (await saved()) < 2; wait++) await Bun.sleep(20);
+        expect(await saved()).toBe(2);
+
+        // The "restart": the second process takes over what the first left working.
+        expect(await second.mcp.resumeTasks()).toBe(3);
+        expect(await second.mcp.resumeTasks()).toBe(0);
+        const get = (taskId: string, user: string) =>
+            taskRpc(second.server.url, "tasks/get", { taskId }, user, true).then((answer) => answer.result);
+        for (let wait = 0; wait < 50 && (await get(job, "ann"))?.status === "working"; wait++) await Bun.sleep(20);
+        expect(await get(job, "ann")).toMatchObject({
+            status: "completed",
+            result: { content: [{ type: "text", text: "Portrait: resumed at rendering" }] },
+        });
+        expect(await get(once, "ann")).toMatchObject({
+            status: "failed",
+            statusMessage: "The server restarted, and this tool cannot run twice",
+        });
+        expect(await get(orphan, "gus")).toMatchObject({
+            status: "failed",
+            statusMessage: "The server restarted, and the access it ran with has ended",
+        });
+
+        // The first process's late finish changes nothing: the task ended already.
+        release();
+        await Bun.sleep(100);
+        expect((await get(job, "ann"))?.result).toEqual({
+            content: [{ type: "text", text: "Portrait: resumed at rendering" }],
+        });
+    } finally {
+        release();
+        await first.server.stop(true);
+        await second.server.stop(true);
+    }
+}, 30_000);
+
+test("restoreSession gives a grant's caller back by its id while the grant lasts, never a browser session", async () => {
+    const oauth = createOAuthServer({ db: database.db });
+    const user = await signUp(server.url);
+    await grantAccessToken(database.db, await userId(user), url("/mcp").href);
+    const [grant] = await database.db<{ id: string }[]>`
+        select id from sessions where user_id = ${await userId(user)} and kind = 'oauth'`;
+    const [browser] = await database.db<{ id: string }[]>`
+        select id from sessions where user_id = ${await userId(user)} and kind = 'browser'`;
+    expect((await oauth.restoreSession(grant?.id ?? ""))?.user.username).toBe(user.username);
+    expect(await oauth.restoreSession(browser?.id ?? "")).toBeNull();
+    await database.db`delete from sessions where id = ${grant?.id ?? ""}`;
+    expect(await oauth.restoreSession(grant?.id ?? "")).toBeNull();
+});
 
 test("a wrong setup fails at startup: tools sharing a name, an input that is not an object", () => {
     const { query } = createProcedures<unknown>();

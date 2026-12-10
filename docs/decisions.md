@@ -704,8 +704,11 @@ whatever it sends, progress included, and a job tied to its request dies with it
   the call waits up to about 200 s (under the 230 s ceiling), then returns a job id that `get_job` waits on again.
 - **The server owns the job** either way: it runs and saves the work whatever happens to the request, so a client
   hanging up loses nothing.
-- **Tasks must be durable**: the framework's tasks are in memory today, and a deploy mid-render would orphan a task
-  Claude is polling. They get a store the app can back with its own jobs table.
+- **Tasks are durable, in the framework's own table** (user's choice over an app-implemented store): `mcp_tasks`,
+  a framework migration like the auth tables, so every app gets them. A JSON `state` column holds what the handler
+  saves to pick the work up again (the user's idea): after a restart, `resumeTasks` runs the same procedure with
+  the same input and that state, as the task's owner restored from the grant (a revoked grant fails the task).
+  A tool whose work must not run twice says `task: { resume: false }`, and its leftover tasks fail.
 - **In the framework**: `tool.task` and `createMcpServer({ tasks })`, on the SDK's `createMcpHandler` (no fork;
   the SDK has no runtime for the extension, but lets a server return the task and serve its methods). `/mcp`
   turns off Bun's 10 s idle timeout per request, which had cut a streamed answer between two progress reports.

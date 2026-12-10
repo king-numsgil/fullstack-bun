@@ -78,8 +78,10 @@ something of the proxy.
   `tests/connection.test.ts`, and `production.test.ts` for the built icons, the worker and the reconnect (its last
   test stops the server and starts it again; in dev, the hot reload client reloads the page instead).
 - **MCP tasks are on** (`server.ts`, `tasks`): a tool marked `tool.task` answers a client that declares tasks
-  with one, owned by the grant's session, each event logged as an `MCP_TASK` line. None is marked yet: TAMS
-  rendering will be the first (`docs/decisions.md`, "Long MCP calls").
+  with one, owned by the grant's session and kept in `mcp_tasks`, each event logged as an `MCP_TASK` line.
+  `startServer` resumes the tasks a previous process left working (a deploy), as their grant
+  (`oauth.restoreSession`); the daily job deletes expired ones. None is marked yet: TAMS rendering will be the
+  first (`docs/decisions.md`, "Long MCP calls").
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session

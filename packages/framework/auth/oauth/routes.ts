@@ -6,7 +6,7 @@ import { httpStatus, RpcError, toPayload } from "../../rpc/errors.ts";
 import { createOriginCheck, publicOrigin } from "../../rpc/origin.ts";
 import { readSession, sessionToken, type Session } from "../sessions.ts";
 import { createClientResolver, fetchClientMetadata, type ClientMetadata, type FetchClientMetadata } from "./clients.ts";
-import { createGrant, readGrantSession, refreshGrant, revokeToken } from "./grants.ts";
+import { createGrant, readGrantSession, readGrantSessionById, refreshGrant, revokeToken } from "./grants.ts";
 import {
     canonicalUrl,
     errorResponse,
@@ -58,6 +58,12 @@ export interface OAuthServer {
      * at the resource they were issued for only.
      */
     authenticate(request: Request): Promise<{ session: Session } | { response: Response }>;
+    /**
+     * The session of a grant by its id (`session.id` from `authenticate`), while the grant
+     * lasts, or null: for work that outlives the request, such as an MCP task run again after
+     * a restart (`createMcpServer`'s `tasks.restore`).
+     */
+    restoreSession(id: string): Promise<Session | null>;
 }
 
 /** A sign-in waiting for the person's answer on the consent page. */
@@ -412,6 +418,8 @@ export function createOAuthServer(options: OAuthServerOptions): OAuthServer {
             }
             return { session };
         },
+
+        restoreSession: (id) => readGrantSessionById(db, id),
     };
 }
 

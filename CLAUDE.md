@@ -170,7 +170,7 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   types rows as `any`. `startServer({ port, db })` takes the pool; production reads `DATABASE_URL` and never
   migrates. In dev and tests, a local Postgres (port 55432, cluster in the app's `.data/`) starts by itself.
 - **Migrations**: `migrate(db, dir)` applies the framework's own migrations first (`users`, `passwords`,
-  `sessions`, `oauth_tokens`, `discord_accounts`; recorded as `framework/<file>`), then the app's, each new file in its own
+  `sessions`, `oauth_tokens`, `discord_accounts`, `mcp_tasks`; recorded as `framework/<file>`), then the app's, each new file in its own
   transaction. An app's migrations never create the auth tables; they can reference `users` from their first one.
   Forward-only; never edit one that ran.
 - **Auth**: username and password. `/auth/signup|login|logout|password` are HTTP routes (only HTTP can set the
@@ -201,8 +201,11 @@ rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-
   an unknown tool is a protocol error. `context` gets each call's `McpCall` as its third argument (`progress()`,
   a `signal` aborted when the client cancels or hangs up, the client's `_meta` envelope); numsgil.co puts it in
   `ctx.mcp`. A tool with `tool.task: true` runs as an MCP task (2026 tasks extension) for clients that declare
-  them, when `createMcpServer({ tasks: { owner } })` turns tasks on: answered at once, polled with `tasks/get`, past
-  Claude's 230 s limit on a call; kept in memory. The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
+  them, when `createMcpServer({ tasks: { db, owner, restore } })` turns tasks on: answered at once, polled with
+  `tasks/get`, past Claude's 230 s limit on a call. Tasks are rows of `mcp_tasks`; `mcp.resumeTasks()` at startup
+  runs again, as their owner (`oauth.restoreSession`), those a previous process left working, with the state their
+  handler saved (`ctx.mcp.saveState`, read back as `ctx.mcp.state`); `tool.task: { resume: false }` fails them
+  instead. `deleteExpiredTasks(db)` runs daily. The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
   `.describe()` every field. Setup mistakes (duplicate names, non-object inputs) throw at startup. Tests get tokens
   from `grantAccessToken` (`/testing`) and use `@modelcontextprotocol/client`, pinned to `2026-07-28`.
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the

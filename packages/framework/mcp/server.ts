@@ -28,6 +28,7 @@ import {
     type TaskEvent,
     type TaskStoreOptions,
 } from "./tasks.ts";
+import type { SQL } from "bun";
 
 export interface McpServerOptions<R extends ProcedureTree, Ctx, Session> {
     /** The server's name and version, as clients show them. */
@@ -42,9 +43,10 @@ export interface McpServerOptions<R extends ProcedureTree, Ctx, Session> {
     /**
      * The procedures' context for that caller (`ctx.user` from the grant's user), built for
      * each tool call. `call` is what the call brings beyond its arguments: put it in the
-     * context for a handler that reports progress or watches for cancellation.
+     * context for a handler that reports progress or watches for cancellation. `request` is
+     * null for a task resumed after a restart (no request brought it).
      */
-    context: (session: Session, request: Request, call: McpCall) => Ctx | Promise<Ctx>;
+    context: (session: Session, request: Request | null, call: McpCall) => Ctx | Promise<Ctx>;
     /** Announces a mutation's tags: the RPC server's `invalidate`, so live queries refetch. */
     invalidate?: (tags: readonly string[]) => void;
     /** The endpoint's path; the OAuth server's `resourcePath`. Default "/mcp". */
@@ -53,11 +55,26 @@ export interface McpServerOptions<R extends ProcedureTree, Ctx, Session> {
     exposeInternalErrors?: boolean;
     /**
      * Turns on MCP tasks for the tools marked `tool.task`: advertised in `server/discover`,
-     * served by `tasks/get` and `tasks/cancel`. `owner` names whose a task is (a session id):
-     * only that caller may read or cancel it. `log` hears each task's events. Tasks are kept
-     * in memory (`createTaskStore`): a restart loses them.
+     * served by `tasks/get` and `tasks/cancel`, kept in `db`'s `mcp_tasks` table.
      */
-    tasks?: TaskStoreOptions & { owner: (session: Session) => string; log?: (event: TaskEvent) => void };
+    tasks?: McpTasksOptions<Session>;
+}
+
+export interface McpTasksOptions<Session> extends TaskStoreOptions {
+    /** Where tasks are kept (the framework's `mcp_tasks` table). */
+    db: SQL;
+    /** Whose a task is (a session id): only that caller may read or cancel it. */
+    owner: (session: Session) => string;
+    /**
+     * The caller back from `owner`, for running a task again after a restart
+     * (`resumeTasks`): `createOAuthServer`'s `restoreSession`. Null (the grant ended) fails the
+     * task. Without it, tasks left working by a restart fail.
+     */
+    restore?: (owner: string) => Promise<Session | null>;
+    /** Hears each task's events, for logs. */
+    log?: (event: TaskEvent) => void;
+    /** This process's name among task runners. Default: one per process (`processRunner`); tests set it. */
+    runner?: string;
 }
 
 /** One tool call, as `createMcpServer`'s `context` gets it. */
@@ -82,6 +99,16 @@ export interface McpCall {
     /** Set when the call runs as a task. */
     taskId?: string;
     /**
+     * A task run again after a restart: what its handler saved (`saveState`) before; null
+     * otherwise. A handler that finds its earlier state picks the work up from there.
+     */
+    state: unknown;
+    /**
+     * Keeps `state` for this task, should it be run again after a restart (a job's id, say):
+     * save it as soon as the work has something to resume from. Does nothing outside a task.
+     */
+    saveState(state: unknown): Promise<void>;
+    /**
      * What the client said about itself, as received, for logs and diagnosis: the request's
      * `_meta` envelope (protocol 2026-07-28: its info, protocol version and capabilities).
      */
@@ -96,6 +123,8 @@ interface Entry {
     text: (output: unknown) => string;
     /** Runs as a task for clients that support them (`tool.task`). */
     task: boolean;
+    /** A task of it may run again after a restart (not `tool.task: { resume: false }`). */
+    resumable: boolean;
 }
 
 /** MCP's rule for tool names. Procedure names are already narrower; a `tool.name` may not be. */
@@ -142,7 +171,9 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
     const byName = new Map(entries.map((entry) => [entry.tool.name, entry]));
     const tools = entries.map((entry) => entry.tool);
     const taskOptions = options.tasks;
-    const taskStore = taskOptions ? createTaskStore(taskOptions) : undefined;
+    const taskStore = taskOptions ? createTaskStore(taskOptions.db, taskOptions) : undefined;
+    /** The tasks this process is running, to stop on `tasks/cancel`. */
+    const running = new Map<string, AbortController>();
 
     /**
      * Runs a tool's procedure as the caller: its answer for the model, or the error as a tool
@@ -151,7 +182,7 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
     async function runTool(
         entry: Entry,
         session: Session,
-        request: Request,
+        request: Request | null,
         call: McpCall,
         args: unknown,
     ): Promise<CallToolResult> {
@@ -170,6 +201,75 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
             const payload = toPayload(error, exposeInternal);
             return { content: [{ type: "text", text: errorText(payload) }], isError: true };
         }
+    }
+
+    /**
+     * Runs a task's procedure in the background (a new task, or one left by a restart, with
+     * the state its handler saved), then records how it ended. Never rejects.
+     */
+    function runTask(
+        entry: Entry,
+        session: Session,
+        request: Request | null,
+        task: { taskId: string; args: unknown; state: unknown; client: unknown },
+    ): void {
+        if (!taskStore || !taskOptions) return;
+        const store = taskStore;
+        const abort = new AbortController();
+        running.set(task.taskId, abort);
+        const call: McpCall = {
+            tool: entry.tool.name,
+            async progress(progress, total, message) {
+                await store.update(
+                    task.taskId,
+                    message ?? (total === undefined ? `${progress}` : `${progress} of ${total}`),
+                );
+            },
+            progressRequested: true,
+            signal: abort.signal,
+            client: task.client,
+            taskId: task.taskId,
+            state: task.state,
+            saveState: (state) => store.saveState(task.taskId, state),
+        };
+        void runTool(entry, session, request, call, task.args)
+            .then((result) => store.finish(task.taskId, { result }))
+            .catch((error: unknown) => {
+                console.error(`MCP task ${task.taskId} (${entry.tool.name}) could not be recorded:`, error);
+                return store.finish(task.taskId, { failed: "The task could not be recorded" }).catch(() => undefined);
+            })
+            .then((status) => {
+                running.delete(task.taskId);
+                if (status) taskOptions.log?.({ event: "finished", taskId: task.taskId, status });
+            });
+    }
+
+    /**
+     * Picks up the tasks a previous process left working (a restart, a deploy): each runs again
+     * as its owner (`tasks.restore`), with the state its handler saved. A task whose tool is
+     * gone or not resumable, whose owner cannot be restored, or with no `restore`, fails.
+     * Call it once the server is up; resolves with how many it took over.
+     */
+    async function resumeTasks(): Promise<number> {
+        if (!taskStore || !taskOptions) return 0;
+        const leftovers = await taskStore.claimLeftovers();
+        for (const task of leftovers) {
+            const entry = byName.get(task.tool);
+            const session = entry?.resumable && taskOptions.restore ? await taskOptions.restore(task.owner) : null;
+            if (!entry || session === null) {
+                const why = !entry
+                    ? "Its tool is gone"
+                    : !entry.resumable
+                      ? "The server restarted, and this tool cannot run twice"
+                      : "The server restarted, and the access it ran with has ended";
+                const status = await taskStore.finish(task.taskId, { failed: why });
+                if (status) taskOptions.log?.({ event: "finished", taskId: task.taskId, status });
+                continue;
+            }
+            taskOptions.log?.({ event: "resumed", taskId: task.taskId, tool: task.tool });
+            runTask(entry, session, null, { taskId: task.taskId, args: task.input, state: task.state, client: null });
+        }
+        return leftovers.length;
     }
 
     /** One MCP server per request: it knows the caller, and builds their context for each call. */
@@ -192,26 +292,9 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
 
             // A task, for a client that declared it can take one (never to one that did not).
             if (taskStore && taskOptions && entry.task && declaresTasks(client)) {
-                const owner = taskOptions.owner(session);
-                const { view, signal } = taskStore.create(owner);
-                const taskCall: McpCall = {
-                    tool: entry.tool.name,
-                    async progress(progress, total, message) {
-                        taskStore.update(
-                            view.taskId,
-                            message ?? (total === undefined ? `${progress}` : `${progress} of ${total}`),
-                        );
-                    },
-                    progressRequested: true,
-                    signal,
-                    client,
-                    taskId: view.taskId,
-                };
+                const view = await taskStore.create(taskOptions.owner(session), entry.tool.name, args);
                 taskOptions.log?.({ event: "created", taskId: view.taskId, tool: entry.tool.name });
-                void runTool(entry, session, request, taskCall, args).then((result) => {
-                    const status = taskStore.finish(view.taskId, result);
-                    if (status) taskOptions.log?.({ event: "finished", taskId: view.taskId, status });
-                });
+                runTask(entry, session, request, { taskId: view.taskId, args, state: null, client });
                 // The flat CreateTaskResult; the SDK passes a tools/call `resultType` through.
                 return { resultType: "task", ...view } as unknown as CallToolResult;
             }
@@ -235,6 +318,8 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
                 progressRequested: token !== undefined,
                 signal: AbortSignal.any([served.mcpReq.signal, request.signal]),
                 client,
+                state: null,
+                saveState: async () => {},
             };
             return runTool(entry, session, request, mcpCall, args);
         });
@@ -242,18 +327,20 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
         if (taskStore && taskOptions) {
             const owner = taskOptions.owner(session);
             // Someone else's task is as unknown as a missing one.
-            server.setRequestHandler("tasks/get", { params: taskIdParams }, (params) => {
-                const task = taskStore.get(owner, params.taskId);
+            server.setRequestHandler("tasks/get", { params: taskIdParams }, async (params) => {
+                const task = await taskStore.get(owner, params.taskId);
                 if (!task) {
                     throw new ProtocolError(ProtocolErrorCode.InvalidParams, `No task ${params.taskId}`);
                 }
                 taskOptions.log?.({ event: "polled", taskId: task.taskId, status: task.status });
                 return { ...task };
             });
-            server.setRequestHandler("tasks/cancel", { params: taskIdParams }, (params) => {
-                if (!taskStore.cancel(owner, params.taskId)) {
+            server.setRequestHandler("tasks/cancel", { params: taskIdParams }, async (params) => {
+                if (!(await taskStore.cancel(owner, params.taskId))) {
                     throw new ProtocolError(ProtocolErrorCode.InvalidParams, `No task ${params.taskId}`);
                 }
+                // Cooperative: the work here is told to stop; another process's is not (one runner).
+                running.get(params.taskId)?.abort(new Error("Cancelled by the client (tasks/cancel)"));
                 taskOptions.log?.({ event: "cancelled", taskId: params.taskId });
                 return {};
             });
@@ -296,7 +383,7 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
         }
     }
 
-    return { routes: { [path]: handle }, tools };
+    return { routes: { [path]: handle }, tools, resumeTasks };
 }
 
 /** The tools of a procedure tree, checked: names unique and valid, inputs objects with a JSON Schema. */
@@ -334,7 +421,8 @@ function toolEntries(tree: ProcedureTree): Entry[] {
                 },
             },
             text: option.text ?? defaultText,
-            task: option.task === true,
+            task: option.task !== undefined && option.task !== false,
+            resumable: option.task === true,
         });
     }
     return entries;

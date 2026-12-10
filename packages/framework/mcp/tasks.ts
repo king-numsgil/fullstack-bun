@@ -2,6 +2,8 @@
 // answers at once with a task, which the client polls with tasks/get until it completes.
 // The SDK (2.4.0) has no runtime for them, but lets a server return the task body from
 // tools/call and serve tasks/get and tasks/cancel as methods of its own (spike, 2026-12-10).
+// Tasks live in the `mcp_tasks` table (framework migration 0004), so a restart loses none.
+import type { SQL } from "bun";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import type { StandardSchemaV1 } from "../rpc/schema.ts";
 
@@ -22,11 +24,13 @@ export interface TaskView {
     result?: CallToolResult;
 }
 
-interface TaskRecord extends TaskView {
-    /** Whose task it is: only the same caller may read or cancel it. */
+/** A task to run again in this process (`claimLeftovers`). */
+export interface LeftoverTask {
+    taskId: string;
+    tool: string;
     owner: string;
-    abort: AbortController;
-    expiresAt: number;
+    input: unknown;
+    state: unknown;
 }
 
 /** What happened to a task, for an app's logs (`createMcpServer`'s `tasks.log`). */
@@ -34,89 +38,143 @@ export type TaskEvent =
     | { event: "created"; taskId: string; tool: string }
     | { event: "polled"; taskId: string; status: TaskStatus }
     | { event: "cancelled"; taskId: string }
+    | { event: "resumed"; taskId: string; tool: string }
     | { event: "finished"; taskId: string; status: TaskStatus };
 
 export interface TaskStoreOptions {
-    /** How long a task is kept after it was created. Default: an hour. */
+    /** How long a task is kept after it was created. Default: a day. */
     ttlMs?: number;
     /** How often the client is told to poll. Default: 5 s. */
     pollIntervalMs?: number;
 }
 
+interface TaskRow {
+    id: string;
+    status: TaskStatus;
+    statusMessage: string | null;
+    result: CallToolResult | null;
+    ttlMs: number;
+    pollIntervalMs: number;
+    createdAt: Date;
+    updatedAt: Date;
+}
+
 /**
- * The tasks of one server, in memory: a restart loses them (the spec wants them durable; an
- * app with long jobs keeps those in its database and can always answer from there).
+ * This process's name among the task runners: what a task records as its `runner`, so the
+ * next process knows which ones were left working. Kept on globalThis so a hot reload (dev),
+ * whose old code is still running its tasks, does not take them over.
  */
-export function createTaskStore(options: TaskStoreOptions = {}) {
-    const ttlMs = options.ttlMs ?? 3_600_000;
+export function processRunner(): string {
+    const holder = globalThis as { __numsgilTaskRunner?: string };
+    holder.__numsgilTaskRunner ??= crypto.randomUUID();
+    return holder.__numsgilTaskRunner;
+}
+
+/**
+ * A value as JSON text, for a `::text::jsonb` cast. Bun types a parameter by its cast: with
+ * `::jsonb` alone it encodes the JSON text again (stored as a string); an object passed as is
+ * would do, but not a bare string.
+ */
+function json(value: unknown): string {
+    return JSON.stringify(value);
+}
+
+function viewOf(row: TaskRow): TaskView {
+    return {
+        taskId: row.id,
+        status: row.status,
+        ...(row.statusMessage === null ? {} : { statusMessage: row.statusMessage }),
+        createdAt: row.createdAt.toISOString(),
+        lastUpdatedAt: row.updatedAt.toISOString(),
+        ttlMs: row.ttlMs,
+        pollIntervalMs: row.pollIntervalMs,
+        ...(row.status === "completed" && row.result !== null ? { result: row.result } : {}),
+    };
+}
+
+const COLUMNS = (db: SQL) => db`
+    id, status, status_message as "statusMessage", result, ttl_ms as "ttlMs",
+    poll_interval_ms as "pollIntervalMs", created_at as "createdAt", updated_at as "updatedAt"`;
+
+/** The tasks of a server, in the database, run by `runner` (default: this process). */
+export function createTaskStore(db: SQL, options: TaskStoreOptions & { runner?: string } = {}) {
+    const ttlMs = options.ttlMs ?? 86_400_000;
     const pollIntervalMs = options.pollIntervalMs ?? 5000;
-    const tasks = new Map<string, TaskRecord>();
-
-    function sweep(now: number) {
-        for (const [id, task] of tasks) {
-            if (task.expiresAt <= now) tasks.delete(id);
-        }
-    }
-
-    function view(task: TaskRecord): TaskView {
-        const { owner: _owner, abort: _abort, expiresAt: _expiresAt, ...shown } = task;
-        return shown;
-    }
+    const runner = options.runner ?? processRunner();
 
     return {
-        create(owner: string): { view: TaskView; signal: AbortSignal } {
-            const now = Date.now();
-            sweep(now);
-            const at = new Date(now).toISOString();
-            const task: TaskRecord = {
-                taskId: crypto.randomUUID(),
-                status: "working",
-                createdAt: at,
-                lastUpdatedAt: at,
-                ttlMs,
-                pollIntervalMs,
-                owner,
-                abort: new AbortController(),
-                expiresAt: now + ttlMs,
-            };
-            tasks.set(task.taskId, task);
-            return { view: view(task), signal: task.abort.signal };
+        runner,
+        /** Recorded before the client hears of it (the spec: "durably created"). */
+        async create(owner: string, tool: string, input: unknown): Promise<TaskView> {
+            const [row] = await db<TaskRow[]>`
+                insert into mcp_tasks (id, tool, owner, input, runner, ttl_ms, poll_interval_ms, expires_at)
+                values (${crypto.randomUUID()}, ${tool}, ${owner}, ${json(input ?? {})}::text::jsonb, ${runner}, ${ttlMs},
+                    ${pollIntervalMs}, now() + make_interval(secs => ${ttlMs / 1000}))
+                returning ${COLUMNS(db)}`;
+            if (!row) throw new Error("mcp: the task was not recorded");
+            return viewOf(row);
         },
         /** The caller's task, or undefined (unknown, expired, or someone else's: told apart nowhere). */
-        get(owner: string, taskId: string): TaskView | undefined {
-            const task = tasks.get(taskId);
-            return task && task.owner === owner && task.expiresAt > Date.now() ? view(task) : undefined;
+        async get(owner: string, taskId: string): Promise<TaskView | undefined> {
+            const [row] = await db<TaskRow[]>`
+                select ${COLUMNS(db)} from mcp_tasks
+                where id = ${taskId} and owner = ${owner} and expires_at > now()`;
+            return row ? viewOf(row) : undefined;
         },
         /** A working task's status message (its progress). */
-        update(taskId: string, statusMessage: string): void {
-            const task = tasks.get(taskId);
-            if (task?.status !== "working") return;
-            task.statusMessage = statusMessage;
-            task.lastUpdatedAt = new Date().toISOString();
+        async update(taskId: string, statusMessage: string): Promise<void> {
+            await db`
+                update mcp_tasks set status_message = ${statusMessage}, updated_at = now()
+                where id = ${taskId} and status = 'working'`;
         },
-        finish(taskId: string, result: CallToolResult): TaskStatus | undefined {
-            const task = tasks.get(taskId);
-            if (task?.status !== "working") return task?.status;
-            task.status = "completed";
-            task.result = result;
-            task.lastUpdatedAt = new Date().toISOString();
-            return task.status;
+        /** The handler's state, for picking the work up again after a restart. */
+        async saveState(taskId: string, state: unknown): Promise<void> {
+            await db`update mcp_tasks set state = ${json(state ?? null)}::text::jsonb, updated_at = now() where id = ${taskId}`;
         },
-        /** Cooperative: the work is told to stop, and the task is cancelled unless it already ended. */
-        cancel(owner: string, taskId: string): boolean {
-            const task = tasks.get(taskId);
-            if (!task || task.owner !== owner) return false;
-            if (task.status === "working") {
-                task.status = "cancelled";
-                task.lastUpdatedAt = new Date().toISOString();
-                task.abort.abort(new Error("Cancelled by the client (tasks/cancel)"));
-            }
+        /** Ends a working task; resolves with its status after (unchanged if it had already ended). */
+        async finish(
+            taskId: string,
+            outcome: { result: CallToolResult } | { failed: string },
+        ): Promise<TaskStatus | undefined> {
+            const [row] =
+                "result" in outcome
+                    ? await db<{ status: TaskStatus }[]>`
+                        update mcp_tasks set status = 'completed', result = ${json(outcome.result)}::text::jsonb, updated_at = now()
+                        where id = ${taskId} and status = 'working' returning status`
+                    : await db<{ status: TaskStatus }[]>`
+                        update mcp_tasks set status = 'failed', status_message = ${outcome.failed}, updated_at = now()
+                        where id = ${taskId} and status = 'working' returning status`;
+            if (row) return row.status;
+            const [now] = await db<{ status: TaskStatus }[]>`select status from mcp_tasks where id = ${taskId}`;
+            return now?.status;
+        },
+        /** Marks the caller's task cancelled if it was working; false when it is not theirs. */
+        async cancel(owner: string, taskId: string): Promise<boolean> {
+            const [row] = await db<{ id: string }[]>`
+                select id from mcp_tasks where id = ${taskId} and owner = ${owner} and expires_at > now()`;
+            if (!row) return false;
+            await db`
+                update mcp_tasks set status = 'cancelled', updated_at = now()
+                where id = ${taskId} and status = 'working'`;
             return true;
+        },
+        /** Takes over the tasks other processes left working (a restart), for this one to run. */
+        async claimLeftovers(): Promise<LeftoverTask[]> {
+            return db<LeftoverTask[]>`
+                update mcp_tasks set runner = ${runner}, updated_at = now()
+                where status = 'working' and runner <> ${runner} and expires_at > now()
+                returning id as "taskId", tool, owner, input, state`;
         },
     };
 }
 
 export type TaskStore = ReturnType<typeof createTaskStore>;
+
+/** Deletes the tasks past their time to live; resolves with how many. Run it daily, like expired sessions. */
+export async function deleteExpiredTasks(db: SQL): Promise<number> {
+    const rows = await db<{ id: string }[]>`delete from mcp_tasks where expires_at < now() returning id`;
+    return rows.length;
+}
 
 /** `{ taskId }`, the params of tasks/get and tasks/cancel, as a Standard Schema for the SDK. */
 export const taskIdParams: StandardSchemaV1<{ taskId: string }, { taskId: string }> = {

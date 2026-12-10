@@ -9,6 +9,7 @@ import {
     createOriginCheck,
     createRpcServer,
     deleteExpiredSessions,
+    deleteExpiredTasks,
     withCacheHeaders,
     type DiscordLoginOptions,
     type OAuthServerOptions,
@@ -118,12 +119,17 @@ export function startServer(options: ServerOptions) {
             mcp: call,
         }),
         invalidate: rpc.invalidate,
-        // Tasks for the tools marked `task` (none yet: TAMS rendering first), each the grant's own.
+        // Tasks for the tools marked `task` (none yet: TAMS rendering first), each the grant's
+        // own, kept in mcp_tasks; after a restart, run again as that grant while it lasts.
         tasks: {
+            db: options.db,
             owner: (session) => session.id,
+            restore: oauth.restoreSession,
             log: (event) => console.log(`MCP_TASK ${JSON.stringify({ ...event, at: new Date().toISOString() })}`),
         },
     });
+    // Tasks a previous process left working (a deploy) go on here.
+    mcp.resumeTasks().catch((error: unknown) => console.error("Resuming MCP tasks failed:", error));
     const storage = options.storage === undefined ? storageFromEnv() : options.storage;
     const sameOrigin = createOriginCheck();
     // Where the page checks that the CDN answers when this server does not (app/connection.ts).
@@ -264,7 +270,7 @@ if (import.meta.main) {
             console.error("Putting the health probe on the bucket failed:", error);
         });
     }
-    // Once a day: expired sessions, notes in the trash past 30 days, then uploads nothing
+    // Once a day: expired sessions and MCP tasks, notes in the trash past 30 days, then uploads nothing
     // uses (the trash first, so its images can go the same day). Each caught on its own: a
     // failed run left to reject would exit the process, and one failing should not stop the rest.
     Bun.cron("@daily", async () => {
@@ -272,6 +278,11 @@ if (import.meta.main) {
             await deleteExpiredSessions(db);
         } catch (error) {
             console.error("Deleting expired sessions failed:", error);
+        }
+        try {
+            await deleteExpiredTasks(db);
+        } catch (error) {
+            console.error("Deleting expired MCP tasks failed:", error);
         }
         try {
             await trash.purge(db);

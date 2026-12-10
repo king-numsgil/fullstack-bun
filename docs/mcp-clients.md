@@ -129,8 +129,8 @@ the extension text below comes from the spec repository through Context7 (SEP-26
   an empty `content: []` to the body); `setRequestHandler("tasks/get", { params }, handler)` registers the methods
   (custom methods take a Standard Schema for their params). The 2026 transport wants an `Mcp-Name` header
   repeating the target: the tool's name, or the task's id for `tasks/*`. Built in the framework (`mcp/tasks.ts`):
-  `tool.task: true` and `createMcpServer({ tasks: { owner, log } })`; in memory, owner-only, tested in the
-  testbed's `tests/mcp.test.ts`.
+  `tool.task: true` and `createMcpServer({ tasks: { db, owner, restore, log } })`; kept in `mcp_tasks` and
+  resumed after a restart, owner-only, tested in the testbed's `tests/mcp.test.ts`.
 - **Timeouts**: about 230 s from claude.ai (measured below; progress does not reset it); issues report Desktop on
   Windows hard-killing calls at about 4 minutes, not configurable; Claude Code's `MCP_TOOL_TIMEOUT`. How long a TAMS
   render takes with `upscale` and `count: 4` is not measured.

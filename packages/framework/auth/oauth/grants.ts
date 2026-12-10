@@ -127,6 +127,15 @@ export async function readGrantSession(db: SQL, accessToken: string, resource: s
     return row ? { id: row.sessionId, user: { id: row.userId, username: row.username, role: row.role } } : null;
 }
 
+/** A grant's session by its id, while the grant lasts, or null (expired, revoked, not a grant). */
+export async function readGrantSessionById(db: SQL, id: string): Promise<Session | null> {
+    const [row] = await db<{ sessionId: string; userId: number; username: string; role: Role }[]>`
+        select s.id as "sessionId", u.id as "userId", u.username, u.role
+        from sessions s join users u on u.id = s.user_id
+        where s.id = ${id} and s.kind = 'oauth' and s.expires_at > now()`;
+    return row ? { id: row.sessionId, user: { id: row.userId, username: row.username, role: row.role } } : null;
+}
+
 /** Ends the grant a token (access or refresh) belongs to; nothing when it is unknown (RFC 7009). */
 export async function revokeToken(db: SQL, token: string): Promise<void> {
     await db`

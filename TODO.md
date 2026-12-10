@@ -65,9 +65,9 @@ through TAMS) moves onto numsgil.co. Open:
   MCP Apps (`ui`) could show a render as it finishes, to the user only. TAMS credentials stay on the server; its
   renders go on the public bucket like uploads (user, 2026-12-10: unlisted ULID addresses are their privacy, so
   they can be sent to friends).
-- **MCP tasks live in memory** (`packages/framework/mcp/tasks.ts`): a restart (a deploy) loses them, where the
-  spec wants them durable. TAMS needs them durable (`docs/decisions.md`, "Long MCP calls"): a store interface,
-  so the app answers `tasks/get` from its render jobs table.
+- **MCP tasks, one process per database**: a task row names the process running it, and `resumeTasks` takes over
+  those of any other, so two live server processes on one database would take each other's tasks. Fine on the
+  droplet (one service); a heartbeat would be needed for more. `tasks/update` (mid-task input) is not served.
 - **More filesystem tools**: full-text search and the query language, with names of their own. Attachments
   (`![name](address)`) have no file of their own.
 - **The tool list is fixed** at startup, the same for every user: tools a user may not use (an admin's) are listed
