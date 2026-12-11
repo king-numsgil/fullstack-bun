@@ -17,6 +17,7 @@
         "import-rules": "bun scripts/import-rules.ts",
         "import-spellbooks": "bun scripts/import-spellbooks.ts",
         "import-renders": "bun scripts/import-renders.ts",
+        "convert-render-links": "bun scripts/convert-render-links.ts",
         "test": "bun run codegen && bun test",
         "typecheck": "bun run codegen && bun check"
     },

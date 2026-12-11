@@ -94,7 +94,10 @@ something of the proxy.
   `getCall` (the ⓘ panel's), `facets`, `remove`, `removeCall` (people only: never give those a `tool`). `bun run import-renders <folder>...`
   (`scripts/import-renders.ts`, logic in `old-import.ts`) is the one-off copy of md-mcp's render notes from the
   vault: ids and times from each note's `created:`, a rerun skips calls already there (by `tams_job_id`),
-  `--dry-run`; tests: `tests/old-renders-import.test.ts`. The context also
+  `--dry-run`; tests: `tests/old-renders-import.test.ts`. `bun run convert-render-links <vault>` (`scripts/`,
+  logic in `old-links.ts`) rewrites the vault's links to render files (`[[<job>-<n>.png|label]]`) into
+  `[[render:<id>|label]]` in place, skipping `renders/` and `renders-oui/`, for the user to copy notes over (the
+  vault is a git repository); tests: `tests/old-render-links.test.ts`. The context also
   carries `ctx.storage`. Pages: `app/routes/gallery/` (its filters in the address, `_parts/gallery-filter.ts`,
   claude.ai by default; the grid's pages are fetched once each, only calls made since the first page are live);
   `note-body.tsx` opens a note's renders in the design system's `Lightbox`. Tests: `tests/renders.test.ts`,

@@ -144,10 +144,14 @@ export function embeddedRules(body: string): string[] {
     return [...found];
 }
 
-/** `[[target]]`, `[[target#section]]`, `[[target|label]]`: the target, then the rest as written. */
-const WIKILINK = /\[\[([^\]|#]*)((?:#[^\]|]*)?(?:\|[^\]]*)?)\]\]/g;
+/**
+ * `[[target]]`, `[[target#section]]`, `[[target|label]]`: the target, then the rest as written.
+ * In a table the bar is escaped (`[[target\|label]]`, as in Obsidian; Bun.markdown reads it so
+ * there): the `\` goes with the rest, never the target (titles cannot hold one).
+ */
+const WIKILINK = /\[\[([^\]|#]*?)((?:#[^\]|]*?)?(?:\\?\|[^\]]*)?)\]\]/g;
 /** `![[target]]`, with a section or label like a link: an embed. */
-const EMBED = /!\[\[([^\]|#]*)((?:#[^\]|]*)?(?:\|[^\]]*)?)\]\]/g;
+const EMBED = /!\[\[([^\]|#]*?)((?:#[^\]|]*?)?(?:\\?\|[^\]]*)?)\]\]/g;
 
 /**
  * `body` with every [[link]] to `from` (ignoring case) pointing at `to` instead, sections
@@ -240,7 +244,7 @@ export function expandRenderEmbeds(body: string, renders: NoteRenders): string {
  * Rewrites each [[link]] (or each match of `pattern`, the same shape) outside code: `change` gets
  * the link, its target and the rest as written.
  */
-function rewriteLinks(
+export function rewriteLinks(
     body: string,
     change: (whole: string, target: string, rest: string) => string,
     pattern: RegExp = WIKILINK,

@@ -26,8 +26,8 @@ const noteTitles = StateField.define<Set<string> | null>({
     },
 });
 
-/** `[[target]]`, `[[target#section]]`, `[[target|label]]`. */
-const WIKILINK = /\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g;
+/** `[[target]]`, `[[target#section]]`, `[[target|label]]`; `\|` too (a table's escaped bar, as in Obsidian). */
+const WIKILINK = /\[\[([^\]|#\n]*?)(#[^\]|\n]*?)?(?:\\?\|([^\]\n]*))?\]\]/g;
 /** `![alt](url)`, the address optionally in angle brackets. */
 const IMAGE = /^!\[([^\]]*)\]\(\s*<?([^)\s>]*)>?/;
 /** An upload that is not an image (server/files.ts stores those as .txt, .zip or .bin): its source stays. */

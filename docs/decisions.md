@@ -746,6 +746,11 @@ The user's previous MCP server (md-mcp) rendered through Tensor.Art (TAMS) and s
   note's renders, without the info panel (readers never see prompts). Only renders made by the space's owner
   show; anything else, or a deleted one, is a muted "Render unavailable" box that does not say why, and the note's
   text is never changed. `render_note` gives them as Markdown images.
+- **The old notes' render links are rewritten in the vault, then copied by hand** (user, 2026-12-11: the vault is
+  a git repository, and going through Claude costs too much on big notes). Links stay links and embeds stay
+  embeds; an embed's width (`|300`) goes, notes have no size. In a table, `[[target\|label]]` (Obsidian's escaped
+  bar) is a labelled link, renders and notes alike: Bun.markdown already read it so, and the app's own passes
+  over the source (render embeds, renames, hidden links, the editor's live preview) now do too.
 - **Default checkpoint** `1058816613198859946` (`TAMS_DEFAULT_MODEL` overrides it).
 - **`list_renders` is short; `get_render` has the rest** (user, same day). A listing is one line per call (id,
   day, the prompt's first 100 characters, its renders' ids), at most 50, paged with `before` (a call id: ULIDs

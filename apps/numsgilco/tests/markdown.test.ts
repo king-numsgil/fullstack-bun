@@ -101,3 +101,26 @@ test("renameLinks: every way of linking follows the new title; code and other li
 test("linkedTitles: each linked note once, sections and labels dropped, code ignored", () => {
     expect(linkedTitles("[[A]] [[a]] [[B#sec]] [[C|label]] `[[D]]`")).toEqual(["A", "B", "C"]);
 });
+
+test("in a table, [[target\\|label]] (Obsidian's escaped bar) is a labelled link, renders included", () => {
+    const id = "01KC0000000000000000000000";
+    const table = (cell: string) => `| a | b |\n| - | - |\n| ${cell} | text |`;
+    const renders = new Map([
+        [id, { id, url: "https://cdn.example/r.png", thumbUrl: "https://cdn.example/r.webp", width: 512, height: 512 }],
+    ]);
+
+    const note = render(table("[[Known\\|label]]"));
+    expect(note).toContain('<td><a href="/spaces/1/notes/2" class="wikilink">label</a></td><td>text</td>');
+
+    const link = renderMarkdown(table(`[[render:${id}\\|the red dress]]`), resolve, { renders });
+    expect(link).toContain(`data-render="${id}"`);
+    expect(link).toContain("<td>text</td>");
+
+    const embed = renderMarkdown(table(`![[render:${id}\\|the red dress]]`), resolve, { renders });
+    expect(embed).toContain('alt="the red dress"');
+    expect(embed).not.toContain("render-missing");
+    expect(embed).toContain("<td>text</td>");
+
+    expect(linkedTitles(table("[[Known\\|label]]"))).toEqual(["Known"]);
+    expect(renameLinks(table("[[Old king\\|the king]]"), "Old king", "Numsgil")).toBe(table("[[Numsgil\\|the king]]"));
+});

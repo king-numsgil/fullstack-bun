@@ -65,7 +65,9 @@ through TAMS) moves onto numsgil.co. Open:
     - **The old renders' embeds**: the renders themselves are in production (md-mcp's `image-gen/renders/` and
       `renders-oui/`, 1381 calls, 2036 images, through `bun run import-renders`; 2026-12-11), but the old notes
       still name them by file (`[[<job>-<n>.png|label]]`), and the notes already moved name them in backticks.
-      A file maps to its render exactly: `tams_job_id = <job>`, `position = n - 1`.
+      A file maps to its render exactly: `tams_job_id = <job>`, `position = n - 1`. `bun run
+convert-render-links <vault>` rewrites the vault's links in place for copying by hand (2026-12-11); the
+      notes already moved (Rosalie Guépin Renders...) still need theirs by hand.
     - **The Gallery's lightbox shows the original PNG**, several MB once upscaled: heavy on a phone's data (a
       mid-size WebP, like the thumbnail, would fix it).
     - **A render deleted on another device stays in an open Gallery** until a reload, unless it was made after the
