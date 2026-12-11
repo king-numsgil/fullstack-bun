@@ -155,6 +155,15 @@ spellbook import. Left:
 - **Code**: the editor does not color code inside fences (the rendered note does); languages without a Lezer
   grammar stay plain (`server/highlight.ts`); a text file over 256 KB shows as a card, not code.
 - **`[[Note#Section]]`** links to the note and shows the text as written; no heading anchors yet.
+- **Links across spaces** (the user, 2026-12-11, migrating Image Gen notes that point at worldbuilding): `[[...]]`
+  only finds titles in the note's own space. Today's workaround is the note's address as a Markdown link
+  (`[Note](/spaces/<id>/notes/<id>)`; a full `https://` address opens in a new tab), which is never hidden from
+  readers, makes no backlink and dies silently with its note. To decide: the syntax (`[[Space/Note]]` is free,
+  titles cannot hold `/`; or a prefix), visibility (the target space's rules, hidden as plain text like today),
+  backlinks (`note_links` is per space), renames of a note or a space rewriting links in other spaces, and what
+  the MCP tools and queries make of them.
+- **A missing link offers a title that cannot be saved**: `[[A/B]]` (or a `\` in the target) is drawn missing, and
+  a click opens New note with that title, which saving then refuses. Such a link should be plain text.
 - **GM-only parts inside a shared note**: today a note is shared whole.
 - **Property templates** per kind of note (a character, a formula sheet).
 - **Search is `ilike`** on title and body, fine for one person's notes; Postgres full-text search when it is not.
