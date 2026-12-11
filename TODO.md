@@ -62,9 +62,10 @@ through TAMS) moves onto numsgil.co. Open:
 - **Image generation** is built (2026-12-10; `docs/decisions.md`, "Image generation and the Gallery"). Open:
     - **Not tried against the real Tensor.Art yet**: only the fake (`tests/fake-tams.ts`). `TAMS_API_KEY` is not in
       the app's `.env` nor on the droplet. How long a render takes with `upscale` and `count: 4` is not measured.
-    - **The old renders** (md-mcp's `image-gen/renders/` and `renders-oui/`, 1381 calls, 2036 images) are not
-      moved yet: `bun run import-renders` is built (2026-12-10) and dry-runs clean on both folders, not run against
-      production. Ids and times come from each note's `created:` (`server/renders/old-import.ts`).
+    - **The old renders' embeds**: the renders themselves are in production (md-mcp's `image-gen/renders/` and
+      `renders-oui/`, 1381 calls, 2036 images, through `bun run import-renders`; 2026-12-11), but the old notes
+      still name them by file (`[[<job>-<n>.png|label]]`), and the notes already moved name them in backticks.
+      A file maps to its render exactly: `tams_job_id = <job>`, `position = n - 1`.
     - **The Gallery's lightbox shows the original PNG**, several MB once upscaled: heavy on a phone's data (a
       mid-size WebP, like the thumbnail, would fix it).
     - **A render deleted on another device stays in an open Gallery** until a reload, unless it was made after the
