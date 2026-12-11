@@ -733,9 +733,14 @@ The user's previous MCP server (md-mcp) rendered through Tensor.Art (TAMS) and s
 - **The Gallery** is a third area (`/gallery`, in the scope menu after Pathfinder; "All spaces" left that menu): a
   flat grid of thumbnails, newest first, filtered by client (host) or month from the sidebar (in the address). A
   click opens the lightbox on the original; its ⓘ panel shows the prompt and settings, Copy prompt and the deletes.
+  It opens on claude.ai's renders (user, 2026-12-10: imported OpenWebUI renders are not ones to show by surprise);
+  "All clients" is `?client=*`, and a month keeps the client. The grid loads 60 calls at a time as it scrolls, each
+  page once (user, after a growing live query was found to download everything again at each step): only calls
+  made since the first page are live; deletes made in the page leave the grid on the spot. The list carries no
+  prompts (an 80-character title for alt text); the ⓘ panel fetches its call (`renders.getCall`).
 - **The Lightbox** is the design system's (`Lightbox`): a full-screen modal `<dialog>` (Android's Back closes it, no
   history entry), arrows, keys and swipes, pinch zoom off while open (`touch-action: none`, and Safari's gesture
-  events), the info panel beside the picture or under it on phones.
+  events), the info panel beside the picture or under it on phones; a tap beside the picture closes it.
 - **Notes show a render by its own id** (one image, not its call): `![[render:<id>]]` is its thumbnail, a figure
   alone in its paragraph, inline elsewhere; `[[render:<id>|text]]` a link. A click opens the lightbox over the
   note's renders, without the info panel (readers never see prompts). Only renders made by the space's owner
@@ -747,7 +752,7 @@ The user's previous MCP server (md-mcp) rendered through Tensor.Art (TAMS) and s
   sort by time), so it does not eat the model's context. `get_render(id)` gives one render's full prompt and
   settings and the picture at 1568 px on a side (about what the model sees of one image; larger is scaled down
   before it looks); `tiles: "2x2" | "3x3"` cuts it into that grid instead, each piece up to 1568 px, to see detail.
-  The Gallery keeps its own `renders.list` (no tool, up to 500).
+  The Gallery keeps its own `renders.list` (no tool, pages of 60).
 - **Tiles are cut by hand** (`server/renders/png.ts`): Bun.Image has no crop, so the PNG's pixels are read
   (`Bun.inflateSync`, the user's choice over `node:zlib`), cut, and written back for Bun.Image to encode.
   `Bun.deflateSync` ignores `windowBits` in Bun 1.4.5 (raw deflate always, measured), so the zlib header and

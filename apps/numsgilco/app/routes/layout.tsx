@@ -9,7 +9,7 @@ import { bareButton, button, menu, sidebarLink } from "@/styled-system/recipes";
 import { auth } from "@/app/auth.ts";
 import { Link, location, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
-import { galleryFilter, galleryHref, sameFilter, type GalleryFilter } from "./_parts/gallery-filter.ts";
+import { galleryFilter, galleryHref, sameFilter, shownFilter, type ShownFilter } from "./_parts/gallery-filter.ts";
 import { NewSpaceDialog, openNewSpace } from "./_parts/new-space.tsx";
 import { SpaceNotes } from "./_parts/space-notes.tsx";
 
@@ -391,46 +391,61 @@ function NotesLinks() {
     );
 }
 
-/** The Gallery's sidebar: its filters, by client and by month, each with its count of renders. */
+/**
+ * The Gallery's sidebar: its filters, each with its count of renders. A client link shows all
+ * its months; a month link keeps the client shown, and the months are that client's.
+ */
 function GalleryLinks() {
     const facets = createLiveQuery(rpc, "renders.facets");
+    const shown = () => shownFilter(galleryFilter(), facets());
     const total = () => facets().clients.reduce((sum, entry) => sum + entry.renders, 0);
+    /** The shown client's months, with their counts. */
+    const months = () => {
+        const client = shown().client;
+        const counts = new Map<string, number>();
+        for (const entry of facets().months) {
+            if (client === null || entry.client === client) {
+                counts.set(entry.month, (counts.get(entry.month) ?? 0) + entry.renders);
+            }
+        }
+        return [...counts].map(([month, renders]) => ({ month, renders }));
+    };
+    const clientTotal = () => months().reduce((sum, entry) => sum + entry.renders, 0);
     /** A filter's link: marked while it is the one shown. */
-    const FilterLink = (props: { filter: GalleryFilter; children: SolidElement }) => (
+    const FilterLink = (props: { filter: ShownFilter; children: SolidElement }) => (
         <Link
             href={galleryHref(props.filter)}
-            class={navClass(sameFilter(galleryFilter(), props.filter))}
-            current={sameFilter(galleryFilter(), props.filter)}
+            class={navClass(sameFilter(shown(), props.filter))}
+            current={sameFilter(shown(), props.filter)}
         >
             {props.children}
         </Link>
     );
     return (
-        <>
-            <FilterLink filter={{}}>
-                All renders <span class={styles.facetCount}>{total()}</span>
+        <Show when={facets().clients.length > 0}>
+            <h2 class={styles.heading}>From</h2>
+            <FilterLink filter={{ client: null }}>
+                All clients <span class={styles.facetCount}>{total()}</span>
             </FilterLink>
-            <Show when={facets().clients.length > 1}>
-                <h2 class={styles.heading}>From</h2>
-                <For each={facets().clients}>
-                    {(entry) => (
-                        <FilterLink filter={{ client: entry.client }}>
-                            {entry.client || "numsgil.co"} <span class={styles.facetCount}>{entry.renders}</span>
-                        </FilterLink>
-                    )}
-                </For>
-            </Show>
-            <Show when={facets().months.length > 0}>
-                <h2 class={styles.heading}>Month</h2>
-                <For each={facets().months}>
-                    {(entry) => (
-                        <FilterLink filter={{ month: entry.month }}>
-                            {entry.month} <span class={styles.facetCount}>{entry.renders}</span>
-                        </FilterLink>
-                    )}
-                </For>
-            </Show>
-        </>
+            <For each={facets().clients}>
+                {(entry) => (
+                    <FilterLink filter={{ client: entry.client }}>
+                        {entry.client || "numsgil.co"} <span class={styles.facetCount}>{entry.renders}</span>
+                    </FilterLink>
+                )}
+            </For>
+            <h2 class={styles.heading}>Month</h2>
+            <FilterLink filter={{ client: shown().client }}>
+                All months <span class={styles.facetCount}>{clientTotal()}</span>
+            </FilterLink>
+            <For each={months()}>
+                {(entry) => (
+                    <FilterLink filter={{ client: shown().client, month: entry.month }}>
+                        {entry.month} <span class={styles.facetCount}>{entry.renders}</span>
+                    </FilterLink>
+                )}
+            </For>
+        </Show>
     );
 }
 

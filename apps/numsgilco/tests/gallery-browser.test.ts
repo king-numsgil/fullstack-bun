@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { startServer } from "../server.ts";
 import { folderStorage } from "../server/storage.ts";
+import { ulid } from "../server/ulid.ts";
 import { call, fakeDiscord, logInView, signUp, type TestUser } from "./auth-helpers.ts";
 import { startFakeTams, type FakeTams } from "./fake-tams.ts";
 
@@ -41,14 +42,15 @@ afterAll(async () => {
     await rm(files, { recursive: true, force: true });
 });
 
-async function waitFor(script: string, timeoutMs = 4000): Promise<void> {
+async function waitFor(script: string, timeoutMs = 4000, on = view): Promise<void> {
     const started = Date.now();
     while (Date.now() - started < timeoutMs) {
-        if (await view.evaluate(script)) return;
+        if (await on.evaluate(script)) return;
         await Bun.sleep(50);
     }
-    const page = await view.evaluate("location.pathname + location.search");
-    throw new Error(`Timed out waiting for: ${script}; at ${page}`);
+    const page = await on.evaluate("location.pathname + location.search");
+    const text = await on.evaluate("document.querySelector('main')?.textContent?.slice(0, 300)");
+    throw new Error(`Timed out waiting for: ${script}; at ${page}, showing: ${text}`);
 }
 
 const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
@@ -90,12 +92,13 @@ test("the Gallery lists the renders; the lightbox shows one, its info, and delet
 test("the sidebar filters by month; Gallery is in the scope menu, All spaces is not", async () => {
     await view.navigate(new URL("/gallery", server.url).href);
     await waitFor(`${count("#gallery [data-render]")} >= 1`);
+    // No claude.ai renders: the Gallery shows every client's, and its month links say so.
     const month = new Date().toISOString().slice(0, 7);
-    await click(`nav a[href='/gallery?month=${month}']`);
-    await waitFor(`location.search === '?month=${month}' && ${count("#gallery [data-render]")} >= 1`);
-    expect(await view.evaluate(`${q(`nav a[href='/gallery?month=${month}']`)}.getAttribute('aria-current')`)).toBe(
-        "page",
-    );
+    const href = `/gallery?client=*&month=${month}`;
+    await click(`nav a[href='${href}']`);
+    await waitFor(`location.search === '?client=*&month=${month}' && ${count("#gallery [data-render]")} >= 1`);
+    // The sidebar changes with the grid, once its first page is in.
+    await waitFor(`${q(`nav a[href='${href}']`)}.getAttribute('aria-current') === 'page'`);
     const menu = await view.evaluate(`[...document.querySelectorAll('#scope a')].map((a) => a.textContent).join('|')`);
     expect(String(menu)).toContain("Gallery");
     expect(String(menu)).not.toContain("All spaces");
@@ -125,3 +128,87 @@ test("a note's render opens the lightbox on the original", async () => {
     expect(await view.evaluate("!!document.querySelector('dialog:modal [data-lightbox=info]')")).toBe(false);
     await view.press("Escape");
 }, 15_000);
+
+async function ownerId(): Promise<number> {
+    const [row] = await database.db<{ id: number }[]>`select id from users where username = ${owner.username}`;
+    return row?.id ?? 0;
+}
+
+test("with claude.ai renders, the Gallery opens on them; All clients and the others are in the sidebar", async () => {
+    const [id] = await generate("a sunlit meadow");
+    await database.db`
+        update generations set client_host = 'claude.ai'
+        where id = (select generation_id from generation_images where id = ${id ?? ""})`;
+    await view.navigate(new URL("/gallery", server.url).href);
+    await waitFor(`${count("#gallery [data-render]")} === 1 && !!${q(`#gallery [data-render='${id}']`)}`);
+    expect(await view.evaluate(`${q("nav a[href='/gallery?client=claude.ai']")}.getAttribute('aria-current')`)).toBe(
+        "page",
+    );
+    await click("nav a[href='/gallery?client=*']");
+    await waitFor(`${count("#gallery [data-render]")} >= 3`);
+    // The app's own (no client) are numsgil.co, alone.
+    await click("nav a[href='/gallery?client=']");
+    await waitFor(`${count("#gallery [data-render]")} >= 2 && !${q(`#gallery [data-render='${id}']`)}`);
+    // A month keeps the client.
+    const month = new Date().toISOString().slice(0, 7);
+    expect(await view.evaluate(`!!${q(`nav a[href='/gallery?client=&month=${month}']`)}`)).toBe(true);
+});
+
+test("the grid loads more calls as it scrolls, keeping the cells it shows", async () => {
+    // 150 calls of one render each, straight into the database (their files are not needed).
+    const userId = await ownerId();
+    const base = Date.parse("2026-01-01T00:00:00Z");
+    for (let i = 0; i < 150; i++) {
+        const callId = ulid(base + i * 1000);
+        const renderId = ulid(base + i * 1000);
+        await database.db`
+            insert into generations (id, user_id, client_host, prompt, model, params, status, created_at, finished_at)
+            values (${callId}, ${userId}, 'bulk.test', ${`bulk ${i}`}, 'm', '{}'::jsonb, 'done',
+                ${new Date(base + i * 1000)}, ${new Date(base + i * 1000)})`;
+        await database.db`
+            insert into generation_images (id, generation_id, position, key, url, thumb_key, thumb_url, width, height, size)
+            values (${renderId}, ${callId}, 0, ${`renders/${renderId}.png`}, '/none.png',
+                ${`renders/${renderId}.thumb.webp`}, '/none.webp', 64, 64, 1)`;
+    }
+    await view.navigate(new URL("/gallery?client=bulk.test", server.url).href);
+    await waitFor(`${count("#gallery [data-render]")} >= 60`);
+    const first = await view.evaluate(count("#gallery [data-render]"));
+    expect(Number(first)).toBeLessThan(150);
+    await view.evaluate(`(${q("#gallery li")}.dataset.mark = "kept", true)`);
+    for (let i = 0; i < 10 && Number(await view.evaluate(count("#gallery [data-render]"))) < 150; i++) {
+        await view.evaluate("(window.scrollTo(0, document.documentElement.scrollHeight), true)");
+        await Bun.sleep(300);
+    }
+    await waitFor(`${count("#gallery [data-render]")} === 150`);
+    // The same cells, not a rebuilt grid; still scrolled down (no loading state in between).
+    expect(await view.evaluate(`${q("#gallery li")}.dataset.mark`)).toBe("kept");
+    expect(Number(await view.evaluate("window.scrollY"))).toBeGreaterThan(0);
+}, 30_000);
+
+test("on a phone, the info panel is under a portrait render, not under the picture", async () => {
+    const [id] = await generate("a tall tower");
+    const phone = new Bun.WebView({ width: 390, height: 800 });
+    try {
+        // WebViews share cookies: the phone is already logged in (logInView would log out first).
+        await phone.navigate(new URL("/gallery?client=*", server.url).href);
+        const render = q(`#gallery [data-render='${id}']`);
+        await waitFor(`!!${render}`, 8000, phone);
+        await phone.evaluate(`(${render}.click(), true)`);
+        const info = q("#gallery-lightbox [data-lightbox=info]");
+        await waitFor(`!!${info}`, 4000, phone);
+        await phone.evaluate(`(${info}.click(), true)`);
+        // Once the picture has loaded (its size then known), the panel starts where it ends.
+        await waitFor(
+            `(() => {
+                const panel = ${q("#gallery-lightbox [data-lightbox=panel]")};
+                const img = ${q("#gallery-lightbox img")};
+                return !!panel && img.complete && img.naturalHeight > 0
+                    && panel.getBoundingClientRect().top >= img.getBoundingClientRect().bottom - 1;
+            })()`,
+            4000,
+            phone,
+        );
+    } finally {
+        phone.close();
+    }
+}, 30_000);

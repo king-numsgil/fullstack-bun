@@ -14,6 +14,8 @@ export interface LightboxImage {
 
 /** How far a swipe goes before it changes the picture, in CSS pixels. */
 const SWIPE = 50;
+/** How far a press may move and still be a tap (a click beside the picture closes). */
+const TAP = 10;
 
 const styles = {
     root: css({
@@ -69,6 +71,10 @@ const styles = {
     stage: css({
         position: "relative",
         display: "grid",
+        // A definite cell: the picture's max-height (100%) then fits it. In an auto row, it
+        // grew past the stage and, the stage being positioned, covered the info panel on phones.
+        gridTemplateRows: "minmax(0, 1fr)",
+        gridTemplateColumns: "minmax(0, 1fr)",
         placeItems: "center",
         minHeight: "0",
         padding: "2",
@@ -111,8 +117,8 @@ const styles = {
 
 /**
  * Pictures over the whole screen, one at a time: arrows, the keyboard (Left, Right) or a
- * swipe move through `images`, Escape, the close button, the backdrop or Android's Back
- * closes it (a modal `<dialog>`, which the platform closes on Back). "Full size" opens the
+ * swipe move through `images`, Escape, the close button, a tap beside the picture or Android's
+ * Back closes it (a modal `<dialog>`, which the platform closes on Back). "Full size" opens the
  * original in a new tab. While it is open, pinch zoom is off: touches only swipe.
  *
  * Controlled: `index` is the picture shown, null closed; `onIndex` asks for another (or
@@ -174,13 +180,31 @@ export function Lightbox(props: {
             return;
         }
         start = { x: event.clientX, y: event.clientY, id: event.pointerId };
+        moved = false;
     }
+    /** Whether the last press moved (a swipe, or a drag that was not one): its click is not a tap. */
+    let moved = false;
     function onPointerUp(event: PointerEvent) {
         if (!start || start.id !== event.pointerId) return;
         const dx = event.clientX - start.x;
         const dy = event.clientY - start.y;
         start = null;
+        moved = Math.hypot(dx, dy) > TAP;
         if (Math.abs(dx) >= SWIPE && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+    }
+
+    // A tap beside the picture closes, like a click on a backdrop. The picture takes no pointer
+    // events (for swipes), so its box tells a tap on it from one beside it.
+    let picture: HTMLImageElement | undefined;
+    function onStageClick(event: MouseEvent) {
+        if (moved || event.target !== event.currentTarget || !picture) return;
+        const box = picture.getBoundingClientRect();
+        const inside =
+            event.clientX >= box.left &&
+            event.clientX <= box.right &&
+            event.clientY >= box.top &&
+            event.clientY <= box.bottom;
+        if (!inside) props.onIndex(null);
     }
 
     // Safari pinches through its own gesture events, which `touch-action` does not stop.
@@ -261,8 +285,16 @@ export function Lightbox(props: {
                                 onPointerDown={onPointerDown}
                                 onPointerUp={onPointerUp}
                                 onPointerCancel={() => (start = null)}
+                                onClick={onStageClick}
+                                data-lightbox="stage"
                             >
-                                <img class={styles.image} src={image().src} alt={image().alt} draggable={false} />
+                                <img
+                                    ref={(element) => (picture = element)}
+                                    class={styles.image}
+                                    src={image().src}
+                                    alt={image().alt}
+                                    draggable={false}
+                                />
                                 <Show when={count() > 1}>
                                     <button
                                         type="button"

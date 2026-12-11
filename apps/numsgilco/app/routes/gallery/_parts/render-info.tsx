@@ -1,10 +1,11 @@
 import { Copy, Trash2 } from "@lucide/solid";
-import { createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Errored, For, Loading, Show } from "solid-js";
 import { toast } from "@numsgil/design";
+import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { button, dialog } from "@/styled-system/recipes";
 import { rpc } from "@/app/rpc.ts";
-import type { CallWithRenders, Render } from "@/server/renders/store.ts";
+import type { GalleryCall, Generation, Render } from "@/server/renders/store.ts";
 
 const styles = {
     root: css({ display: "grid", gap: "4", fontSize: "sm" }),
@@ -35,7 +36,7 @@ const weighted = (list: unknown): string | null => {
 };
 
 /** The call's settings, as label and value, those it has. */
-function facts(call: CallWithRenders, render: Render): [string, string][] {
+function facts(call: Generation, render: Render): [string, string][] {
     const p = call.params as Record<string, unknown>;
     const upscale = p.upscale as {
         upscaler?: string;
@@ -65,15 +66,30 @@ function facts(call: CallWithRenders, render: Render): [string, string][] {
     return all.filter((fact): fact is [string, string] => fact[1] !== null && fact[1] !== "");
 }
 
+/** What a delete took away: a render's id, or a call's. */
+export interface Removed {
+    id: string;
+}
+
 /**
- * The lightbox's panel in the Gallery: what made the render shown, Copy prompt, and its two
- * deletes (this render; the whole call), each confirmed first.
+ * The lightbox's panel in the Gallery: what made the render shown (fetched when the panel
+ * opens: the grid's list has no prompts), Copy prompt, and its two deletes (this render; the
+ * whole call), each confirmed first; `onRemoved` takes what went out of the grid.
  */
-export function RenderInfo(props: { call: CallWithRenders; render: Render }) {
+export function RenderInfo(props: { call: GalleryCall; render: Render; onRemoved: (removed: Removed) => void }) {
     const d = dialog();
     let confirmBox: HTMLDialogElement | undefined;
     const [asking, setAsking] = createSignal<"render" | "call">("render");
     const others = () => props.call.renders.length;
+    const details = createLiveQuery(rpc, "renders.getCall", () => ({ id: props.call.id }));
+    // For Copy prompt: a handler must not read the live query (it throws while it refetches).
+    let prompt: string | null = null;
+    createEffect(
+        () => details().prompt,
+        (text) => {
+            prompt = text;
+        },
+    );
 
     function ask(what: "render" | "call") {
         setAsking(what);
@@ -85,17 +101,21 @@ export function RenderInfo(props: { call: CallWithRenders; render: Render }) {
 
     async function remove(answer: string) {
         if (answer !== "delete") return;
+        // Read before the call: the panel may show another render once this one is gone.
+        const id = asking() === "render" ? props.render.id : props.call.id;
         try {
-            if (asking() === "render") await rpc.api.renders.remove({ id: props.render.id });
-            else await rpc.api.renders.removeCall({ id: props.call.id });
+            if (asking() === "render") await rpc.api.renders.remove({ id });
+            else await rpc.api.renders.removeCall({ id });
+            props.onRemoved({ id });
         } catch (error) {
             toast({ message: error instanceof Error ? error.message : "Deleting failed", tone: "danger" });
         }
     }
 
     async function copyPrompt() {
+        if (prompt === null) return;
         try {
-            await navigator.clipboard.writeText(props.call.prompt);
+            await navigator.clipboard.writeText(prompt);
             toast({ message: "Prompt copied." });
         } catch {
             toast({ message: "The browser refused to copy.", tone: "warning" });
@@ -104,28 +124,32 @@ export function RenderInfo(props: { call: CallWithRenders; render: Render }) {
 
     return (
         <div class={styles.root} id="render-info">
-            <div>
-                <p class={styles.label}>Prompt</p>
-                <p class={styles.prompt} id="render-prompt">
-                    {props.call.prompt}
-                </p>
-            </div>
-            <Show when={props.call.negativePrompt}>
-                <div>
-                    <p class={styles.label}>Negative prompt</p>
-                    <p class={styles.prompt}>{props.call.negativePrompt}</p>
-                </div>
-            </Show>
-            <dl class={styles.facts}>
-                <For each={facts(props.call, props.render)}>
-                    {([label, value]) => (
-                        <>
-                            <dt>{label}</dt>
-                            <dd>{value}</dd>
-                        </>
-                    )}
-                </For>
-            </dl>
+            <Errored fallback={<p class={styles.label}>This render's details could not be loaded.</p>}>
+                <Loading fallback={<p class={styles.label}>Loading…</p>}>
+                    <div>
+                        <p class={styles.label}>Prompt</p>
+                        <p class={styles.prompt} id="render-prompt">
+                            {details().prompt}
+                        </p>
+                    </div>
+                    <Show when={details().negativePrompt}>
+                        <div>
+                            <p class={styles.label}>Negative prompt</p>
+                            <p class={styles.prompt}>{details().negativePrompt}</p>
+                        </div>
+                    </Show>
+                    <dl class={styles.facts}>
+                        <For each={facts(details(), props.render)}>
+                            {([label, value]) => (
+                                <>
+                                    <dt>{label}</dt>
+                                    <dd>{value}</dd>
+                                </>
+                            )}
+                        </For>
+                    </dl>
+                </Loading>
+            </Errored>
             <div class={styles.actions}>
                 <button type="button" class={button({ size: "sm" })} id="copy-prompt" onClick={copyPrompt}>
                     <Copy size={14} aria-hidden="true" /> Copy prompt

@@ -76,6 +76,41 @@ test("a swipe moves to the next picture; touches cannot pinch", async () => {
     await waitFor(`!(${isOpen})`, view);
 });
 
+test("a tap beside the picture closes; on it, or at the end of a swipe, it does not", async () => {
+    await open(view, 0);
+    /** A click on the stage at a point: inside or outside the picture's box. */
+    const tap = (where: "inside" | "beside") =>
+        view.evaluate(`(() => {
+            const stage = document.querySelector('#sg-lightbox [data-lightbox=stage]');
+            const box = document.querySelector('#sg-lightbox img').getBoundingClientRect();
+            const x = ${where === "inside" ? "box.left + box.width / 2" : "stage.getBoundingClientRect().left + 4"};
+            const y = box.top + box.height / 2;
+            const at = (type) => stage.dispatchEvent(new PointerEvent(type, {
+                pointerId: 9, isPrimary: true, clientX: x, clientY: y, bubbles: true }));
+            at('pointerdown');
+            at('pointerup');
+            stage.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }));
+            return true;
+        })()`);
+    await tap("inside");
+    await Bun.sleep(100);
+    expect(await view.evaluate(isOpen)).toBe(true);
+    // A swipe's click lands wherever it ends: never a close.
+    await view.evaluate(`(() => {
+        const stage = document.querySelector('#sg-lightbox [data-lightbox=stage]');
+        const at = (type, x) => stage.dispatchEvent(new PointerEvent(type, {
+            pointerId: 8, isPrimary: true, clientX: x, clientY: 400, bubbles: true }));
+        at('pointerdown', 300);
+        at('pointerup', 20);
+        stage.dispatchEvent(new MouseEvent('click', { clientX: 20, clientY: 400, bubbles: true }));
+        return true;
+    })()`);
+    await Bun.sleep(100);
+    expect(await view.evaluate(isOpen)).toBe(true);
+    await tap("beside");
+    await waitFor(`!(${isOpen})`, view);
+});
+
 test("ⓘ shows the panel beside the picture on a wide screen, under it on a phone", async () => {
     await open(view, 0);
     await view.click("#sg-lightbox [data-lightbox='info']");

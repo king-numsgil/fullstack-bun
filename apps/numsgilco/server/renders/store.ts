@@ -48,6 +48,22 @@ export interface NewRender {
 /** A call with the renders it still has. */
 export type CallWithRenders = Generation & { renders: Render[] };
 
+/**
+ * A call as the Gallery's grid lists it: no prompt or settings (`getCall` has them, for the
+ * info panel), so a page of them stays small.
+ */
+export interface GalleryCall {
+    id: Ulid;
+    clientHost: string | null;
+    createdAt: Date;
+    /** The prompt's first characters: the picture's alt text. */
+    title: string;
+    renders: Render[];
+}
+
+/** How much of the prompt a GalleryCall's title keeps. */
+const TITLE_CHARS = 80;
+
 /** Which calls `list` gives. */
 export interface ListFilter {
     /** Found in the prompt, the negative prompt or the model, ignoring case. */
@@ -58,13 +74,36 @@ export interface ListFilter {
     client?: string | undefined;
     /** Only calls older than this one (by id: ULIDs sort by time), for the next page. */
     before?: string | undefined;
+    /** Only calls newer than this one: those made since a page was listed. */
+    after?: string | undefined;
     limit: number;
 }
 
-/** The Gallery's filters, each with how many renders it holds. */
+/** The SQL condition of a filter, on `generations g` (`before` and `after` included). */
+function filtered(db: SQL, userId: number, filter: Omit<ListFilter, "limit">) {
+    const conditions = [db`g.user_id = ${userId}`, db`g.status = 'done'`];
+    if (filter.text)
+        conditions.push(
+            db`(g.prompt || ' ' || g.negative_prompt || ' ' || g.model) ilike ${`%${escapeLike(filter.text)}%`}`,
+        );
+    if (filter.date)
+        conditions.push(db`to_char(g.created_at at time zone 'UTC', 'YYYY-MM-DD') like ${`${filter.date}%`}`);
+    if (filter.client !== undefined) {
+        conditions.push(filter.client === "" ? db`g.client_host is null` : db`g.client_host = ${filter.client}`);
+    }
+    if (filter.before) conditions.push(db`g.id < ${filter.before}`);
+    if (filter.after) conditions.push(db`g.id > ${filter.after}`);
+    conditions.push(db`exists (select 1 from generation_images i where i.generation_id = g.id)`);
+    return conditions.reduce((all, condition) => db`${all} and ${condition}`);
+}
+
+/**
+ * The Gallery's filters, each with how many renders it holds. Months are counted per client
+ * (`client` as in `clients`), so the sidebar can show the months of the client chosen.
+ */
 export interface Facets {
     clients: { client: string; renders: number }[];
-    months: { month: string; renders: number }[];
+    months: { month: string; client: string; renders: number }[];
 }
 
 /** `text` as a literal in a LIKE pattern. */
@@ -182,21 +221,10 @@ export const renderStore = {
         userId: number,
         filter: ListFilter,
     ): Promise<{ total: number; older: number; calls: CallWithRenders[] }> {
-        const conditions = [db`g.user_id = ${userId}`, db`g.status = 'done'`];
-        if (filter.text)
-            conditions.push(
-                db`(g.prompt || ' ' || g.negative_prompt || ' ' || g.model) ilike ${`%${escapeLike(filter.text)}%`}`,
-            );
-        if (filter.date)
-            conditions.push(db`to_char(g.created_at at time zone 'UTC', 'YYYY-MM-DD') like ${`${filter.date}%`}`);
-        if (filter.client !== undefined) {
-            conditions.push(filter.client === "" ? db`g.client_host is null` : db`g.client_host = ${filter.client}`);
-        }
-        conditions.push(db`exists (select 1 from generation_images i where i.generation_id = g.id)`);
-        const where = conditions.reduce((all, condition) => db`${all} and ${condition}`);
         // The total counts every match; the page starts after `before`.
+        const where = filtered(db, userId, { ...filter, before: undefined, after: undefined });
         const [count] = await db<{ n: number }[]>`select count(*)::int as n from generations g where ${where}`;
-        const page = filter.before ? db`${where} and g.id < ${filter.before}` : where;
+        const page = filtered(db, userId, filter);
         const calls = await db<Generation[]>`
             select ${GENERATION(db)} from generations g where ${page} order by g.id desc limit ${filter.limit}`;
         const last = calls.at(-1);
@@ -219,16 +247,47 @@ export const renderStore = {
         };
     },
 
+    /**
+     * A page of the Gallery's grid: the caller's calls matching `filter`, newest first, as
+     * GalleryCalls. `total` counts every match, whatever `before` and `after` say.
+     */
+    async gallery(db: SQL, userId: number, filter: ListFilter): Promise<{ total: number; calls: GalleryCall[] }> {
+        const where = filtered(db, userId, { ...filter, before: undefined, after: undefined });
+        const [count] = await db<{ n: number }[]>`select count(*)::int as n from generations g where ${where}`;
+        const calls = await db<Omit<GalleryCall, "renders">[]>`
+            select g.id, g.client_host as "clientHost", g.created_at as "createdAt",
+                left(g.prompt, ${TITLE_CHARS}) as title
+            from generations g where ${filtered(db, userId, filter)} order by g.id desc limit ${filter.limit}`;
+        const ids = calls.map((call) => call.id);
+        const renders =
+            ids.length === 0
+                ? []
+                : await db<Render[]>`
+                    select ${RENDER(db)} from generation_images where generation_id in ${db(ids)}
+                    order by generation_id, position`;
+        return {
+            total: count?.n ?? 0,
+            calls: calls.map((call) => ({ ...call, renders: renders.filter((r) => r.generationId === call.id) })),
+        };
+    },
+
+    /** One of the caller's calls with its renders (the Gallery's info panel), or NOT_FOUND. */
+    async callWithRenders(db: SQL, userId: number, id: Ulid): Promise<CallWithRenders> {
+        const call = await renderStore.get(db, userId, id);
+        return { ...call, renders: await renderStore.renders(db, id) };
+    },
+
     /** What the Gallery's sidebar filters by: the caller's clients and months, with counts of renders. */
     async facets(db: SQL, userId: number): Promise<Facets> {
         const clients = await db<{ client: string; renders: number }[]>`
             select coalesce(g.client_host, '') as client, count(*)::int as renders
             from generations g join generation_images i on i.generation_id = g.id
             where g.user_id = ${userId} group by 1 order by 2 desc, 1`;
-        const months = await db<{ month: string; renders: number }[]>`
-            select to_char(g.created_at at time zone 'UTC', 'YYYY-MM') as month, count(*)::int as renders
+        const months = await db<{ month: string; client: string; renders: number }[]>`
+            select to_char(g.created_at at time zone 'UTC', 'YYYY-MM') as month,
+                coalesce(g.client_host, '') as client, count(*)::int as renders
             from generations g join generation_images i on i.generation_id = g.id
-            where g.user_id = ${userId} group by 1 order by 1 desc`;
+            where g.user_id = ${userId} group by 1, 2 order by 1 desc, 2`;
         return { clients, months };
     },
 

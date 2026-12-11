@@ -65,8 +65,11 @@ through TAMS) moves onto numsgil.co. Open:
     - **The old renders** (md-mcp's `image-gen/renders/` and `renders-oui/`, 1381 calls, 2036 images) are not
       moved yet: `bun run import-renders` is built (2026-12-10) and dry-runs clean on both folders, not run against
       production. Ids and times come from each note's `created:` (`server/renders/old-import.ts`).
-    - **The Gallery lists the newest 500 calls**, no paging. Its lightbox shows the original PNG, several MB once
-      upscaled: heavy on a phone's data (a mid-size WebP, like the thumbnail, would fix it).
+    - **The Gallery's lightbox shows the original PNG**, several MB once upscaled: heavy on a phone's data (a
+      mid-size WebP, like the thumbnail, would fix it).
+    - **A render deleted on another device stays in an open Gallery** until a reload, unless it was made after the
+      Gallery opened: older pages are fetched once, not live. Opening its ⓘ panel then says its details could not
+      be loaded.
     - **A note does not refetch when a render it shows is deleted**: notes follow their space's tag, renders their
       maker's. The placeholder shows on the next fetch.
     - **The editor knows nothing of `render:`**: no completion, no live preview (the Preview pane shows it).

@@ -90,12 +90,13 @@ something of the proxy.
   PNG pixels, since Bun.Image cannot crop); `answer.ts` what generate and get_job answer (`tool.content`);
   `embeds.ts` what a note's `![[render:<id>]]` shows (`renderShownIn` in `policies.ts`: the space owner's renders
   only), rendered by `server/markdown.ts`. Procedures in `app/routes/api/(authed)/renders/`: the four tools
-  (`generate`, `get_job`, `get_render`, `list_renders`), and the Gallery's `list`, `facets`, `remove`,
-  `removeCall` (people only: never give those a `tool`). `bun run import-renders <folder>...`
+  (`generate`, `get_job`, `get_render`, `list_renders`), and the Gallery's `list` (pages without prompts),
+  `getCall` (the ⓘ panel's), `facets`, `remove`, `removeCall` (people only: never give those a `tool`). `bun run import-renders <folder>...`
   (`scripts/import-renders.ts`, logic in `old-import.ts`) is the one-off copy of md-mcp's render notes from the
   vault: ids and times from each note's `created:`, a rerun skips calls already there (by `tams_job_id`),
   `--dry-run`; tests: `tests/old-renders-import.test.ts`. The context also
-  carries `ctx.storage`. Pages: `app/routes/gallery/` (its filters in the address, `_parts/gallery-filter.ts`);
+  carries `ctx.storage`. Pages: `app/routes/gallery/` (its filters in the address, `_parts/gallery-filter.ts`,
+  claude.ai by default; the grid's pages are fetched once each, only calls made since the first page are live);
   `note-body.tsx` opens a note's renders in the design system's `Lightbox`. Tests: `tests/renders.test.ts`,
   `tests/gallery-browser.test.ts`.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
