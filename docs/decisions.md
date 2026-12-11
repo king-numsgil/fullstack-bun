@@ -268,7 +268,8 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
   Changing a note one can read but not edit is FORBIDDEN.
 - **The server renders Markdown** with `Bun.markdown.html` and sends HTML, so readers never get the source. Raw HTML
   is escaped, link and image addresses are allow-listed (http, https, mailto), and `HTMLRewriter` turns wiki links
-  into the reader's links. (The editor started as a textarea; it is CodeMirror now, below.)
+  into the reader's links. (The editor started as a textarea; it is CodeMirror now, below.) Links to other sites
+  (`http:`, `https:`, not an attachment) open in a new tab (user, 2026-12-11); the app's own are relative and stay.
 - **Math: Temml, with Noto Sans Math.** Temml writes MathML (about 1 KB and 0.2 ms per formula, against KaTeX's 7.7 KB
   and 0.5 ms, measured with physics formulas in a spike), which browsers draw natively with a math font. Libertinus
   Math was dropped: its large delimiters did not stretch. Fontsource's CSS for the font limits it to Latin characters,

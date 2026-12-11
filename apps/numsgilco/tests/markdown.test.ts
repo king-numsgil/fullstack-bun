@@ -57,13 +57,21 @@ test("only safe addresses survive in links and images", () => {
     // Not an autolink with that scheme: plain text.
     expect(html).toContain("&lt;javascript:alert(1)&gt;");
     expect(html).not.toContain("data:");
-    expect(html).toContain('<a href="https://ok.example">y</a>');
+    expect(html).toContain('<a href="https://ok.example" target="_blank" rel="noopener">y</a>');
     expect(html).toContain('<a href="mailto:a@b.c">m</a>');
+});
+
+test("links to other sites open in a new tab; notes, the rules and relative links do not", () => {
+    const html = render("[site](https://ok.example) https://auto.example [[Known]] [rel](/spaces/1)");
+    expect(html).toContain('<a href="https://ok.example" target="_blank" rel="noopener">site</a>');
+    expect(html).toContain('<a href="https://auto.example" target="_blank" rel="noopener">');
+    expect(html).toContain('<a href="/spaces/1/notes/2" class="wikilink">Known</a>');
+    expect(html).toContain('<a href="/spaces/1">rel</a>');
 });
 
 test("math inside an attribute goes back to its TeX", () => {
     expect(render('[$a$](https://x.example "$b$")')).toBe(
-        '<p><a href="https://x.example" title="$b$"><math><mi>a</mi></math></a></p>\n',
+        '<p><a href="https://x.example" title="$b$" target="_blank" rel="noopener"><math><mi>a</mi></math></a></p>\n',
     );
 });
 

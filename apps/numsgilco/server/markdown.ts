@@ -559,6 +559,10 @@ function renderPlain(body: string, { resolve, attachments, rules, renders, value
                     element.setAttribute("class", "attachment");
                     element.setAttribute("download", file.name);
                     element.after(sizeNote(file), { html: true });
+                } else if (/^https?:/i.test(decodeEntities(href).trim())) {
+                    // Another site: a new tab, so the note stays open (the app's own links are relative).
+                    element.setAttribute("target", "_blank");
+                    element.setAttribute("rel", "noopener");
                 }
             },
         })
