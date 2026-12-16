@@ -801,8 +801,16 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   address a user saved, so one resolving to a loopback, private or link-local address is refused, checked at
   each request (not only on save), so a DNS change cannot get around it.
 - **One client, no SDK**: `fetch` to `{baseUrl}/chat/completions` with `stream: true` and a small SSE parser.
-  Models come from each provider's `/models`, cached. Z.AI's `reasoning_content` deltas show as a collapsed
+  Z.AI's `reasoning_content` deltas show as a collapsed
   thinking block.
+- **Models are added by hand** (user): only models a user added show in chats, projects and the title-model
+  picker; each is a row per provider (the same model on two providers is two rows), holding its parameters and
+  its capabilities. A provider's `/models` (which reports no capabilities, and lists hundreds on Together) only
+  fills the Add model dropdown, fetched when it opens and kept a few minutes; an id can also be typed, for models
+  a provider serves without listing. A new model starts with vision and tools off. One the provider no longer lists
+  keeps its row, marked so in the dialog.
+- **Removing a model keeps it for its chats** (user): the row stays, inactive and out of the pickers. A chat on it
+  shows a chip saying the model is no longer active, and continuing the chat asks for a new model first.
 - **Parameters layer** `model → project → chat`, each a partial object of known keys (temperature, top_p, top_k,
   min_p, max_tokens, penalties, stop, seed) plus an "extra body" passed as is for provider-specific keys. The UI
   shows the merged values and where each comes from.
