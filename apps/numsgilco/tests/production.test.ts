@@ -14,6 +14,7 @@ import { buildApp } from "@numsgil/framework/build";
 import { createSession, createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
 import { importRules } from "@/server/rules/import.ts";
 import { buildRows } from "@/server/rules/rows.ts";
+import { ulid } from "@/server/ulid.ts";
 import { expectInstallable } from "./manifest.ts";
 import { smallCodex } from "./rules-codex.ts";
 
@@ -212,6 +213,41 @@ test("the Pathfinder pages render and settle", async () => {
         [`/pathfinder/characters/${character.id}`, titled("Built wizard · numsgil.co")],
         [`/pathfinder/characters/${character.id}?tab=book`, titled("Built wizard · numsgil.co")],
         [`/pathfinder/characters/${character.id}/spells/spell:gate`, entry("spell", spell.name)],
+    ];
+    for (const [path, ready] of pages) {
+        await expectSettles(path, ready);
+    }
+}, 60_000);
+
+test("the chat pages render and settle", async () => {
+    // Written directly: the built server only reaches public providers, and nothing is sent here.
+    const db = database.db;
+    const [user] = await db<{ id: number }[]>`select id from users where username = 'production-test'`;
+    const userId = user?.id ?? 0;
+    const [providerId, modelId, projectId, chatId, messageId, replyId] = [0, 1, 2, 3, 4, 5].map(() => ulid());
+    await db`insert into chat_providers (id, user_id, name, base_url, key_cipher, key_hint)
+        values (${providerId}, ${userId}, 'Built provider', 'https://api.example.com/v1', ${new Uint8Array(40)}, 'abcd')`;
+    await db`insert into chat_models (id, user_id, provider_id, model, name)
+        values (${modelId}, ${userId}, ${providerId}, 'built/model', 'Built model')`;
+    await db`insert into chat_projects (id, user_id, name, system_prompt, model_id)
+        values (${projectId}, ${userId}, 'Built project', 'You are built.', ${modelId})`;
+    await db`insert into chats (id, user_id, project_id, model_id, title, current_leaf)
+        values (${chatId}, ${userId}, ${projectId}, ${modelId}, 'Built chat', ${replyId})`;
+    await db`insert into chat_messages (id, chat_id, parent_id, role, content)
+        values (${messageId}, ${chatId}, null, 'user', 'Hello')`;
+    await db`insert into chat_messages (id, chat_id, parent_id, role, content, steps, model_id)
+        values (${replyId}, ${chatId}, ${messageId}, 'assistant', 'Hi *there*.',
+            ${JSON.stringify([{ reasoning: "Hm.", content: "Hi *there*.", calls: [] }])}::text::jsonb, ${modelId})`;
+
+    const pages: [string, string][] = [
+        ["/chat", titled("Chat · numsgil.co")],
+        ["/chat/settings", titled("Providers and models · numsgil.co")],
+        [`/chat/projects/${projectId}`, titled("Built project · Chat · numsgil.co")],
+        [`/chat/new/${projectId}`, titled("New chat · Built project · numsgil.co")],
+        [
+            `/chat/${chatId}`,
+            `${titled("Built chat · numsgil.co")} && document.querySelector("[data-role=assistant] em") !== null`,
+        ],
     ];
     for (const [path, ready] of pages) {
         await expectSettles(path, ready);

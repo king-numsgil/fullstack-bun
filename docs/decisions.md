@@ -847,6 +847,13 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   provider and model) is asked for a title, with an optional prompt of the user's replacing the default one. Until
   then, or without a title model, or when it fails, the title is the first message's start. A title can be renamed
   by hand, which is then never replaced.
+- **The pages** (user, 2026-12-16): Chat is an area of its own (the scope menu after the Gallery), its sidebar
+  each project as a group of its chats, newest first, with a "+" for a new chat (the open chat's project open).
+  Settings are pages, not dialogs: `/chat/settings` (providers, models, the title model) and
+  `/chat/projects/<id>` (prompt, note, model, parameters, tools). In the message box, Enter sends on a desktop
+  (Shift+Enter for a new line) and is a new line on a touch screen, where the button sends; Ctrl or Cmd+Enter always
+  sends. A reply's reasoning is open while the model thinks and folds once it writes. A chat exists from its first
+  message (`/chat/new/<project>`).
 - **Every chat is in a project** (user): no chat outside one.
 - **Deleting a chat or a project asks, then it is gone** (user): no trash. A project's chats go with it, and its
   confirmation counts them; a prompt kept in a note stays with the note. Removing a provider deletes its stored

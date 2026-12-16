@@ -114,6 +114,13 @@ something of the proxy.
   live (`chats.outline`: ids, parents, status, version) and fetches a body (`chats.messages`) once per version,
   applying deltas whose `offset` matches its copy. Tests: `tests/chat.test.ts` against `tests/fake-provider.ts`
   (`startServer({ chat: { checkHost } })` lets it through on localhost); the real providers are never called.
+  The tags are in `app/chat-tags.ts` (the browser needs them; `server/chat/tags.ts` re-exports them). Pages in
+  `app/routes/chat/`: the projects (`page.tsx`), `settings/`, `projects/[projectId]/`, `new/[projectId]/` (a chat
+  exists from its first message) and `[chatId]/`; `_parts/bodies.ts` keeps the bodies and applies deltas (a gap
+  waits for a fetch, 500 ms later), `messages.tsx` draws them round by round, `composer.tsx` the message box,
+  `params-editor.tsx` one level of parameters with the levels below as placeholders. Forms seed their fields with
+  `untrack(() => props.x)`: a plain read of a pending live query while a component is built throws
+  (`PENDING_ASYNC_UNTRACKED_READ`). Tests: `tests/chat-browser.test.ts`, and the chat pages in `production.test.ts`.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session

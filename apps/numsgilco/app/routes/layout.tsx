@@ -59,6 +59,20 @@ const styles = {
     }),
     // A filter's count of renders, at the end of its line.
     facetCount: css({ marginInlineStart: "auto", color: "muted", fontSize: "xs" }),
+    // A chat project: its name and "+", then its chats.
+    group: css({ display: "grid", gap: "0.5", marginBlockStart: "2" }),
+    groupHead: css({
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: "2",
+        paddingInline: "3",
+        paddingBlock: "1",
+        cursor: "pointer",
+        fontSize: "sm",
+        fontWeight: "semibold",
+    }),
+    groupName: css({ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: "0" }),
     // Entries that hang under another (characters under Spellbooks), along a guide line.
     children: css({
         display: "grid",
@@ -70,12 +84,13 @@ const styles = {
     }),
 };
 
-type Area = "notes" | "pathfinder" | "gallery";
+type Area = "notes" | "pathfinder" | "gallery" | "chat";
 
 /** Which part of the app the page belongs to: it decides the scope and the sidebar. */
 const area = (): Area => {
     const path = location().pathname;
     if (path.startsWith("/pathfinder")) return "pathfinder";
+    if (path === "/chat" || path.startsWith("/chat/")) return "chat";
     return path === "/gallery" || path.startsWith("/gallery/") ? "gallery" : "notes";
 };
 
@@ -120,7 +135,13 @@ function ScopeMenu() {
     const m = menu();
     const openSpace = createMemo(() => spaces().find((space) => space.id === spaceIdInPath()) ?? null);
     const current = () =>
-        area() === "pathfinder" ? "Pathfinder" : area() === "gallery" ? "Gallery" : (openSpace()?.name ?? "Spaces");
+        area() === "pathfinder"
+            ? "Pathfinder"
+            : area() === "gallery"
+              ? "Gallery"
+              : area() === "chat"
+                ? "Chat"
+                : (openSpace()?.name ?? "Spaces");
     return (
         <Menu
             id="scope"
@@ -135,12 +156,15 @@ function ScopeMenu() {
                 </>
             }
         >
-            {/* Always in this order: Pathfinder, the Gallery, then the spaces. */}
+            {/* Always in this order: Pathfinder, the Gallery, Chat, then the spaces. */}
             <Link href="/pathfinder/spells" class={m.item} current={area() === "pathfinder"}>
                 Pathfinder
             </Link>
             <Link href="/gallery" class={m.item} current={area() === "gallery"}>
                 Gallery
+            </Link>
+            <Link id="scope-chat" href="/chat" class={m.item} current={area() === "chat"}>
+                Chat
             </Link>
             <hr class={m.separator} />
             <div class={`${m.heading} ${styles.spacesHead}`}>
@@ -273,6 +297,7 @@ async function suggestions(): Promise<PaletteGroup[]> {
             { href: "/pathfinder/feats", label: "Feats" },
             ...(me ? [{ href: "/pathfinder/characters", label: "Spellbooks" }] : []),
             ...(me ? [{ href: "/gallery", label: "Gallery" }] : []),
+            ...(me ? [{ href: "/chat", label: "Chat" }] : []),
             ...(me ? [{ href: "/", label: "All spaces" }] : []),
         ],
     };
@@ -449,6 +474,67 @@ function GalleryLinks() {
     );
 }
 
+/** The id of the chat or project the page shows, if any. */
+const chatPart = (kind: "chat" | "project"): string | null => {
+    const path = location().pathname;
+    const pattern = kind === "chat" ? /^\/chat\/([0-9A-Z]{26})$/ : /^\/chat\/(?:projects|new)\/([0-9A-Z]{26})/;
+    return pattern.exec(path)?.[1] ?? null;
+};
+
+/**
+ * Chat's sidebar: each project a group of its chats, newest first, with a "+" for a new chat;
+ * the open chat's project starts open.
+ */
+function ChatLinks() {
+    const sidebar = createLiveQuery(rpc, "chat.sidebar");
+    const openProject = () => {
+        const chatId = chatPart("chat");
+        return chatId ? (sidebar().chats.find((chat) => chat.id === chatId)?.projectId ?? null) : chatPart("project");
+    };
+    return (
+        <>
+            <Link href="/chat" class={navClass(location().pathname === "/chat")}>
+                Projects
+            </Link>
+            <Link href="/chat/settings" class={navClass(location().pathname === "/chat/settings")}>
+                Providers and models
+            </Link>
+            <For each={sidebar().projects} keyed={(project) => project.id}>
+                {(project) => {
+                    const chats = () => sidebar().chats.filter((chat) => chat.projectId === project().id);
+                    return (
+                        <details class={styles.group} open={openProject() === project().id} data-project={project().id}>
+                            <summary class={styles.groupHead}>
+                                <span class={styles.groupName}>{project().name}</span>
+                                <Link
+                                    href={`/chat/new/${project().id}`}
+                                    class={`${bareButton()} ${styles.add}`}
+                                    aria-label={`New chat in ${project().name}`}
+                                    title="New chat"
+                                >
+                                    <Plus size={14} aria-hidden="true" />
+                                </Link>
+                            </summary>
+                            <div class={styles.children}>
+                                <For each={chats()} keyed={(chat) => chat.id}>
+                                    {(chat) => (
+                                        <Link
+                                            href={`/chat/${chat().id}`}
+                                            class={navClass(chatPart("chat") === chat().id)}
+                                        >
+                                            {chat().title || "New chat"}
+                                        </Link>
+                                    )}
+                                </For>
+                            </div>
+                        </details>
+                    );
+                }}
+            </For>
+        </>
+    );
+}
+
 /** What the sidebar holds: the area's own content. Visitors only have Pathfinder. */
 function Sidebar() {
     const me = createLiveQuery(rpc, "auth.me");
@@ -458,7 +544,14 @@ function Sidebar() {
                 <Show
                     when={me() && area() === "notes"}
                     fallback={
-                        <Show when={me() && area() === "gallery"} fallback={<PathfinderLinks />}>
+                        <Show
+                            when={me() && area() === "gallery"}
+                            fallback={
+                                <Show when={me() && area() === "chat"} fallback={<PathfinderLinks />}>
+                                    <ChatLinks />
+                                </Show>
+                            }
+                        >
                             <GalleryLinks />
                         </Show>
                     }

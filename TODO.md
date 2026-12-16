@@ -187,9 +187,10 @@ numsgil.co". Build order:
    (`apps/testbed/tests/push.test.ts`).
 2. ~~**Server**~~ and 3. ~~**Procedures**~~: done 2026-12-16 (`server/chat/`, `app/routes/api/(authed)/chat/`,
    `createToolRunner` in the framework; `tests/chat.test.ts`, `tests/access.test.ts`).
-3. **Pages**: `app/routes/chat/` (projects and chats in the sidebar, the chat, settings), a browser test, an entry
-   in `production.test.ts`.
-4. **Deploy**: `CHAT_SECRET` in `docs/deploy/`; then the CLAUDE.md and the user's docs.
+3. ~~**Pages**~~: done 2026-12-16 (`app/routes/chat/`, `tests/chat-browser.test.ts`, `production.test.ts`).
+4. **Deploy**: `CHAT_SECRET` is in `docs/deploy/env.example`; the droplet's `/etc/numsgilco/env` needs it before
+   the deploy that runs migration 0013. Then try it against the real providers (only a fake one was ever called),
+   and remove OpenWebUI.
 
 Later or open:
 

@@ -3,6 +3,9 @@
 
 import { lazy } from "solid-js";
 import { route } from "@numsgil/framework/router";
+import chat_chatId_error from "./routes/chat/[chatId]/error.tsx";
+import chat_new_projectId_error from "./routes/chat/new/[projectId]/error.tsx";
+import chat_projects_projectId_error from "./routes/chat/projects/[projectId]/error.tsx";
 import pathfinder_characters_characterId_spells_spellId_error from "./routes/pathfinder/characters/[characterId]/spells/[spellId]/error.tsx";
 import pathfinder_characters_characterId_error from "./routes/pathfinder/characters/[characterId]/error.tsx";
 import pathfinder_feats_featId_error from "./routes/pathfinder/feats/[featId]/error.tsx";
@@ -28,6 +31,37 @@ export const routeTree = [
         children: [
             route({ path: "", fullPath: "/", component: lazy(() => import("./routes/page.tsx")) }),
             route({ path: "*", fullPath: "/*", component: lazy(() => import("./routes/[...rest]/page.tsx")) }),
+            route({
+                path: "chat",
+                fullPath: "/chat",
+                component: lazy(() => import("./routes/chat/layout.tsx")),
+                children: [
+                    route({ path: "", fullPath: "/chat", component: lazy(() => import("./routes/chat/page.tsx")) }),
+                    route({
+                        path: ":chatId",
+                        fullPath: "/chat/:chatId",
+                        component: lazy(() => import("./routes/chat/[chatId]/page.tsx")),
+                        error: chat_chatId_error,
+                    }),
+                    route({
+                        path: "new/:projectId",
+                        fullPath: "/chat/new/:projectId",
+                        component: lazy(() => import("./routes/chat/new/[projectId]/page.tsx")),
+                        error: chat_new_projectId_error,
+                    }),
+                    route({
+                        path: "projects/:projectId",
+                        fullPath: "/chat/projects/:projectId",
+                        component: lazy(() => import("./routes/chat/projects/[projectId]/page.tsx")),
+                        error: chat_projects_projectId_error,
+                    }),
+                    route({
+                        path: "settings",
+                        fullPath: "/chat/settings",
+                        component: lazy(() => import("./routes/chat/settings/page.tsx")),
+                    }),
+                ],
+            }),
             route({
                 path: "gallery",
                 fullPath: "/gallery",

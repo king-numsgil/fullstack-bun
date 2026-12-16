@@ -1,0 +1,158 @@
+// The chat's pages in a browser, against a fake provider: a new chat streams its reply in, Enter
+// sends, regenerate adds a version with ‹ n/m ›, stop keeps the text, a tool waits for Allow, an
+// inactive model is asked for only at the send, and the sidebar groups chats by project.
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
+import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
+import { createSecrets } from "@/server/chat/secrets.ts";
+import { startServer } from "../server.ts";
+import { call, fakeDiscord, logInView, signUp, type TestUser } from "./auth-helpers.ts";
+import { startFakeProvider, type FakeProvider } from "./fake-provider.ts";
+
+// Replies stream in over a few seconds; waitFor's own limit should be the one that reports.
+setDefaultTimeout(20_000);
+
+let database: TestDatabase;
+let server: ReturnType<typeof startServer>;
+let provider: FakeProvider;
+let view: Bun.WebView;
+let owner: TestUser;
+let modelId: string;
+let projectId: string;
+
+async function ok<T>(key: string, input?: unknown): Promise<T> {
+    const response = await call(server.url, owner, key, input);
+    if (response.status !== 200) throw new Error(`${key} answered ${response.status}: ${await response.text()}`);
+    return (await response.json()) as T;
+}
+
+beforeAll(async () => {
+    database = await createTestDatabase();
+    provider = startFakeProvider();
+    server = startServer({
+        port: 0,
+        db: database.db,
+        discord: fakeDiscord.login,
+        chat: { secrets: createSecrets("a test secret, long enough"), checkHost: async () => {} },
+    });
+    owner = await signUp(server.url);
+    const added = await ok<{ id: string }>("chat.providers.add", {
+        preset: null,
+        name: "Fake",
+        baseUrl: provider.url,
+        key: provider.key,
+    });
+    modelId = (await ok<{ id: string }>("chat.models.add", { providerId: added.id, model: "fake/model-a" })).id;
+    projectId = (await ok<{ id: string }>("chat.projects.add", { name: "Tavern" })).id;
+    await ok("chat.projects.update", { id: projectId, modelId, systemPrompt: "You are Oriane." });
+    view = new Bun.WebView({ width: 1280, height: 900 });
+    await logInView(view, server.url, owner, "/chat");
+}, 30_000);
+
+afterAll(async () => {
+    view.close();
+    await server.stop(true);
+    await provider.stop();
+    await database.drop();
+});
+
+async function waitFor(script: string, timeoutMs = 5000): Promise<void> {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+        if (await view.evaluate(script)) return;
+        await Bun.sleep(50);
+    }
+    const page = await view.evaluate("location.pathname");
+    const text = await view.evaluate("document.querySelector('main')?.textContent?.slice(0, 400)");
+    throw new Error(`Timed out waiting for: ${script}; at ${page}, showing: ${text}`);
+}
+
+const q = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
+const count = (selector: string) => `document.querySelectorAll(${JSON.stringify(selector)}).length`;
+const click = (selector: string) => view.evaluate(`(${q(selector)}.click(), true)`);
+const lastReply = `[...document.querySelectorAll('[data-role=assistant]')].at(-1)`;
+
+/** Types into the message box, then presses Enter (a desktop: it sends). */
+async function say(text: string) {
+    await view.click("#composer-text");
+    await view.type(text);
+    await view.press("Enter");
+}
+
+test("a new chat streams its reply in, and the sidebar lists it under its project", async () => {
+    await view.navigate(new URL(`/chat/new/${projectId}`, server.url).href);
+    await waitFor(`${q("#new-chat-model")}?.value === ${JSON.stringify(modelId)}`);
+    provider.scripts.push({ reasoning: ["Pondering"], content: ["Well ", "met, ", "traveller."], delayMs: 120 });
+    await say("Hello there");
+
+    await waitFor(`/^\\/chat\\/[0-9A-Z]{26}$/.test(location.pathname)`);
+    // Streams in as plain text, then shows the server's HTML.
+    await waitFor(`${lastReply}?.textContent.includes('Well met')`);
+    await waitFor(`${lastReply}?.dataset.status === 'done' && !!${lastReply}.querySelector('p')`);
+    expect(await view.evaluate(`${lastReply}.textContent.includes('traveller.')`)).toBe(true);
+    // Its reasoning folded once the answer came.
+    expect(await view.evaluate(`${lastReply}.querySelector('[data-reasoning]').open`)).toBe(false);
+    expect(await view.evaluate(`${q("[data-role=user]")}.textContent.includes('Hello there')`)).toBe(true);
+    expect(await view.evaluate(`${q("#scope-name")}.textContent`)).toBe("Chat");
+    await waitFor(
+        `${q(`[data-project="${projectId}"]`)}?.open && ${q(`[data-project="${projectId}"]`)}.textContent.includes('Hello there')`,
+    );
+});
+
+test("regenerate adds a version beside the reply; the arrows go between them", async () => {
+    provider.scripts.push({ content: ["Second take."] });
+    await view.evaluate(`(${lastReply}.querySelector('[aria-label=Regenerate]').click(), true)`);
+    await waitFor(`${lastReply}?.textContent.includes('Second take.') && ${lastReply}.dataset.status === 'done'`);
+    expect(await view.evaluate(`${lastReply}.querySelector('[data-siblings]').textContent`)).toContain("2/2");
+    await view.evaluate(`(${lastReply}.querySelector('[aria-label="Previous version"]').click(), true)`);
+    await waitFor(`${lastReply}?.textContent.includes('traveller.')`);
+    expect(await view.evaluate(`${lastReply}.querySelector('[data-siblings]').textContent`)).toContain("1/2");
+});
+
+test("Stop ends a reply and keeps its text", async () => {
+    provider.scripts.push({ content: ["one ", "two ", "three ", "four ", "five ", "six"], delayMs: 400 });
+    await say("Count slowly");
+    await waitFor(`!!${q("#composer-stop")}`);
+    await waitFor(`${lastReply}?.textContent.includes('one')`);
+    await click("#composer-stop");
+    await waitFor(`${lastReply}?.dataset.status === 'stopped'`);
+    expect(await view.evaluate(`${lastReply}.textContent.includes('six')`)).toBe(false);
+    await waitFor(`!!${q("#composer-send")}`);
+});
+
+test("a tool set to ask waits for Allow, then the turn goes on", async () => {
+    await ok("chat.models.update", { id: modelId, tools: true });
+    await ok("chat.projects.update", { id: projectId, tools: { list_directory: "ask" } });
+    provider.scripts.push(
+        { calls: [{ name: "list_directory", arguments: '{"path":"/"}' }] },
+        { content: ["You have no spaces yet."] },
+    );
+    await say("What do I have?");
+    await waitFor(`${lastReply}?.dataset.status === 'awaiting_approval'`);
+    await waitFor(`!!${lastReply}.querySelector('[data-approval=pending] button')`);
+    await view.evaluate(`(${lastReply}.querySelector('[data-approval=pending] button').click(), true)`);
+    await waitFor(
+        `${lastReply}?.dataset.status === 'done' && ${lastReply}.textContent.includes('You have no spaces yet.')`,
+    );
+    expect(await view.evaluate(`${lastReply}.querySelector('[data-call]').dataset.approval`)).toBe("allowed");
+    await ok("chat.projects.update", { id: projectId, tools: {} });
+});
+
+test("an old chat on an inactive model opens quietly; the picker comes at the send", async () => {
+    const other = await ok<{ id: string }>("chat.models.add", {
+        providerId: (await ok<{ providers: { id: string }[] }>("chat.setup")).providers[0]?.id,
+        model: "fake/model-b",
+    });
+    await ok("chat.models.remove", { id: modelId });
+    await view.evaluate("location.reload(), true");
+    await waitFor(`!!${q("#chat-model-inactive")}`);
+    // Reading: no dialog.
+    expect(await view.evaluate(`!!document.querySelector('dialog:modal')`)).toBe(false);
+
+    await say("Still there?");
+    await waitFor(`${q("#pick-model")}?.matches(':modal')`);
+    await click(`#pick-model [data-model="${other.id}"]`);
+    await waitFor(`${lastReply}?.textContent.includes('Echo: Still there?') && ${lastReply}.dataset.status === 'done'`);
+    expect(provider.requests.at(-1)?.model).toBe("fake/model-b");
+    await waitFor(`!${q("#chat-model-inactive")}`);
+    expect(await view.evaluate(`${count("#messages [data-message]")}`)).toBeGreaterThan(4);
+});

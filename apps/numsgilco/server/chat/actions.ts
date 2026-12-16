@@ -13,7 +13,15 @@ import { fallbackTitle, projectPrompt, wireMessages } from "./runtime.ts";
 import { keyHint } from "./secrets.ts";
 import type { ChatServices } from "./services.ts";
 import { chatStore } from "./store.ts";
-import type { ChatModel, ChatOutline, ChatProvider, ChatSettings, ChatSummary, MessageBody } from "./types.ts";
+import type {
+    ChatModel,
+    ChatOutline,
+    ChatProject,
+    ChatProvider,
+    ChatSettings,
+    ChatSummary,
+    MessageBody,
+} from "./types.ts";
 
 export { ulidSchema };
 export const nameSchema = z.string().trim().min(1).max(200);
@@ -47,6 +55,11 @@ export interface ChatSetup {
     canStoreKeys: boolean;
 }
 
+/** A project for its page: its linked note named, or "missing" when it cannot be read. */
+export type ProjectDetail = ChatProject & {
+    note: { id: string; title: string; spaceId: string; spaceName: string } | "missing" | null;
+};
+
 /** The sidebar: projects, and every chat by last change. */
 export interface ChatSidebar {
     projects: { id: string; name: string }[];
@@ -74,6 +87,23 @@ export const chatActions = {
             projects: projects.map((project) => ({ id: project.id, name: project.name })),
             chats: await chatStore.chats(db, user.id),
         };
+    },
+
+    /** A project, with its linked note's title and space when the user can read it. */
+    async project(db: SQL, user: SessionUser, id: string): Promise<ProjectDetail> {
+        const project = await chatStore.project(db, user.id, id);
+        if (!project.noteId) return { ...project, note: null };
+        try {
+            const source = await notes.source(db, user, project.noteId);
+            const [space] = await db<{ name: string }[]>`select name from spaces where id = ${source.spaceId}`;
+            return {
+                ...project,
+                note: { id: source.id, title: source.title, spaceId: source.spaceId, spaceName: space?.name ?? "" },
+            };
+        } catch (error) {
+            if (error instanceof RpcError) return { ...project, note: "missing" };
+            throw error;
+        }
     },
 
     // ----- Providers -----
