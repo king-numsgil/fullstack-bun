@@ -5,6 +5,7 @@ import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { button, field } from "@/styled-system/recipes";
 import type { Params } from "@/server/chat/params.ts";
+import { REASONING_EFFORTS, type ReasoningEffort } from "@/app/chat-params.ts";
 
 /** The numeric parameters, in the order shown. */
 const NUMBERS = [
@@ -22,7 +23,9 @@ const NUMBERS = [
 type NumberKey = (typeof NUMBERS)[number]["key"];
 
 /** A value set below this level, and which level set it. */
-export type Inherited = Partial<Record<NumberKey | "stop", { value: string; from: string }>>;
+export type Inherited = Partial<Record<NumberKey | "stop" | "reasoning_effort", { value: string; from: string }>>;
+
+const isEffort = (value: string): value is ReasoningEffort => (REASONING_EFFORTS as readonly string[]).includes(value);
 
 const styles = {
     form: css({ display: "grid", gap: "4" }),
@@ -38,8 +41,9 @@ const styles = {
 };
 
 /** What was typed, as a level's parameters; an error message when it is not. */
-function readForm(numbers: Record<string, string>, stop: string, extra: string): Params | string {
+function readForm(numbers: Record<string, string>, effort: string, stop: string, extra: string): Params | string {
     const params: Params = {};
+    if (isEffort(effort)) params.reasoning_effort = effort;
     for (const { key, label } of NUMBERS) {
         const text = (numbers[key] ?? "").trim();
         if (text === "") continue;
@@ -83,6 +87,7 @@ export function ParamsEditor(props: {
         NUMBERS.map(({ key }) => [key, value[key] === undefined ? "" : String(value[key])]),
     );
     const [numbers, setNumbers] = createSignal<Record<string, string>>(initial);
+    const [effort, setEffort] = createSignal<string>(value.reasoning_effort ?? "");
     const [stop, setStop] = createSignal((value.stop ?? []).join("\n"));
     const [extra, setExtra] = createSignal(value.extra ? JSON.stringify(value.extra, null, 2) : "");
     const [error, setError] = createSignal<string | null>(null);
@@ -92,7 +97,7 @@ export function ParamsEditor(props: {
     async function save(event: SubmitEvent) {
         event.preventDefault();
         setSaved(false);
-        const params = readForm(numbers(), stop(), extra());
+        const params = readForm(numbers(), effort(), stop(), extra());
         if (typeof params === "string") {
             setError(params);
             return;
@@ -133,6 +138,34 @@ export function ParamsEditor(props: {
                         );
                     }}
                 </For>
+                <label class={f.root}>
+                    <span class={f.label}>Reasoning effort</span>
+                    <select
+                        {...noAutofill}
+                        name="reasoning_effort"
+                        value={effort()}
+                        onChange={(event) => setEffort(event.currentTarget.value)}
+                    >
+                        <option value="" selected={effort() === ""}>
+                            {props.inherited?.reasoning_effort
+                                ? `${props.inherited.reasoning_effort.value} (inherited)`
+                                : "Not sent"}
+                        </option>
+                        <For each={REASONING_EFFORTS}>
+                            {(level) => (
+                                <option value={level} selected={effort() === level}>
+                                    {level}
+                                </option>
+                            )}
+                        </For>
+                    </select>
+                    <Show
+                        when={props.inherited?.reasoning_effort}
+                        fallback={<span class={styles.from}>GLM-5.3 and 5.4: low, high or max</span>}
+                    >
+                        {(from) => <span class={styles.from}>{from().from}</span>}
+                    </Show>
+                </label>
             </div>
             <label class={f.root}>
                 <span class={f.label}>Stop sequences, one per line</span>
@@ -179,6 +212,9 @@ export function inheritedFrom(levels: { name: string; params: Params }[]): Inher
             if (value !== undefined) inherited[key] = { value: String(value), from: `from the ${level.name}` };
         }
         if (level.params.stop) inherited.stop = { value: level.params.stop.join("\n"), from: `from the ${level.name}` };
+        if (level.params.reasoning_effort) {
+            inherited.reasoning_effort = { value: level.params.reasoning_effort, from: `from the ${level.name}` };
+        }
     }
     return inherited;
 }

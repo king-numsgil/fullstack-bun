@@ -198,14 +198,20 @@ test("a chat starts with its first message, streams its reply and keeps it", asy
 
 test("parameters layer model → project → chat; the reply keeps what was sent", async () => {
     const { model, project } = await setUp();
-    await ok(owner, "chat.models.update", { id: model.id, params: { temperature: 0.5, top_p: 0.9 } });
+    await ok(owner, "chat.models.update", {
+        id: model.id,
+        params: { temperature: 0.5, top_p: 0.9, reasoning_effort: "max" },
+    });
     await ok(owner, "chat.projects.update", {
         id: project.id,
         params: { temperature: 0.8, extra: { thinking: { type: "enabled" } } },
     });
     const first = await start(project.id, model.id, "one");
     await settled(first.chatId, first.replyId);
-    await ok(owner, "chat.chats.update", { id: first.chatId, params: { top_p: 0.5, max_tokens: 100 } });
+    await ok(owner, "chat.chats.update", {
+        id: first.chatId,
+        params: { top_p: 0.5, max_tokens: 100, reasoning_effort: "low" },
+    });
     const second = await ok<{ replyId: string }>(owner, "chat.chats.send", {
         id: first.chatId,
         parentId: first.replyId,
@@ -216,14 +222,20 @@ test("parameters layer model → project → chat; the reply keeps what was sent
         temperature: 0.8,
         top_p: 0.5,
         max_tokens: 100,
+        reasoning_effort: "low",
         thinking: { type: "enabled" },
     });
     expect(reply.params).toEqual({
         temperature: 0.8,
         top_p: 0.5,
         max_tokens: 100,
+        reasoning_effort: "low",
         extra: { thinking: { type: "enabled" } },
     });
+    // A value no provider names is refused.
+    expect(
+        (await refused(owner, "chat.chats.update", { id: first.chatId, params: { reasoning_effort: "extreme" } })).code,
+    ).toBe("INVALID_INPUT");
     // The second turn carries the first.
     expect(provider.requests.at(-1)?.messages).toEqual([
         { role: "system", content: "You are Oriane." },

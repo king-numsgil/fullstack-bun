@@ -2,6 +2,7 @@
 // level winning key by key. `extra` is sent as is, merged into the request's body, for what a
 // provider has of its own (Z.AI's `thinking`).
 import * as z from "zod";
+import { REASONING_EFFORTS } from "@/app/chat-params.ts";
 
 /** One level's parameters: what it sets, nothing for what it leaves to the level before. */
 export const paramsSchema = z
@@ -16,6 +17,8 @@ export const paramsSchema = z
         repetition_penalty: z.number().min(0).max(5).optional(),
         seed: z.number().int().optional(),
         stop: z.array(z.string().min(1).max(100)).max(8).optional(),
+        /** How hard a reasoning model thinks; each model takes some of these (GLM-5.3+: low, high, max). */
+        reasoning_effort: z.enum(REASONING_EFFORTS).optional(),
         /** Sent as is, beside the rest of the body. */
         extra: z.record(z.string(), z.unknown()).optional(),
     })
