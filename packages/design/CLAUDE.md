@@ -90,6 +90,8 @@ height: 512, scale: size / 512 }`. A WebView ignores tiny window sizes and canno
 - `menu`'s `item` is for links and `<button>`s alike, so it starts with `all: "unset"` and hides `::before` /
   `::after` itself. The palette's input is `type="text"`: in a `type="search"`, the first Escape clears the text
   instead of closing the dialog.
+- A document-wide `keydown` listener must not trust `event.key`: Chrome sends a keydown without one when a
+  `<datalist>` suggestion (or autofill) is picked, which crashed the palette's Ctrl+K handler.
 - `AppShell` keeps the drawer's state in its module (a page holds one shell), so `revealSidebar()` can open it from
   anywhere; it does nothing while the menu button is hidden (from `md`).
 - `clip-path` (the buttons' cut corner) clips outlines too: focus rings on clipped elements use a negative

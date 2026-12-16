@@ -156,7 +156,10 @@ export function CommandPalette(props: {
     }
 
     function onShortcut(event: KeyboardEvent) {
-        if (event.key.toLowerCase() === "k" && (event.ctrlKey || event.metaKey) && !event.altKey) {
+        // `key` is missing, whatever its type says, on the keydown Chrome sends when a
+        // suggestion of an input's <datalist> (or autofill) is picked.
+        const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
+        if (key === "k" && (event.ctrlKey || event.metaKey) && !event.altKey) {
             event.preventDefault();
             open();
         }

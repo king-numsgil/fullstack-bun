@@ -374,7 +374,9 @@ export function NoteEditor(props: {
             }}
             onKeyDown={(event) => {
                 // Ctrl+S / Cmd+S saves and keeps the editor open, from anywhere in the form.
-                if (event.key.toLowerCase() === "s" && (event.ctrlKey || event.metaKey)) {
+                // `key` is missing on the keydown Chrome sends when autofill or a <datalist> fills a field.
+                const key = typeof event.key === "string" ? event.key.toLowerCase() : "";
+                if (key === "s" && (event.ctrlKey || event.metaKey)) {
                     event.preventDefault();
                     if (form?.reportValidity()) void save(true);
                 }
