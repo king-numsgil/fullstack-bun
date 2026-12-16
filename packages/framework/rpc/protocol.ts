@@ -15,7 +15,9 @@ export type ClientMessage =
 export type ServerMessage =
     | { t: "result"; id: number; ok: true; data: SerovalJSON; tags: string[] }
     | { t: "result"; id: number; ok: false; error: RpcErrorPayload }
-    | { t: "invalidate"; tags: string[] };
+    | { t: "invalidate"; tags: string[] }
+    /** Data the server pushed on a tag (`push()`), to the sockets that hear its invalidations. */
+    | { t: "push"; tag: string; data: SerovalJSON };
 
 /** The Bun pub/sub topic a socket joins to hear about invalidations of `tag`. */
 export const topicFor = (tag: string) => `rpc:tag:${tag}`;

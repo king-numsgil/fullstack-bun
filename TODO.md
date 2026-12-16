@@ -183,7 +183,8 @@ spellbook import. Left:
 Planned 2026-12-16, to replace the user's OpenWebUI; the design is in `docs/decisions.md`, "LLM chat in
 numsgil.co". Build order:
 
-1. **Framework**: pushing a payload to a socket group (Bun's `ws.publish`, over `socketGroups`), with a testbed test.
+1. ~~**Framework**: pushing data to sockets~~: done 2026-12-16, `push(tag, data)` and `onPush`
+   (`apps/testbed/tests/push.test.ts`).
 2. **Server**: migration `0013_chat.sql` (providers, models' parameters and capabilities, projects with their tool
    settings, chats, messages as a tree with `steps`, the user's title settings), key encryption (`CHAT_SECRET`),
    the provider client (SSE parser, the address check, reasoning and tool-call deltas) with a fake provider for

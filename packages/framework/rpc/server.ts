@@ -63,13 +63,18 @@ type MethodRoutes<Ctx> = { GET: RouteHandler<Ctx>; POST: RouteHandler<Ctx> };
 /**
  * Serves your procedures from `Bun.serve`, over HTTP and over one WebSocket at once.
  *
- * Returns four things:
+ * Returns five things:
  * - `routes`: spread into `Bun.serve`'s routes. One route per procedure, following
  *   the tree (`todos.add` at `/api/todos/add`), a JSON 404 for unknown procedures
  *   under `/api/`, and the WebSocket endpoint (`/_rpc`). Your own routes still take
  *   precedence.
  * - `websocket`: pass as `Bun.serve`'s `websocket` option.
  * - `invalidate(tags)`: announce a change yourself, for example from a webhook route.
+ * - `push(tag, data)`: send data (any seroval value) to the sockets that hear the tag's
+ *   invalidations, for what changes too often to refetch (a reply streaming in). Clients
+ *   read it with `onPush`. Nothing is kept: a socket subscribed later, or reconnecting,
+ *   gets only what is pushed from then on, so pair it with a live query that returns
+ *   the state so far.
  * - `disconnect(group)`: close every socket `socketGroups` put in that group.
  *
  * Live queries: a socket hears about a tag only after running a live query (`live` in
@@ -118,6 +123,15 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
             const message: ServerMessage = { t: "invalidate", tags: [tag] };
             server.publish(topicFor(tag), JSON.stringify(message));
         }
+    }
+
+    /** Send data to every socket subscribed to the tag, the same ones its invalidations reach. */
+    function push(tag: string, data: unknown): void {
+        if (!server) {
+            return;
+        }
+        const message: ServerMessage = { t: "push", tag, data: encode(data) };
+        server.publish(topicFor(tag), JSON.stringify(message));
     }
 
     async function execute(procedure: AnyProcedure, ctx: Ctx, input: unknown, call: CallInfo) {
@@ -276,5 +290,5 @@ export function createRpcServer<R extends ProcedureTree, Ctx>(options: RpcServer
         },
     };
 
-    return { routes, websocket, invalidate, disconnect };
+    return { routes, websocket, invalidate, push, disconnect };
 }

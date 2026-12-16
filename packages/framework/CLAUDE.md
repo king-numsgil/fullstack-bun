@@ -70,7 +70,8 @@ assets.ts               importedFile: serves a file server code imported (a mani
 - **Middleware**: builders (`createProcedures<Ctx>()`) only carry types; `guard()` and `createRpcServer`'s
   `ProcedureTreeFor<Ctx>` check that each procedure gets the context it expects. `chain()` has typed overloads.
 - **Invalidation** lives in the server core and goes through Bun pub/sub. Clients only send `unsub`; there is no
-  `sub`.
+  `sub`. `push(tag, data)` publishes on the same topic, so it reaches exactly the sockets that hear the tag's
+  invalidations; the client sends `unsub` for a tag only once neither an invalidation nor a push listener needs it.
 - **Local Postgres** (dev and tests): binaries from `@embedded-postgres/<platform>` (optional dependencies, one per
   platform; the `embedded-postgres` package itself is never used), cluster in `.data/postgres`, port 55432,
   `fsync=off`, started and stopped with `pg_ctl` and reused when already running (a reused one keeps the settings it

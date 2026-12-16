@@ -827,10 +827,12 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   status (`streaming | awaiting_approval | done | error | stopped`) it was made with.
 - **Generation is a server job, streamed over the socket** (user, over an SSE route per request and polling saved
   rows): `send` / `regenerate` write the rows, start the job and return; the job streams from the provider, pushes
-  deltas to the chat's socket group (`chat:<id>`) and saves the text about every second and at the end. Closing the
-  tab loses nothing, and another device can watch. Stop aborts the job; a restart marks unfinished messages
-  `stopped` and keeps their text (no resuming a stream). It needs one framework addition: pushing a payload to a
-  socket group. Live queries would have refetched the whole message at each chunk.
+  deltas on the chat's tag (`chat:<id>`) and saves the text about every second and at the end. Closing the tab
+  loses nothing, and another device can watch. Stop aborts the job; a restart marks unfinished messages `stopped`
+  and keeps their text (no resuming a stream). Live queries would have refetched the whole message at each chunk.
+  The framework's `push(tag, data)` (built 2026-12-16) publishes on the tag's topic rather than to a socket group:
+  a socket hears a chat's deltas only after its live query on the chat succeeded, so reading them takes the same
+  rights as reading the chat, with no rule of their own.
 - **A message shows as plain text while it streams**, then as the server's Markdown HTML once done: no Markdown
   parser in the browser bundle.
 - **Titles are generated from the first turn** (user): once the first reply is done, a per-user "title model" (a

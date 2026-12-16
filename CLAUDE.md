@@ -161,6 +161,9 @@ bunfig.toml               The framework's dev plugins (server-only, solid) and t
   the dev plugin rejects it, and the build fails if a browser chunk contains it. `import type` is always fine.
 - **Invalidation** is tag-based: after any mutation (either transport), its tags are published, and
   `createLiveQuery` refetches with Solid's `refresh()`.
+- **Pushing data**: `rpc.push(tag, data)` (from `createRpcServer`) sends any seroval value to the sockets that hear
+  the tag, read with `rpc.onPush(tag, listener)` in the browser; for what changes too often to refetch (a streaming
+  reply). Same rights as the tag's invalidations, nothing kept: keep a live query on the tag beside it.
 - **Live subscriptions are server-side**: a live call (`{ live: true }`, sent by `createLiveQuery`) that succeeds
   subscribes its socket to the result's tags. Tags functions get `(input, result, ctx)`: scope tags per user where
   data is private (`todos:owner:<id>`, `todos:all` for admins).

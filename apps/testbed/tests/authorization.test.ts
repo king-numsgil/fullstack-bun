@@ -51,7 +51,7 @@ async function socketAs(user: TestUser | null) {
         const message: ServerMessage = JSON.parse(String(event.data));
         if (message.t === "invalidate") {
             heard.push(...message.tags);
-        } else {
+        } else if (message.t === "result") {
             waiting.get(message.id)?.(message);
         }
     });

@@ -61,6 +61,13 @@ export interface RpcClient<R> {
      */
     onInvalidate(tags: readonly string[], listener: () => void): () => void;
     /**
+     * Runs `listener` with each value the server pushes on the tag (`push(tag, data)`).
+     * Returns an unsubscribe. Like `onInvalidate` it only listens: data arrives once a
+     * live query returned the tag on this connection, so keep one running beside it (the
+     * query also gives the state from before you started listening, and after a reconnect).
+     */
+    onPush(tag: string, listener: (data: unknown) => void): () => void;
+    /**
      * Closes the WebSocket and opens a new one right away. The server builds a socket's
      * context when it opens, so call this after the session changes (login, logout):
      * calls from then on run as the new user, and every live query refetches. A call
@@ -115,6 +122,7 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
     const pending = new Map<number, Pending>();
     const outbox: { id?: number; text: string }[] = [];
     const listeners = new Map<string, Set<() => void>>();
+    const pushListeners = new Map<string, Set<(data: unknown) => void>>();
     /** Every live listener, tagged or not: all of them refetch after a reconnect. */
     const live = new Set<() => void>();
     let socket: WebSocket | null = null;
@@ -195,6 +203,16 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
                 }
                 return;
             }
+            if (message.t === "push") {
+                const set = pushListeners.get(message.tag);
+                if (set) {
+                    const data = decode(message.data);
+                    for (const listener of set) {
+                        listener(data);
+                    }
+                }
+                return;
+            }
             const entry = pending.get(message.id);
             if (!entry) {
                 return;
@@ -267,11 +285,34 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
                 const set = listeners.get(tag);
                 if (set?.delete(listener) && set.size === 0) {
                     listeners.delete(tag);
-                    removed.push(tag);
+                    if (!pushListeners.has(tag)) {
+                        removed.push(tag);
+                    }
                 }
             }
             if (removed.length > 0) {
                 send({ t: "unsub", tags: removed });
+            }
+        };
+    }
+
+    function onPush(tag: string, listener: (data: unknown) => void): () => void {
+        // Wrapped, so the same function listening twice unsubscribes once each time.
+        const entry = (data: unknown) => listener(data);
+        let set = pushListeners.get(tag);
+        if (!set) {
+            set = new Set();
+            pushListeners.set(tag, set);
+        }
+        set.add(entry);
+        return () => {
+            const current = pushListeners.get(tag);
+            if (current?.delete(entry) && current.size === 0) {
+                pushListeners.delete(tag);
+                // The server keeps the socket subscribed while a live query still needs the tag.
+                if (!listeners.has(tag)) {
+                    send({ t: "unsub", tags: [tag] });
+                }
             }
         };
     }
@@ -302,6 +343,7 @@ export function createRpcClient<R>(options: RpcClientOptions = {}): RpcClient<R>
         api: api as Api<R>,
         call: call as RpcClient<R>["call"],
         onInvalidate,
+        onPush,
         reconnect() {
             if (closed || !socket || socket.readyState === WebSocket.CLOSED) {
                 return;
