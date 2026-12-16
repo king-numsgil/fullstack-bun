@@ -1,5 +1,5 @@
 import { Title } from "@solidjs/meta";
-import { ArrowLeft, Link2, MessageSquarePlus, Unlink } from "@lucide/solid";
+import { Link2, MessageSquarePlus, Unlink } from "@lucide/solid";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
 import { noAutofill } from "@numsgil/design";
 import type { RouteProps } from "@numsgil/framework/router";
@@ -16,7 +16,6 @@ import { attempt, ErrorLine, messageOf, modelLabel } from "../../_parts/ui.tsx";
 
 const styles = {
     page: css({ display: "grid", gap: "6", maxWidth: "[56rem]" }),
-    back: css({ display: "inline-flex", alignItems: "center", gap: "1", color: "muted", fontSize: "sm" }),
     head: css({ display: "flex", alignItems: "end", justifyContent: "space-between", gap: "3", flexWrap: "wrap" }),
     section: css({ display: "grid", gap: "3" }),
     heading: css({ textStyle: "heading", margin: "0" }),
@@ -269,7 +268,7 @@ function DeleteProject(props: { project: ProjectDetail }) {
                             onClick={() =>
                                 void attempt(setError, async () => {
                                     await rpc.api.chat.projects.remove({ id: props.project.id });
-                                    navigate("/chat", { replace: true });
+                                    navigate("/chat/settings", { replace: true });
                                 })
                             }
                         >
@@ -292,9 +291,6 @@ function ProjectSettings(props: { project: ProjectDetail; setup: ChatSetup }) {
     const model = () => props.setup.models.find((each) => each.id === props.project.modelId) ?? null;
     return (
         <section class={styles.page}>
-            <Link href="/chat" class={styles.back}>
-                <ArrowLeft size={14} aria-hidden="true" /> Chat
-            </Link>
             <div class={styles.head}>
                 <label class={`${f.root} ${styles.grow}`}>
                     <span class={f.label}>Project</span>

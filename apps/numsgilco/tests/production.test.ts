@@ -240,7 +240,6 @@ test("the chat pages render and settle", async () => {
             ${JSON.stringify([{ reasoning: "Hm.", content: "Hi *there*.", calls: [] }])}::text::jsonb, ${modelId})`;
 
     const pages: [string, string][] = [
-        ["/chat", titled("Chat · numsgil.co")],
         ["/chat/settings", titled("Providers and models · numsgil.co")],
         [`/chat/projects/${projectId}`, titled("Built project · Chat · numsgil.co")],
         [`/chat/new/${projectId}`, titled("New chat · Built project · numsgil.co")],

@@ -36,7 +36,6 @@ export const routeTree = [
                 fullPath: "/chat",
                 component: lazy(() => import("./routes/chat/layout.tsx")),
                 children: [
-                    route({ path: "", fullPath: "/chat", component: lazy(() => import("./routes/chat/page.tsx")) }),
                     route({
                         path: ":chatId",
                         fullPath: "/chat/:chatId",

@@ -1,5 +1,5 @@
 import { Title } from "@solidjs/meta";
-import { ArrowLeft, KeyRound, Plus, Trash2 } from "@lucide/solid";
+import { KeyRound, Plus, Trash2 } from "@lucide/solid";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
 import { noAutofill } from "@numsgil/design";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
@@ -8,7 +8,6 @@ import { button, field, panel, tag } from "@/styled-system/recipes";
 import type { ChatSetup } from "@/server/chat/actions.ts";
 import type { PresetId } from "@/server/chat/provider.ts";
 import type { ChatModel, ChatProvider } from "@/server/chat/types.ts";
-import { Link } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { Modal } from "../../_parts/modal.tsx";
 import { ParamsEditor } from "../_parts/params-editor.tsx";
@@ -16,7 +15,6 @@ import { attempt, ErrorLine, messageOf, modelLabel } from "../_parts/ui.tsx";
 
 const styles = {
     page: css({ display: "grid", gap: "6", maxWidth: "[56rem]" }),
-    back: css({ display: "inline-flex", alignItems: "center", gap: "1", color: "muted", fontSize: "sm" }),
     title: css({ margin: "0" }),
     section: css({ display: "grid", gap: "3" }),
     heading: css({ textStyle: "heading", margin: "0" }),
@@ -468,10 +466,10 @@ function Settings(props: { setup: ChatSetup }) {
     return (
         <section class={styles.page}>
             <Title>Providers and models · numsgil.co</Title>
-            <Link href="/chat" class={styles.back}>
-                <ArrowLeft size={14} aria-hidden="true" /> Chat
-            </Link>
             <h2 class={styles.title}>Providers and models</h2>
+            <p class={styles.hint}>
+                Projects and their chats are in the sidebar: the + beside Projects makes a new one.
+            </p>
             <Show when={!setup().canStoreKeys}>
                 <p class={styles.hint}>This server has no CHAT_SECRET: it cannot keep provider keys yet.</p>
             </Show>

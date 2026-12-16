@@ -45,7 +45,7 @@ beforeAll(async () => {
     projectId = (await ok<{ id: string }>("chat.projects.add", { name: "Tavern" })).id;
     await ok("chat.projects.update", { id: projectId, modelId, systemPrompt: "You are Oriane." });
     view = new Bun.WebView({ width: 1280, height: 900 });
-    await logInView(view, server.url, owner, "/chat");
+    await logInView(view, server.url, owner, "/chat/settings");
 }, 30_000);
 
 afterAll(async () => {
@@ -177,4 +177,22 @@ test("an old chat on an inactive model opens quietly; the picker comes at the se
     expect(provider.requests.at(-1)?.model).toBe("fake/model-b");
     await waitFor(`!${q("#chat-model-inactive")}`);
     expect(await view.evaluate(`${count("#messages [data-message]")}`)).toBeGreaterThan(4);
+});
+
+test("the sidebar's + makes a project and opens its settings; a project's name opens them too", async () => {
+    await click("#sidebar-new-project");
+    await waitFor(`${q("#project-dialog")}?.matches(':modal')`);
+    await view.evaluate(
+        `(() => { const i = ${q("#project-new")}; i.value = "Library"; i.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`,
+    );
+    await click("#project-create");
+    await waitFor(
+        `location.pathname.startsWith('/chat/projects/') && document.title === 'Library · Chat · numsgil.co'`,
+    );
+    const created = String(await view.evaluate("location.pathname.split('/').pop()"));
+    await waitFor(`!!${q(`[data-project="${created}"]`)}`);
+
+    // The other project's name, in its group's head, goes to its settings.
+    await click(`[data-project="${projectId}"] summary a[href="/chat/projects/${projectId}"]`);
+    await waitFor(`location.pathname === '/chat/projects/${projectId}'`);
 });

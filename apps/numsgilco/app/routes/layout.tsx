@@ -1,4 +1,4 @@
-import { ChevronDown, CircleUser, LogIn, LogOut, Plus } from "@lucide/solid";
+import { ChevronDown, CircleUser, LogIn, LogOut, MessageSquarePlus, Plus } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
 import { createMemo, Errored, For, Loading, Show, type Element as SolidElement } from "solid-js";
 import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle, Toaster } from "@numsgil/design";
@@ -11,6 +11,7 @@ import { Link, location, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
 import { galleryFilter, galleryHref, sameFilter, shownFilter, type ShownFilter } from "./_parts/gallery-filter.ts";
 import { NewSpaceDialog, openNewSpace } from "./_parts/new-space.tsx";
+import { NewProjectDialog, openNewProject } from "./_parts/new-project.tsx";
 import { SpaceNotes } from "./_parts/space-notes.tsx";
 
 const styles = {
@@ -72,7 +73,25 @@ const styles = {
         fontSize: "sm",
         fontWeight: "semibold",
     }),
-    groupName: css({ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: "0" }),
+    groupName: css({
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+        minWidth: "0",
+        color: "fg",
+        textDecoration: "none",
+        _hover: { textDecoration: "underline" },
+        "&[aria-current=page]": { color: "accent" },
+    }),
+    newChat: css({ flexShrink: "0" }),
+    separator: css({
+        borderWidth: "[0]",
+        borderTopWidth: "thin",
+        borderTopStyle: "solid",
+        borderTopColor: "line",
+        marginBlock: "2",
+        width: "full",
+    }),
     // Entries that hang under another (characters under Spellbooks), along a guide line.
     children: css({
         display: "grid",
@@ -90,7 +109,7 @@ type Area = "notes" | "pathfinder" | "gallery" | "chat";
 const area = (): Area => {
     const path = location().pathname;
     if (path.startsWith("/pathfinder")) return "pathfinder";
-    if (path === "/chat" || path.startsWith("/chat/")) return "chat";
+    if (path.startsWith("/chat/")) return "chat";
     return path === "/gallery" || path.startsWith("/gallery/") ? "gallery" : "notes";
 };
 
@@ -163,7 +182,7 @@ function ScopeMenu() {
             <Link href="/gallery" class={m.item} current={area() === "gallery"}>
                 Gallery
             </Link>
-            <Link id="scope-chat" href="/chat" class={m.item} current={area() === "chat"}>
+            <Link id="scope-chat" href="/chat/settings" class={m.item} current={area() === "chat"}>
                 Chat
             </Link>
             <hr class={m.separator} />
@@ -297,7 +316,7 @@ async function suggestions(): Promise<PaletteGroup[]> {
             { href: "/pathfinder/feats", label: "Feats" },
             ...(me ? [{ href: "/pathfinder/characters", label: "Spellbooks" }] : []),
             ...(me ? [{ href: "/gallery", label: "Gallery" }] : []),
-            ...(me ? [{ href: "/chat", label: "Chat" }] : []),
+            ...(me ? [{ href: "/chat/settings", label: "Chat" }] : []),
             ...(me ? [{ href: "/", label: "All spaces" }] : []),
         ],
     };
@@ -482,8 +501,9 @@ const chatPart = (kind: "chat" | "project"): string | null => {
 };
 
 /**
- * Chat's sidebar: each project a group of its chats, newest first, with a "+" for a new chat;
- * the open chat's project starts open.
+ * Chat's sidebar: Providers and models, then the projects, each a group of its chats newest
+ * first. A project's name opens its settings, its bubble a new chat; the "+" by the heading a
+ * new project. The open chat's project starts open.
  */
 function ChatLinks() {
     const sidebar = createLiveQuery(rpc, "chat.sidebar");
@@ -493,26 +513,44 @@ function ChatLinks() {
     };
     return (
         <>
-            <Link href="/chat" class={navClass(location().pathname === "/chat")}>
-                Projects
-            </Link>
             <Link href="/chat/settings" class={navClass(location().pathname === "/chat/settings")}>
                 Providers and models
             </Link>
+            <hr class={styles.separator} />
+            <div class={`${styles.heading} ${styles.spacesHead}`}>
+                Projects
+                <button
+                    id="sidebar-new-project"
+                    type="button"
+                    class={`${bareButton()} ${styles.add}`}
+                    aria-label="New project"
+                    title="New project"
+                    onClick={openNewProject}
+                >
+                    <Plus size={14} aria-hidden="true" />
+                </button>
+            </div>
+            <NewProjectDialog />
             <For each={sidebar().projects} keyed={(project) => project.id}>
                 {(project) => {
                     const chats = () => sidebar().chats.filter((chat) => chat.projectId === project().id);
                     return (
                         <details class={styles.group} open={openProject() === project().id} data-project={project().id}>
                             <summary class={styles.groupHead}>
-                                <span class={styles.groupName}>{project().name}</span>
+                                <Link
+                                    href={`/chat/projects/${project().id}`}
+                                    class={styles.groupName}
+                                    current={location().pathname === `/chat/projects/${project().id}`}
+                                >
+                                    {project().name}
+                                </Link>
                                 <Link
                                     href={`/chat/new/${project().id}`}
-                                    class={`${bareButton()} ${styles.add}`}
+                                    class={`${button({ tone: "ghost", size: "icon" })} ${styles.newChat}`}
                                     aria-label={`New chat in ${project().name}`}
                                     title="New chat"
                                 >
-                                    <Plus size={14} aria-hidden="true" />
+                                    <MessageSquarePlus size={16} aria-hidden="true" />
                                 </Link>
                             </summary>
                             <div class={styles.children}>

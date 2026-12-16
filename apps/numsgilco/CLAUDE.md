@@ -115,8 +115,9 @@ something of the proxy.
   applying deltas whose `offset` matches its copy. Tests: `tests/chat.test.ts` against `tests/fake-provider.ts`
   (`startServer({ chat: { checkHost } })` lets it through on localhost); the real providers are never called.
   The tags are in `app/chat-tags.ts` (the browser needs them; `server/chat/tags.ts` re-exports them). Pages in
-  `app/routes/chat/`: the projects (`page.tsx`), `settings/`, `projects/[projectId]/`, `new/[projectId]/` (a chat
-  exists from its first message) and `[chatId]/`; `_parts/bodies.ts` keeps the bodies and applies deltas (a gap
+  `app/routes/chat/`: `settings/` (Chat's first page; there is no `/chat`), `projects/[projectId]/`,
+  `new/[projectId]/` (a chat exists from its first message) and `[chatId]/`; the sidebar is `ChatLinks` in
+  `app/routes/layout.tsx`, its "New project" dialog `app/routes/_parts/new-project.tsx`; `_parts/bodies.ts` keeps the bodies and applies deltas (a gap
   waits for a fetch, 500 ms later), `messages.tsx` draws them round by round, `composer.tsx` the message box,
   `params-editor.tsx` one level of parameters with the levels below as placeholders. Forms seed their fields with
   `untrack(() => props.x)`: a plain read of a pending live query while a component is built throws
