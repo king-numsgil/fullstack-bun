@@ -809,7 +809,11 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   a provider serves without listing. A new model starts with vision and tools off. One the provider no longer lists
   keeps its row, marked so in the dialog.
 - **Removing a model keeps it for its chats** (user): the row stays, inactive and out of the pickers. A chat on it
-  shows a chip saying the model is no longer active, and continuing the chat asks for a new model first.
+  shows a chip saying the model is no longer active, and continuing the chat asks for a new model first. Only at
+  that moment (user): opening, reading and copying from an old chat shows the chip and nothing else, no modal or
+  prompt; the picker opens when a turn is sent (a message, a regenerate, an edit that sends). A project whose
+  default model was removed shows the same chip, and a new chat in it asks for a model the same way, on its first
+  send. A removed title model leaves titles to the fallback (the first message's start), as when none is set.
 - **Parameters layer** `model → project → chat`, each a partial object of known keys (temperature, top_p, top_k,
   min_p, max_tokens, penalties, stop, seed) plus an "extra body" passed as is for provider-specific keys. The UI
   shows the merged values and where each comes from.
