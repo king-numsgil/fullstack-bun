@@ -102,6 +102,18 @@ something of the proxy.
   claude.ai by default; the grid's pages are fetched once each, only calls made since the first page are live);
   `note-body.tsx` opens a note's renders in the design system's `Lightbox`. Tests: `tests/renders.test.ts`,
   `tests/gallery-browser.test.ts`.
+- `server/chat/`: the LLM chat (`docs/decisions.md`, "LLM chat in numsgil.co"), every row its user's own.
+  `provider.ts` speaks to OpenAI-compatible providers with plain `fetch` (the presets, `/models`, streamed
+  `/chat/completions` read as server-sent events, `publicHostsOnly`: HTTPS and public addresses, checked at each
+  request); `secrets.ts` seals keys (AES-GCM under `CHAT_SECRET`; the browser sees the last 4 characters);
+  `params.ts` the parameters layered model → project → chat; `store.ts` the rows (migration 0013); `runtime.ts`
+  the job that owns each reply: rounds of streaming (deltas pushed on `chatTag`, saved every second), tool calls
+  through the framework's `createToolRunner` as the chat's user, a pause for approval (`awaiting_approval`, which
+  survives a restart; a restart stops replies left streaming), then the title; `actions.ts` what the procedures
+  in `app/routes/api/(authed)/chat/` do (never a `tool`); `services.ts` `ctx.chats`. The page keeps the outline
+  live (`chats.outline`: ids, parents, status, version) and fetches a body (`chats.messages`) once per version,
+  applying deltas whose `offset` matches its copy. Tests: `tests/chat.test.ts` against `tests/fake-provider.ts`
+  (`startServer({ chat: { checkHost } })` lets it through on localhost); the real providers are never called.
 - `server/notes.ts`, `server/spaces.ts`: the stores the procedures in `app/routes/api/(authed)/` call.
 - **Deleting a space** is the one destructive act with no procedure, on purpose: only people may do it, never an MCP
   client. `DELETE /delete-space/<id>` is a plain route in `server.ts` (like uploads: origin check, the session

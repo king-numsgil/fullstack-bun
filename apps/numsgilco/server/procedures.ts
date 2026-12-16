@@ -1,5 +1,6 @@
 import type { SQL } from "bun";
 import { createProcedures, readSession, sessionToken, type McpCall, type SessionUser } from "@numsgil/framework/server";
+import type { ChatServices } from "./chat/services.ts";
 import type { Renders } from "./renders/jobs.ts";
 import type { Storage } from "./storage.ts";
 
@@ -22,6 +23,8 @@ export interface AppContext {
     renders: Renders | null;
     /** Where stored files are (the bucket); null when the server has none. */
     storage: Storage | null;
+    /** The LLM chat: replies streaming, providers' model lists, provider keys. */
+    chats: ChatServices;
 }
 
 /** The context below `app/routes/api/(authed)/`, whose middleware refuses calls without a user. */
@@ -39,7 +42,7 @@ export async function createContext(request: Request, services: Services): Promi
 }
 
 /** What the server gives every context, whoever calls. */
-export type Services = Pick<AppContext, "db" | "renders" | "storage">;
+export type Services = Pick<AppContext, "db" | "renders" | "storage" | "chats">;
 
 /**
  * The app's builders: procedure files in app/routes/api/ export a `query` or `mutation`,

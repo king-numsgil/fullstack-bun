@@ -93,8 +93,11 @@ export interface CallInfo {
     /** Dotted, as the client names it: "todos.add". */
     key: string;
     kind: ProcedureKind;
-    /** "mcp": called as a tool, through `createMcpServer`. */
-    transport: "http" | "socket" | "mcp";
+    /**
+     * "mcp": called as a tool, through `createMcpServer`. "tool": called as a tool by the
+     * app's own code, through `createToolRunner` (a model the server talks to itself).
+     */
+    transport: "http" | "socket" | "mcp" | "tool";
 }
 
 declare const resultBrand: unique symbol;

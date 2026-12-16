@@ -1,10 +1,13 @@
 // Who sees and changes what in a space: owner, editor, reader and outsider, over HTTP.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
+import { createSecrets } from "@/server/chat/secrets.ts";
 import { startServer } from "../server.ts";
 import { call, fakeDiscord, signUp, type TestUser } from "./auth-helpers.ts";
+import { startFakeProvider } from "./fake-provider.ts";
 
 let database: TestDatabase;
+const provider = startFakeProvider();
 let server: ReturnType<typeof startServer>;
 /** Owner of the space. */
 let owner: TestUser;
@@ -65,7 +68,12 @@ const visibleTitles = async (user: TestUser) =>
 
 beforeAll(async () => {
     database = await createTestDatabase();
-    server = startServer({ port: 0, db: database.db, discord: fakeDiscord.login });
+    server = startServer({
+        port: 0,
+        db: database.db,
+        discord: fakeDiscord.login,
+        chat: { secrets: createSecrets("a test secret, long enough"), checkHost: async () => {} },
+    });
     [owner, editor, reader, other, outsider] = await Promise.all([
         signUp(server.url),
         signUp(server.url),
@@ -96,7 +104,44 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await server.stop(true);
+    await provider.stop();
     await database.drop();
+});
+
+test("a chat project's note is its prompt only while its user may read it", async () => {
+    const added = await as<{ id: string }>(reader, "chat.providers.add", {
+        preset: null,
+        baseUrl: provider.url,
+        key: provider.key,
+    });
+    const model = await as<{ id: string }>(reader, "chat.models.add", { providerId: added.id, model: "fake/model-a" });
+    const project = await as<{ id: string }>(reader, "chat.projects.add", { name: "Spy" });
+    const systemPrompt = async (noteId: string) => {
+        await as(reader, "chat.projects.update", { id: project.id, systemPrompt: "Fallback.", noteId });
+        const { chatId, replyId } = await as<{ chatId: string; replyId: string }>(reader, "chat.chats.start", {
+            projectId: project.id,
+            modelId: model.id,
+            content: "Hi",
+        });
+        for (let tries = 0; ; tries++) {
+            const outline = await as<{ messages: { id: string; status: string }[]; promptNote: string }>(
+                reader,
+                "chat.chats.outline",
+                { id: chatId },
+            );
+            if (outline.messages.some((message) => message.id === replyId && message.status === "done")) {
+                const sent = provider.requests.at(-1)?.messages as { content: string }[];
+                return { prompt: sent[0]?.content, promptNote: outline.promptNote };
+            }
+            if (tries > 200) throw new Error("The reply never finished");
+            await Bun.sleep(20);
+        }
+    };
+    // Shared with the reader: the note's text.
+    expect(await systemPrompt(ids.Handout ?? "")).toMatchObject({ promptNote: "used" });
+    expect((await systemPrompt(ids.Handout ?? "")).prompt).toContain("For the players.");
+    // Hidden from them: the project's own text, and nothing of the note.
+    expect(await systemPrompt(ids["Secret plot"] ?? "")).toEqual({ prompt: "Fallback.", promptNote: "missing" });
 });
 
 test("visitors and outsiders cannot open the space or its notes", async () => {

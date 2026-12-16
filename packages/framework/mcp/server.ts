@@ -389,6 +389,69 @@ export function createMcpServer<R extends ProcedureTree, Ctx, Session>(options: 
     return { routes: { [path]: handle }, tools, resumeTasks };
 }
 
+export interface ToolRunnerOptions<R extends ProcedureTree, Ctx> {
+    /** The procedure tree, as for `createRpcServer`: those with a `tool` are the tools. */
+    procedures: R & ProcedureTreeFor<Ctx>;
+    /** Announces a mutation's tags: the RPC server's `invalidate`, so live queries refetch. */
+    invalidate?: (tags: readonly string[]) => void;
+    /** Give the model unexpected error messages. Default: not in production. */
+    exposeInternalErrors?: boolean;
+}
+
+/** A tool call's answer, as `createToolRunner`'s `call` gives it. */
+export interface ToolAnswer {
+    /** The blocks the MCP server would answer with (`tool.content`, else `tool.text`). */
+    content: ToolContent[];
+    /** A refusal or a failure: `content` is its message, for the model to read. */
+    isError: boolean;
+    /** The procedure's own result, before `tool.content` or `tool.text` (undefined on failure). */
+    data: unknown;
+}
+
+/**
+ * The same tools `createMcpServer` serves, for the app's own code to call: for a model the
+ * server talks to itself (a chat with tools), rather than one connecting over MCP. `tools`
+ * lists them (name, description, input as JSON Schema, annotations); `call(name, ctx, args)`
+ * runs one with the context you give it, through the same middleware, validation and
+ * handler as every transport (`transport: "tool"`), then announces a mutation's tags.
+ * Failures come back as `isError` answers, as over MCP; an unknown name is one too.
+ *
+ * @example
+ * const runner = createToolRunner({ procedures, invalidate: rpc.invalidate });
+ * const answer = await runner.call("read_file", ctx, { path: "/Notes/Start.md" });
+ */
+export function createToolRunner<R extends ProcedureTree, Ctx>(options: ToolRunnerOptions<R, Ctx>) {
+    const exposeInternal = options.exposeInternalErrors ?? process.env.NODE_ENV !== "production";
+    const entries = toolEntries(options.procedures);
+    const byName = new Map(entries.map((entry) => [entry.tool.name, entry]));
+    return {
+        tools: entries.map((entry) => entry.tool),
+        async call(name: string, ctx: Ctx, args: unknown): Promise<ToolAnswer> {
+            const entry = byName.get(name);
+            if (!entry) {
+                return { content: [{ type: "text", text: `No tool named "${name}"` }], isError: true, data: undefined };
+            }
+            const info: CallInfo = { key: entry.key, kind: entry.procedure.kind, transport: "tool" };
+            try {
+                const result = await runProcedure(entry.procedure, ctx, args, info);
+                if (entry.procedure.kind === "mutation") {
+                    options.invalidate?.(result.tags);
+                }
+                return { content: entry.content(result.data), isError: false, data: result.data };
+            } catch (error) {
+                if (!(error instanceof RpcError)) {
+                    console.error(`Tool ${name} failed:`, error);
+                }
+                return {
+                    content: [{ type: "text", text: errorText(toPayload(error, exposeInternal)) }],
+                    isError: true,
+                    data: undefined,
+                };
+            }
+        },
+    };
+}
+
 /** The tools of a procedure tree, checked: names unique and valid, inputs objects with a JSON Schema. */
 function toolEntries(tree: ProcedureTree): Entry[] {
     const entries: Entry[] = [];

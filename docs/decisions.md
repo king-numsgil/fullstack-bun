@@ -833,8 +833,16 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   The framework's `push(tag, data)` (built 2026-12-16) publishes on the tag's topic rather than to a socket group:
   a socket hears a chat's deltas only after its live query on the chat succeeded, so reading them takes the same
   rights as reading the chat, with no rule of their own.
+- **An open chat keeps its outline live, and fetches each message once per version** (user, over refetching the
+  whole chat at each change: a 300-turn RP chat with GLM's reasoning is 2 to 3 MB of JSON). `chats.outline` is the
+  tree (ids, parents, status, a version bumped by every change to a message, about 30 KB at 300 messages);
+  `chats.messages` gives bodies by id. A streamed delta carries its round, field and offset: a page whose copy is
+  not at that offset fetches the body again.
 - **A message shows as plain text while it streams**, then as the server's Markdown HTML once done: no Markdown
   parser in the browser bundle.
+- **Images from tools go back by address**: a step keeps the renders' ids and addresses, and a model with vision
+  gets each render's public URL as an image part. `get_render`'s tiles therefore do not reach a chat's model (it
+  gets the whole render): a chat never stores pixels.
 - **Titles are generated from the first turn** (user): once the first reply is done, a per-user "title model" (a
   provider and model) is asked for a title, with an optional prompt of the user's replacing the default one. Until
   then, or without a title model, or when it fails, the title is the first message's start. A title can be renamed
@@ -853,8 +861,8 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
 - **The app's MCP tools, from the start** (user): only what `/mcp` serves, the notes' file tools and image
   generation, offered as OpenAI `tools` and called in process through the same core as `/mcp` (a framework export
   over `runProcedure` and the tools' JSON Schemas), as the chat's user, so middleware and `notesVisibleTo` apply.
-  The job loops until the model answers without calling one, under a cap on rounds; `generate` simply waits in
-  the job (no 230 s limit here).
+  The job loops until the model answers without calling one, at most 20 rounds a turn (`MAX_ROUNDS`, picked when
+  building). `generate` waits as it does outside an MCP task (200 s, then the call's id for `get_job`).
 - **Tools are set per project only** (user, over `model → project → chat` and a chat narrowing them): each tool is
   off, on, or ask first, so an RP project has none and an image project has `generate` and reading on, writing on
   ask first. The model's `tools` flag is a ceiling: without it, no tools whatever the project says. Asking pauses

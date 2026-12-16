@@ -185,22 +185,20 @@ numsgil.co". Build order:
 
 1. ~~**Framework**: pushing data to sockets~~: done 2026-12-16, `push(tag, data)` and `onPush`
    (`apps/testbed/tests/push.test.ts`).
-2. **Server**: migration `0013_chat.sql` (providers, models' parameters and capabilities, projects with their tool
-   settings, chats, messages as a tree with `steps`, the user's title settings), key encryption (`CHAT_SECRET`),
-   the provider client (SSE parser, the address check, reasoning and tool-call deltas) with a fake provider for
-   tests, the generation job with its tool loop and approval pause, title generation. In the framework: running a
-   tool in process (over `runProcedure`) and listing the tools' JSON Schemas.
-3. **Procedures**: providers, models, projects, chats and messages (send, regenerate, edit, switch sibling, stop,
-   approve or refuse a call, rename, delete, export), with access tests (owner only; a linked note and the tools
-   through `notesVisibleTo`).
-4. **Pages**: `app/routes/chat/` (projects and chats in the sidebar, the chat, settings), a browser test, an entry
+2. ~~**Server**~~ and 3. ~~**Procedures**~~: done 2026-12-16 (`server/chat/`, `app/routes/api/(authed)/chat/`,
+   `createToolRunner` in the framework; `tests/chat.test.ts`, `tests/access.test.ts`).
+3. **Pages**: `app/routes/chat/` (projects and chats in the sidebar, the chat, settings), a browser test, an entry
    in `production.test.ts`.
-5. **Deploy**: `CHAT_SECRET` in `docs/deploy/`; then the CLAUDE.md and the user's docs.
+4. **Deploy**: `CHAT_SECRET` in `docs/deploy/`; then the CLAUDE.md and the user's docs.
 
 Later or open:
 
 - **Whether Together and DigitalOcean accept `reasoning_content`** in sent messages (only Z.AI's docs were read).
-- **The cap on tool rounds per turn**: a number to pick when building.
+- **A provider that stalls mid-stream** is waited on until Stop: there is a timeout for the answer to start
+  (2 minutes), none between chunks.
+- **`generate` in a chat waits 200 s** (its wait outside an MCP task), then answers with the call's id for `get_job`:
+  fine for most renders; a chat could wait longer.
+- **Removing a chat or a project while a reply streams** lets the job run on to its end, saving nowhere.
 - **Searching chats.**
 
 ### Sending email through FastMail (hypothetical)

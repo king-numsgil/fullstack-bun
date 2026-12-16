@@ -8,6 +8,7 @@ import {
     createOAuthServer,
     createOriginCheck,
     createRpcServer,
+    createToolRunner,
     deleteExpiredSessions,
     deleteExpiredTasks,
     withCacheHeaders,
@@ -15,6 +16,9 @@ import {
     type OAuthServerOptions,
 } from "@numsgil/framework/server";
 import { procedures } from "./server/api.gen.ts";
+import type { HostCheck } from "./server/chat/provider.ts";
+import { secretsFromEnv, type Secrets } from "./server/chat/secrets.ts";
+import { createChatServices } from "./server/chat/services.ts";
 import { files, readUpload } from "./server/files.ts";
 import { FS_INSTRUCTIONS } from "./server/fs/tool.ts";
 import { spaceTag, userRendersTag, userSpacesTag } from "./server/policies.ts";
@@ -47,6 +51,11 @@ export interface ServerOptions {
     tams?: Tams | null;
     /** Between two looks at a TAMS job (default 3 s): tests make it short. */
     tamsPollMs?: number;
+    /**
+     * The LLM chat. `secrets` default: from CHAT_SECRET (none: provider keys cannot be kept);
+     * `checkHost` default: public HTTPS hosts only (tests allow their fake provider).
+     */
+    chat?: { secrets?: Secrets | null; checkHost?: HostCheck };
 }
 
 const isProduction = process.env.NODE_ENV === "production";
@@ -111,7 +120,28 @@ export function startServer(options: ServerOptions) {
                   onChange: (userId) => invalidate([userRendersTag(userId)]),
               })
             : null;
-    const services: Services = { db: options.db, storage, renders };
+    // Set below too: the chat streams through the RPC server's pushes.
+    let push: (tag: string, data: unknown) => void = () => {};
+    // The chat calls the same tools as /mcp, as the chat's user (no grant, no session).
+    const toolRunner = createToolRunner({ procedures, invalidate: (tags) => invalidate(tags) });
+    const chats = createChatServices({
+        db: options.db,
+        secrets: options.chat?.secrets === undefined ? secretsFromEnv() : options.chat.secrets,
+        checkHost: options.chat?.checkHost,
+        push: (tag, data) => push(tag, data),
+        invalidate: (tags) => invalidate(tags),
+        tools: {
+            list: toolRunner.tools.map((tool) => ({
+                name: tool.name,
+                description: tool.description ?? "",
+                inputSchema: tool.inputSchema,
+                readOnly: tool.annotations?.readOnlyHint === true,
+            })),
+            call: (name, user, args) =>
+                toolRunner.call(name, { id: crypto.randomUUID(), ...services, user, sessionId: null }, args),
+        },
+    });
+    const services: Services = { db: options.db, storage, renders, chats };
     // One RPC instance per server, so it publishes invalidations through that server.
     const rpc = createRpcServer({
         procedures,
@@ -120,6 +150,7 @@ export function startServer(options: ServerOptions) {
         socketGroups,
     });
     invalidate = rpc.invalidate;
+    push = rpc.push;
     const onSessionEnded = (sessionId: string) => rpc.disconnect(`session:${sessionId}`);
     // Discord is the only way in: the password routes do not exist, logout stays.
     const auth = createAuthRoutes({ db: options.db, onSessionEnded, passwords: false });
@@ -158,6 +189,8 @@ export function startServer(options: ServerOptions) {
     mcp.resumeTasks().catch((error: unknown) => console.error("Resuming MCP tasks failed:", error));
     // So do the renders it left working, MCP task or not.
     renders?.resume().catch((error: unknown) => console.error("Resuming renders failed:", error));
+    // Chat replies it left streaming stop, keeping their text (waiting for approval, they wait on).
+    chats.runtime.resume().catch((error: unknown) => console.error("Stopping leftover chat replies failed:", error));
     const sameOrigin = createOriginCheck();
     // Where the page checks that the CDN answers when this server does not (app/connection.ts).
     const probe = healthProbe(storage);

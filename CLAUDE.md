@@ -64,7 +64,8 @@ docs/, TODO.md        Decisions and open work, for the whole repo
     | `/server`                                   | server  | createRpcServer, createProcedures, guard, chain,    |
     |                                             |         | createAuthRoutes, sessions, limiter, cache headers, |
     |                                             |         | createOriginCheck (for an app's own routes),        |
-    |                                             |         | createOAuthServer, createMcpServer, importedFile    |
+    |                                             |         | createOAuthServer, createMcpServer, importedFile,   |
+    |                                             |         | createToolRunner, isPrivateAddress                  |
     | `/db`, `/testing`                           | server  | migrate, dev database, setRole; test databases and  |
     |                                             |         | the WebSocket wire format                           |
     | `/routes`, `/build`, `/plugins/*`           | tooling | generator, build, Bun plugins                       |
@@ -209,7 +210,9 @@ rpc.invalidate })` serves them at `/mcp` (SDK `createMcpHandler`: protocol 2026-
   `tasks/get`, past Claude's 230 s limit on a call. Tasks are rows of `mcp_tasks`; `mcp.resumeTasks()` at startup
   runs again, as their owner (`oauth.restoreSession`), those a previous process left working, with the state their
   handler saved (`ctx.mcp.saveState`, read back as `ctx.mcp.state`); `tool.task: { resume: false }` fails them
-  instead. `deleteExpiredTasks(db)` runs daily. The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
+  instead. `deleteExpiredTasks(db)` runs daily. `createToolRunner({ procedures, invalidate })` gives the same tools
+  to the app's own code (`tools`, and `call(name, ctx, args)` with a context it builds, `transport: "tool"`), for a
+  model the server talks to itself (numsgil.co's chat). The input schema goes out as JSON Schema (Standard JSON Schema, zod 4), so
   `.describe()` every field. Setup mistakes (duplicate names, non-object inputs) throw at startup. Tests get tokens
   from `grantAccessToken` (`/testing`) and use `@modelcontextprotocol/client`, pinned to `2026-07-28`.
 - **Authorization**: `(authed)/(admin)/_middleware.ts` (an `authed.middleware`) requires `role === "admin"`; the

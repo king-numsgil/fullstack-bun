@@ -15,6 +15,34 @@ import authed_characters_rest_procedure from "@/app/routes/api/(authed)/characte
 import authed_characters_spells_remove_procedure from "@/app/routes/api/(authed)/characters/spells/remove.ts";
 import authed_characters_spells_set_procedure from "@/app/routes/api/(authed)/characters/spells/set.ts";
 import authed_characters_update_procedure from "@/app/routes/api/(authed)/characters/update.ts";
+import authed_chat_chats_answer_procedure from "@/app/routes/api/(authed)/chat/chats/answer.ts";
+import authed_chat_chats_edit_procedure from "@/app/routes/api/(authed)/chat/chats/edit.ts";
+import authed_chat_chats_export_procedure from "@/app/routes/api/(authed)/chat/chats/export.ts";
+import authed_chat_chats_messages_procedure from "@/app/routes/api/(authed)/chat/chats/messages.ts";
+import authed_chat_chats_outline_procedure from "@/app/routes/api/(authed)/chat/chats/outline.ts";
+import authed_chat_chats_regenerate_procedure from "@/app/routes/api/(authed)/chat/chats/regenerate.ts";
+import authed_chat_chats_remove_procedure from "@/app/routes/api/(authed)/chat/chats/remove.ts";
+import authed_chat_chats_resend_procedure from "@/app/routes/api/(authed)/chat/chats/resend.ts";
+import authed_chat_chats_select_procedure from "@/app/routes/api/(authed)/chat/chats/select.ts";
+import authed_chat_chats_send_procedure from "@/app/routes/api/(authed)/chat/chats/send.ts";
+import authed_chat_chats_start_procedure from "@/app/routes/api/(authed)/chat/chats/start.ts";
+import authed_chat_chats_stop_procedure from "@/app/routes/api/(authed)/chat/chats/stop.ts";
+import authed_chat_chats_update_procedure from "@/app/routes/api/(authed)/chat/chats/update.ts";
+import authed_chat_models_add_procedure from "@/app/routes/api/(authed)/chat/models/add.ts";
+import authed_chat_models_remove_procedure from "@/app/routes/api/(authed)/chat/models/remove.ts";
+import authed_chat_models_update_procedure from "@/app/routes/api/(authed)/chat/models/update.ts";
+import authed_chat_projects_add_procedure from "@/app/routes/api/(authed)/chat/projects/add.ts";
+import authed_chat_projects_deletion_procedure from "@/app/routes/api/(authed)/chat/projects/deletion.ts";
+import authed_chat_projects_get_procedure from "@/app/routes/api/(authed)/chat/projects/get.ts";
+import authed_chat_projects_remove_procedure from "@/app/routes/api/(authed)/chat/projects/remove.ts";
+import authed_chat_projects_update_procedure from "@/app/routes/api/(authed)/chat/projects/update.ts";
+import authed_chat_providers_add_procedure from "@/app/routes/api/(authed)/chat/providers/add.ts";
+import authed_chat_providers_listed_procedure from "@/app/routes/api/(authed)/chat/providers/listed.ts";
+import authed_chat_providers_remove_procedure from "@/app/routes/api/(authed)/chat/providers/remove.ts";
+import authed_chat_providers_update_procedure from "@/app/routes/api/(authed)/chat/providers/update.ts";
+import authed_chat_setup_procedure from "@/app/routes/api/(authed)/chat/setup.ts";
+import authed_chat_sidebar_procedure from "@/app/routes/api/(authed)/chat/sidebar.ts";
+import authed_chat_updateSettings_procedure from "@/app/routes/api/(authed)/chat/updateSettings.ts";
 import authed_fs_delete_file_procedure from "@/app/routes/api/(authed)/fs/delete_file.ts";
 import authed_fs_directory_tree_procedure from "@/app/routes/api/(authed)/fs/directory_tree.ts";
 import authed_fs_edit_file_procedure from "@/app/routes/api/(authed)/fs/edit_file.ts";
@@ -93,6 +121,44 @@ export const procedures = {
             set: guard(authed_middleware, authed_characters_spells_set_procedure),
         },
         update: guard(authed_middleware, authed_characters_update_procedure),
+    },
+    chat: {
+        chats: {
+            answer: guard(authed_middleware, authed_chat_chats_answer_procedure),
+            edit: guard(authed_middleware, authed_chat_chats_edit_procedure),
+            export: guard(authed_middleware, authed_chat_chats_export_procedure),
+            messages: guard(authed_middleware, authed_chat_chats_messages_procedure),
+            outline: guard(authed_middleware, authed_chat_chats_outline_procedure),
+            regenerate: guard(authed_middleware, authed_chat_chats_regenerate_procedure),
+            remove: guard(authed_middleware, authed_chat_chats_remove_procedure),
+            resend: guard(authed_middleware, authed_chat_chats_resend_procedure),
+            select: guard(authed_middleware, authed_chat_chats_select_procedure),
+            send: guard(authed_middleware, authed_chat_chats_send_procedure),
+            start: guard(authed_middleware, authed_chat_chats_start_procedure),
+            stop: guard(authed_middleware, authed_chat_chats_stop_procedure),
+            update: guard(authed_middleware, authed_chat_chats_update_procedure),
+        },
+        models: {
+            add: guard(authed_middleware, authed_chat_models_add_procedure),
+            remove: guard(authed_middleware, authed_chat_models_remove_procedure),
+            update: guard(authed_middleware, authed_chat_models_update_procedure),
+        },
+        projects: {
+            add: guard(authed_middleware, authed_chat_projects_add_procedure),
+            deletion: guard(authed_middleware, authed_chat_projects_deletion_procedure),
+            get: guard(authed_middleware, authed_chat_projects_get_procedure),
+            remove: guard(authed_middleware, authed_chat_projects_remove_procedure),
+            update: guard(authed_middleware, authed_chat_projects_update_procedure),
+        },
+        providers: {
+            add: guard(authed_middleware, authed_chat_providers_add_procedure),
+            listed: guard(authed_middleware, authed_chat_providers_listed_procedure),
+            remove: guard(authed_middleware, authed_chat_providers_remove_procedure),
+            update: guard(authed_middleware, authed_chat_providers_update_procedure),
+        },
+        setup: guard(authed_middleware, authed_chat_setup_procedure),
+        sidebar: guard(authed_middleware, authed_chat_sidebar_procedure),
+        updateSettings: guard(authed_middleware, authed_chat_updateSettings_procedure),
     },
     fs: {
         delete_file: guard(authed_middleware, authed_fs_delete_file_procedure),

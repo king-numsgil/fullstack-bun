@@ -26,7 +26,7 @@ import {
 import { loadQueryNotes } from "../query/load.ts";
 import { runBody } from "../query/run.ts";
 import type { Ulid } from "../ulid.ts";
-import { locate, type SpaceTree } from "./paths.ts";
+import { locate, openSpace, spaceFolders, type SpaceTree } from "./paths.ts";
 import type { ToolText } from "./tools.ts";
 
 /** Past this many rows, a result says how many it left out: a query without `limit` lists a whole space. */
@@ -208,30 +208,17 @@ export const queryTools = {
                 `"${path}" is ${found.kind === "root" ? "the root" : "a space"}, not a note: list it with list_directory`,
             );
         }
-        // For readers, links to notes they cannot see are already plain text (not in code, where
-        // queries, vars and values are, so those read the notes as written).
-        const note = await notes.source(db, viewer, found.note.id);
-        let text = note.body;
-        if (text.includes("`") || text.includes("~~~")) {
-            const { queries, inline, blocks } = await runBody(db, viewer, note.spaceId, { id: note.id }, note.body);
-            text = replaceInlineValues(text, (source, whole) => valueText(whole, inline.get(source)));
-            text = closeGaps(
-                withResults(text, (name, content) =>
-                    name === "query"
-                        ? outcomeText(queries.get(content), found.tree)
-                        : blockText(blocks.get(blockKey(name, content))),
-                ),
-            );
+        return renderLocated(db, viewer, found.tree, found.note.id);
+    },
+
+    /** The same, from the note's id (a chat project's prompt); NOT_FOUND when it cannot be read. */
+    async renderNoteById(db: SQL, viewer: SessionUser, id: Ulid): Promise<ToolText> {
+        const { spaceId } = await notes.source(db, viewer, id);
+        const folder = (await spaceFolders(db, viewer)).find((each) => each.space.id === spaceId);
+        if (!folder) {
+            throw new RpcError("NOT_FOUND", "No such note");
         }
-        // Embedded rules entries show their text, as on the page.
-        if (text.includes("![[")) {
-            text = expandRulesEmbeds(text, await loadRulesEntries(db, text));
-        }
-        // Renders show as Markdown images of their originals, or say they are unavailable.
-        if (text.includes("render:")) {
-            text = expandRenderEmbeds(text, await loadNoteRenders(db, note.spaceId, text));
-        }
-        return { text };
+        return renderLocated(db, viewer, await openSpace(db, viewer, folder), id);
     },
 
     /** One query, in a space (no `this`) or in a note (`this`, never in its own results). */
@@ -252,3 +239,31 @@ export const queryTools = {
         return { text: resultTable(outcome.result, found.tree) };
     },
 };
+
+/** A note's rendered Markdown, its space's tree giving the paths in query results. */
+async function renderLocated(db: SQL, viewer: SessionUser, tree: SpaceTree, id: Ulid): Promise<ToolText> {
+    // For readers, links to notes they cannot see are already plain text (not in code, where
+    // queries, vars and values are, so those read the notes as written).
+    const note = await notes.source(db, viewer, id);
+    let text = note.body;
+    if (text.includes("`") || text.includes("~~~")) {
+        const { queries, inline, blocks } = await runBody(db, viewer, note.spaceId, { id: note.id }, note.body);
+        text = replaceInlineValues(text, (source, whole) => valueText(whole, inline.get(source)));
+        text = closeGaps(
+            withResults(text, (name, content) =>
+                name === "query"
+                    ? outcomeText(queries.get(content), tree)
+                    : blockText(blocks.get(blockKey(name, content))),
+            ),
+        );
+    }
+    // Embedded rules entries show their text, as on the page.
+    if (text.includes("![[")) {
+        text = expandRulesEmbeds(text, await loadRulesEntries(db, text));
+    }
+    // Renders show as Markdown images of their originals, or say they are unavailable.
+    if (text.includes("render:")) {
+        text = expandRenderEmbeds(text, await loadNoteRenders(db, note.spaceId, text));
+    }
+    return { text };
+}
