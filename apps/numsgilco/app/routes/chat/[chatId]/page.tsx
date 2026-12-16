@@ -21,13 +21,39 @@ import { attempt, download, ErrorLine, modelLabel } from "../_parts/ui.tsx";
 type Outline = ChatOutline & { promptNote: "used" | "missing" | null };
 
 const styles = {
-    page: css({ display: "grid", gap: "4", maxWidth: "[52rem]", marginInline: "auto", width: "full" }),
+    // At least the screen's height (under the bar, inside main's padding), so the box sits at
+    // the bottom of a short chat; on a long one, the head and the box stick while it scrolls.
+    page: css({
+        display: "flex",
+        flexDirection: "column",
+        gap: "4",
+        maxWidth: "[52rem]",
+        marginInline: "auto",
+        width: "full",
+        minHeight: "[calc(100dvh - var(--spacing-bar) - 2 * var(--spacing-4))]",
+        md: { minHeight: "[calc(100dvh - var(--spacing-bar) - 2 * var(--spacing-6))]" },
+    }),
+    // Pinned under the app's bar; main's top padding is covered so text does not show above it.
+    top: css({
+        position: "sticky",
+        top: "bar",
+        zIndex: "sticky",
+        display: "grid",
+        gap: "1",
+        marginBlockStart: "-4",
+        paddingBlock: "3",
+        background: "bg",
+        borderBottomWidth: "thin",
+        borderBottomStyle: "solid",
+        borderBottomColor: "line",
+        md: { marginBlockStart: "-6", paddingBlockStart: "6" },
+    }),
     head: css({ display: "flex", alignItems: "center", gap: "2", flexWrap: "wrap" }),
     title: css({ margin: "0", flex: "1", minWidth: "0", fontSize: "xl", overflowWrap: "anywhere" }),
     project: css({ color: "muted", fontSize: "sm" }),
     model: css({ maxWidth: "[18rem]", fontSize: "sm" }),
     hint: css({ color: "muted", margin: "0", fontSize: "sm" }),
-    messages: css({ display: "grid", gap: "5", minHeight: "[50dvh]", alignContent: "start" }),
+    messages: css({ display: "grid", gap: "5", flex: "1", alignContent: "start" }),
     row: css({ display: "flex", gap: "2", alignItems: "center", flexWrap: "wrap" }),
 };
 
@@ -186,73 +212,75 @@ function ChatView(props: { chatId: string; outline: () => Outline; setup: () => 
     return (
         <section class={styles.page}>
             <Title>{chat().title || "Chat"} · numsgil.co</Title>
-            <div class={styles.head}>
-                <h2 id="chat-title" class={styles.title}>
-                    {chat().title || "New chat"}
-                </h2>
-                <select
-                    {...noAutofill}
-                    id="chat-model"
-                    class={styles.model}
-                    aria-label="Model"
-                    value={chat().modelId}
-                    onChange={(event) =>
-                        void attempt(setError, () =>
-                            rpc.api.chat.chats.update({ id: chatId, modelId: event.currentTarget.value }),
-                        )
-                    }
-                >
-                    <Show when={model() && !model()?.active}>
-                        <option value={chat().modelId} disabled selected>
-                            {model()?.name} (no longer active)
-                        </option>
-                    </Show>
-                    {/* `selected` on each: the options are rebuilt when the setup refetches. */}
-                    <For each={active()}>
-                        {(each) => (
-                            <option value={each.id} selected={each.id === chat().modelId}>
-                                {modelLabel(each)}
-                            </option>
-                        )}
-                    </For>
-                </select>
-                <Show when={model() && !model()?.active}>
-                    <span
-                        id="chat-model-inactive"
-                        class={tag({ tone: "muted" })}
-                        title="Sending asks for another model"
+            <div id="chat-top" class={styles.top}>
+                <div class={styles.head}>
+                    <h2 id="chat-title" class={styles.title}>
+                        {chat().title || "New chat"}
+                    </h2>
+                    <select
+                        {...noAutofill}
+                        id="chat-model"
+                        class={styles.model}
+                        aria-label="Model"
+                        value={chat().modelId}
+                        onChange={(event) =>
+                            void attempt(setError, () =>
+                                rpc.api.chat.chats.update({ id: chatId, modelId: event.currentTarget.value }),
+                            )
+                        }
                     >
-                        Model no longer active
-                    </span>
+                        <Show when={model() && !model()?.active}>
+                            <option value={chat().modelId} disabled selected>
+                                {model()?.name} (no longer active)
+                            </option>
+                        </Show>
+                        {/* `selected` on each: the options are rebuilt when the setup refetches. */}
+                        <For each={active()}>
+                            {(each) => (
+                                <option value={each.id} selected={each.id === chat().modelId}>
+                                    {modelLabel(each)}
+                                </option>
+                            )}
+                        </For>
+                    </select>
+                    <Show when={model() && !model()?.active}>
+                        <span
+                            id="chat-model-inactive"
+                            class={tag({ tone: "muted" })}
+                            title="Sending asks for another model"
+                        >
+                            Model no longer active
+                        </span>
+                    </Show>
+                    <Menu
+                        id="chat-menu"
+                        label="Chat"
+                        align="end"
+                        class={button({ tone: "ghost", size: "icon" })}
+                        trigger={<MoreHorizontal size={18} aria-hidden="true" />}
+                    >
+                        <button type="button" class={m.item} onClick={() => setRenaming(true)}>
+                            <Pencil size={16} aria-hidden="true" /> Rename
+                        </button>
+                        <button type="button" class={m.item} onClick={() => setTuning(true)}>
+                            <SlidersHorizontal size={16} aria-hidden="true" /> Parameters
+                        </button>
+                        <button id="chat-export" type="button" class={m.item} onClick={() => void exportChat()}>
+                            <Download size={16} aria-hidden="true" /> Export (JSONL)
+                        </button>
+                        <hr class={m.separator} />
+                        <button id="chat-delete" type="button" class={m.item} onClick={() => setDeleting(true)}>
+                            <Trash2 size={16} aria-hidden="true" /> Delete
+                        </button>
+                    </Menu>
+                </div>
+                <Link href={`/chat/projects/${chat().projectId}`} class={styles.project}>
+                    Project settings
+                </Link>
+                <Show when={props.outline().promptNote === "missing"}>
+                    <p class={styles.hint}>The project's note can't be read: its text is used as the prompt.</p>
                 </Show>
-                <Menu
-                    id="chat-menu"
-                    label="Chat"
-                    align="end"
-                    class={button({ tone: "ghost", size: "icon" })}
-                    trigger={<MoreHorizontal size={18} aria-hidden="true" />}
-                >
-                    <button type="button" class={m.item} onClick={() => setRenaming(true)}>
-                        <Pencil size={16} aria-hidden="true" /> Rename
-                    </button>
-                    <button type="button" class={m.item} onClick={() => setTuning(true)}>
-                        <SlidersHorizontal size={16} aria-hidden="true" /> Parameters
-                    </button>
-                    <button id="chat-export" type="button" class={m.item} onClick={() => void exportChat()}>
-                        <Download size={16} aria-hidden="true" /> Export (JSONL)
-                    </button>
-                    <hr class={m.separator} />
-                    <button id="chat-delete" type="button" class={m.item} onClick={() => setDeleting(true)}>
-                        <Trash2 size={16} aria-hidden="true" /> Delete
-                    </button>
-                </Menu>
             </div>
-            <Link href={`/chat/projects/${chat().projectId}`} class={styles.project}>
-                Project settings
-            </Link>
-            <Show when={props.outline().promptNote === "missing"}>
-                <p class={styles.hint}>The project's note can't be read: its text is used as the prompt.</p>
-            </Show>
             <ErrorLine id="chat-error" message={error()} onDismiss={() => setError(null)} />
 
             <div id="messages" class={styles.messages}>

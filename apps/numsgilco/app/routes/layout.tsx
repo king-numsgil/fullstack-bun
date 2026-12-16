@@ -1,4 +1,4 @@
-import { ChevronDown, CircleUser, LogIn, LogOut, MessageSquarePlus, Plus } from "@lucide/solid";
+import { ChevronDown, ChevronRight, CircleUser, LogIn, LogOut, MessageSquarePlus, Plus } from "@lucide/solid";
 import { Title } from "@solidjs/meta";
 import { createMemo, Errored, For, Loading, Show, type Element as SolidElement } from "solid-js";
 import { AppShell, CommandPalette, Logo, Menu, type PaletteGroup, ThemeToggle, Toaster } from "@numsgil/design";
@@ -73,7 +73,16 @@ const styles = {
         fontSize: "sm",
         fontWeight: "semibold",
     }),
+    fold: css({
+        display: "inline-flex",
+        flexShrink: "0",
+        color: "muted",
+        transitionProperty: "transform",
+        transitionDuration: "fast",
+        "details[open] > summary > &": { transform: "rotate(90deg)" },
+    }),
     groupName: css({
+        flex: "1",
         overflow: "hidden",
         textOverflow: "ellipsis",
         whiteSpace: "nowrap",
@@ -537,6 +546,10 @@ function ChatLinks() {
                     return (
                         <details class={styles.group} open={openProject() === project().id} data-project={project().id}>
                             <summary class={styles.groupHead}>
+                                {/* The chevron folds the group; the name, filling the row, opens the settings. */}
+                                <span class={styles.fold} title="Show or hide its chats">
+                                    <ChevronRight size={14} aria-hidden="true" />
+                                </span>
                                 <Link
                                     href={`/chat/projects/${project().id}`}
                                     class={styles.groupName}

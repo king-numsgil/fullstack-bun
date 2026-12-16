@@ -23,8 +23,9 @@ const styles = {
         borderColor: "line",
     }),
     reply: css({ display: "grid", gap: "2", minWidth: "0" }),
-    plain: css({ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0", textStyle: "prose" }),
-    html: css({ textStyle: "prose", overflowWrap: "anywhere" }),
+    // The notes' reading face, a step smaller (the body's size): a chat is many short blocks.
+    plain: css({ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0", textStyle: "prose", fontSize: "md" }),
+    html: css({ textStyle: "prose", fontSize: "md", overflowWrap: "anywhere" }),
     meta: css({ display: "flex", alignItems: "center", gap: "1", flexWrap: "wrap", color: "muted", fontSize: "xs" }),
     actions: css({ display: "flex", alignItems: "center", gap: "0.5", flexWrap: "wrap" }),
     count: css({ textStyle: "mono", fontSize: "xs", color: "muted" }),

@@ -850,8 +850,10 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
 - **The pages** (user, 2026-12-16): Chat is an area of its own (the scope menu after the Gallery). There is no
   `/chat` page: Chat opens Providers and models, which heads the sidebar above a separator. Below it, a Projects
   heading with a "+" that opens a "New project" dialog (a new project opens on its settings), then each project as
-  a group of its chats, newest first: its name opens its settings, a speech-bubble icon a new chat (the open chat's
-  project open).
+  a group of its chats, newest first: a chevron folds it, its name opens its settings, a speech-bubble icon a new
+  chat (the open chat's project open). In a chat, the head (title, model, menu) stays under the app's bar and the
+  message box at the screen's bottom while the page scrolls (the window's scroll, so Back keeps the position);
+  messages are a step smaller than a note's text (`md`, not `lg`).
   Settings are pages, not dialogs: `/chat/settings` (providers, models, the title model) and
   `/chat/projects/<id>` (prompt, note, model, parameters, tools). In the message box, Enter sends on a desktop
   (Shift+Enter for a new line) and is a new line on a touch screen, where the button sends; Ctrl or Cmd+Enter always

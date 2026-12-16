@@ -180,6 +180,7 @@ test("an old chat on an inactive model opens quietly; the picker comes at the se
 });
 
 test("the sidebar's + makes a project and opens its settings; a project's name opens them too", async () => {
+    const chatPage = String(await view.evaluate("location.href"));
     await click("#sidebar-new-project");
     await waitFor(`${q("#project-dialog")}?.matches(':modal')`);
     await view.evaluate(
@@ -192,7 +193,29 @@ test("the sidebar's + makes a project and opens its settings; a project's name o
     const created = String(await view.evaluate("location.pathname.split('/').pop()"));
     await waitFor(`!!${q(`[data-project="${created}"]`)}`);
 
-    // The other project's name, in its group's head, goes to its settings.
-    await click(`[data-project="${projectId}"] summary a[href="/chat/projects/${projectId}"]`);
+    // From a chat, its project's name (a native click, in its group's head) goes to its settings.
+    await view.navigate(chatPage);
+    await waitFor(`${lastReply}?.dataset.status === 'done'`);
+    // The box sits at the screen's bottom and the head under the app's bar, at either end of the chat.
+    const pinned = `(() => {
+        const box = ${q("#composer")}.getBoundingClientRect();
+        const top = ${q("#chat-top")}.getBoundingClientRect();
+        const bar = document.querySelector("header").getBoundingClientRect();
+        return Math.abs(box.bottom - innerHeight) <= 32 && Math.abs(top.top - bar.bottom) <= 1;
+    })()`;
+    await view.evaluate(`(document.querySelector("#messages").style.paddingBottom = "3000px", true)`);
+    await view.evaluate("(scrollTo(0, 0), true)");
+    await waitFor(pinned);
+    await view.evaluate("(scrollTo(0, document.documentElement.scrollHeight / 2), true)");
+    await waitFor(pinned);
+    await view.evaluate(`(document.querySelector("#messages").style.paddingBottom = "", true)`);
+    // The chevron folds the group and stays on the page.
+    const group = q(`[data-project="${projectId}"]`);
+    await waitFor(`${group}.open`);
+    await view.click(`[data-project="${projectId}"] summary > span`);
+    await waitFor(`!${group}.open && location.href === ${JSON.stringify(chatPage)}`);
+    await view.click(`[data-project="${projectId}"] summary > span`);
+    await waitFor(`${group}.open`);
+    await view.click(`[data-project="${projectId}"] summary a[href="/chat/projects/${projectId}"]`);
     await waitFor(`location.pathname === '/chat/projects/${projectId}'`);
 });

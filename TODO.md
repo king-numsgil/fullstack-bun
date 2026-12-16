@@ -194,7 +194,8 @@ numsgil.co". Build order:
 
 Later or open:
 
-- **Whether Together and DigitalOcean accept `reasoning_content`** in sent messages (only Z.AI's docs were read).
+- **Whether Together and DigitalOcean accept `reasoning_content`** in sent messages. Z.AI does: checked by the user
+  in dev on 2026-12-16 with GLM-5.3 (reasoning not sent back) and GLM-5.4 (sent back).
 - **A provider that stalls mid-stream** is waited on until Stop: there is a timeout for the answer to start
   (2 minutes), none between chunks.
 - **`generate` in a chat waits 200 s** (its wait outside an MCP task), then answers with the call's id for `get_job`:
