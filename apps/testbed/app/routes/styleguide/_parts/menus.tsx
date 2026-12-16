@@ -1,11 +1,12 @@
 import { createSignal } from "solid-js";
-import { CommandPalette, Menu, type PaletteGroup } from "@numsgil/design";
+import { Combobox, CommandPalette, Menu, type PaletteGroup } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { menu, panel } from "@/styled-system/recipes";
 
 const styles = {
     row: css({ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "3" }),
     hint: css({ color: "muted", fontSize: "sm", margin: "0" }),
+    combo: css({ width: "[16rem]" }),
 };
 
 const PLACES = ["The Salt Marches", "Hollowmere", "The Ashen Court", "Greywater Keep", "Thornwick"];
@@ -29,10 +30,11 @@ async function suggestDemo(): Promise<PaletteGroup[]> {
     return [{ title: "Recent", items: PLACES.slice(0, 3).map((name) => ({ href: `#${name}`, label: name })) }];
 }
 
-/** Menu (a dropdown under its button) and CommandPalette (Ctrl+K, search everything). */
+/** Menu (a dropdown under its button), CommandPalette (Ctrl+K, search everything), Combobox. */
 export function Menus() {
     const m = menu();
     const [picked, setPicked] = createSignal("nothing yet");
+    const [town, setTown] = createSignal<string | null>(null);
     return (
         <section class={panel()}>
             <h3>Menus</h3>
@@ -57,6 +59,24 @@ export function Menus() {
                     placeholder="Places, people…"
                 />
                 <p class={styles.hint}>Picked: {picked()}. The palette also opens with Ctrl+K.</p>
+            </div>
+            <div class={styles.row}>
+                <div class={styles.combo}>
+                    <Combobox<string>
+                        id="sg-combobox"
+                        label="Home town"
+                        value={town()}
+                        placeholder="No home town"
+                        none="No home town"
+                        searchPlaceholder="Find a place…"
+                        key={(name) => name}
+                        text={(name) => name}
+                        hint={(name) => (name.startsWith("The ") ? "Region" : "Town")}
+                        options={(text) => PLACES.filter((name) => name.toLowerCase().includes(text.toLowerCase()))}
+                        onChange={setTown}
+                    />
+                </div>
+                <p class={styles.hint}>Combobox: a searchable select. Home town: {town() ?? "none"}.</p>
             </div>
         </section>
     );

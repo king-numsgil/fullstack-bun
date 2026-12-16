@@ -144,6 +144,21 @@ test("a chat project's note is its prompt only while its user may read it", asyn
     expect(await systemPrompt(ids["Secret plot"] ?? "")).toEqual({ prompt: "Fallback.", promptNote: "missing" });
 });
 
+test("a project's note picker offers only notes its user may read", async () => {
+    const titles = async (user: TestUser, text: string) =>
+        (await as<{ title: string }[]>(user, "chat.projects.notes", { text })).map((note) => note.title).sort();
+    // Before typing: the readable ones, by last change.
+    expect(await titles(owner, "")).toEqual(["Handout", "Public lore", "Secret plot"]);
+    expect(await titles(reader, "")).toEqual(["Handout", "Public lore"]);
+    expect(await titles(other, "")).toEqual(["Public lore"]);
+    expect(await titles(outsider, "")).toEqual([]);
+    // Typed: by title, still only the readable ones.
+    expect(await titles(reader, "secret")).toEqual([]);
+    expect(await titles(owner, "secret")).toEqual(["Secret plot"]);
+    expect(await titles(other, "hand")).toEqual([]);
+    expect(await outcome(null, "chat.projects.notes", { text: "" })).toBe("UNAUTHORIZED");
+});
+
 test("visitors and outsiders cannot open the space or its notes", async () => {
     expect(await outcome(null, "spaces.list")).toBe("UNAUTHORIZED");
     expect(await outcome(outsider, "spaces.get", { spaceId })).toBe("NOT_FOUND");

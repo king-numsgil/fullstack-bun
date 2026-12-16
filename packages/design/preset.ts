@@ -8,6 +8,7 @@ import { bareButton } from "./recipes/bare-button.ts";
 import { barList } from "./recipes/bar-list.ts";
 import { button } from "./recipes/button.ts";
 import { chart } from "./recipes/chart.ts";
+import { combobox } from "./recipes/combobox.ts";
 import { controlPanel } from "./recipes/control-panel.ts";
 import { dataTable } from "./recipes/data-table.ts";
 import { dialog } from "./recipes/dialog.ts";
@@ -52,6 +53,19 @@ export const numsgil = definePreset({
         semanticTokens: { colors, shadows },
         textStyles,
         recipes: { button, bareButton, panel, tag, toggleSwitch, slider, dataTable, navLink, sidebarLink },
-        slotRecipes: { field, alert, meter, barList, chart, kanban, knob, controlPanel, dialog, menu, toast },
+        slotRecipes: {
+            field,
+            alert,
+            meter,
+            barList,
+            chart,
+            kanban,
+            knob,
+            controlPanel,
+            dialog,
+            menu,
+            toast,
+            combobox,
+        },
     },
 });

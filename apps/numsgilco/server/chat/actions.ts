@@ -6,6 +6,7 @@ import { RpcError } from "@numsgil/framework/errors";
 import type { SessionUser } from "@numsgil/framework/server";
 import { renderMarkdown } from "../markdown.ts";
 import { notes } from "../notes.ts";
+import { notesVisibleTo } from "../policies.ts";
 import { ulidSchema } from "../ulid.ts";
 import { paramsSchema } from "./params.ts";
 import { normalizeBaseUrl, PRESET_IDS, PRESETS, ProviderError, type PresetId } from "./provider.ts";
@@ -60,6 +61,17 @@ export type ProjectDetail = ChatProject & {
     note: { id: string; title: string; spaceId: string; spaceName: string } | "missing" | null;
 };
 
+/** A note offered as a project's prompt. */
+export interface PromptNoteChoice {
+    id: string;
+    title: string;
+    spaceId: string;
+    spaceName: string;
+}
+
+/** At most this many notes offered at once. */
+const PROMPT_NOTES = 20;
+
 /** The sidebar: projects, and every chat by last change. */
 export interface ChatSidebar {
     projects: { id: string; name: string }[];
@@ -104,6 +116,34 @@ export const chatActions = {
             if (error instanceof RpcError) return { ...project, note: "missing" };
             throw error;
         }
+    },
+
+    /**
+     * Notes a project's prompt can be: the ones the user may read, most recently changed first,
+     * or, given text, those whose title holds it (exact, then starting with it, then shortest).
+     */
+    async promptNotes(db: SQL, user: SessionUser, text: string): Promise<PromptNoteChoice[]> {
+        const wanted = text.trim();
+        if (wanted === "") {
+            return [
+                ...(await db<PromptNoteChoice[]>`
+                    select notes.id, notes.title, notes.space_id as "spaceId", spaces.name as "spaceName"
+                    from notes join spaces on spaces.id = notes.space_id
+                    where ${notesVisibleTo(db, user)}
+                    order by notes.updated_at desc limit ${PROMPT_NOTES}`),
+            ];
+        }
+        const pattern = `%${wanted.replace(/[\\%_]/g, "\\$&")}%`;
+        return [
+            ...(await db<PromptNoteChoice[]>`
+                select notes.id, notes.title, notes.space_id as "spaceId", spaces.name as "spaceName"
+                from notes join spaces on spaces.id = notes.space_id
+                where notes.title ilike ${pattern} and ${notesVisibleTo(db, user)}
+                order by lower(notes.title) = lower(${wanted}) desc,
+                    notes.title ilike ${`${wanted.replace(/[\\%_]/g, "\\$&")}%`} desc,
+                    length(notes.title), notes.title
+                limit ${PROMPT_NOTES}`),
+        ];
     },
 
     // ----- Providers -----

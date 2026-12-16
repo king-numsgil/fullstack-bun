@@ -64,7 +64,8 @@ export const menu = defineSlotRecipe({
             cursor: "pointer",
             _hover: { color: "fg", background: "raised" },
             _focusVisible: { outline: "none", background: "accent.soft" },
-            "&[aria-current=page]": { borderInlineStartColor: "accent", background: "raised" },
+            // The current page, or a list's chosen option (`aria-current="true"`).
+            "&[aria-current=page], &[aria-current=true]": { borderInlineStartColor: "accent", background: "raised" },
             // The option the keyboard is on, in a list that keeps focus in its input (the palette).
             "&[aria-selected=true]": { background: "accent.soft", borderInlineStartColor: "accent" },
         },

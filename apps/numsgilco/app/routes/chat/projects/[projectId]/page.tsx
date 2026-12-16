@@ -1,12 +1,12 @@
 import { Title } from "@solidjs/meta";
-import { Link2, MessageSquarePlus, Unlink } from "@lucide/solid";
+import { MessageSquarePlus } from "@lucide/solid";
 import { createSignal, For, Loading, Show, untrack } from "solid-js";
-import { noAutofill } from "@numsgil/design";
+import { Combobox, noAutofill } from "@numsgil/design";
 import type { RouteProps } from "@numsgil/framework/router";
 import { createLiveQuery } from "@numsgil/framework/rpc/solid";
 import { css } from "@/styled-system/css";
 import { button, field, panel, tag } from "@/styled-system/recipes";
-import type { ChatSetup, ProjectDetail } from "@/server/chat/actions.ts";
+import type { ChatSetup, ProjectDetail, PromptNoteChoice } from "@/server/chat/actions.ts";
 import type { ToolSetting } from "@/server/chat/types.ts";
 import { Link, navigate } from "@/app/router.ts";
 import { rpc } from "@/app/rpc.ts";
@@ -47,103 +47,48 @@ const linkedNote = (project: ProjectDetail) =>
 function PromptSection(props: { project: ProjectDetail }) {
     const [text, setText] = createSignal(untrack(() => props.project.systemPrompt));
     const [saved, setSaved] = createSignal(true);
-    const [search, setSearch] = createSignal("");
-    const [found, setFound] = createSignal<{ id: string; title: string; spaceName: string }[]>([]);
     const [error, setError] = createSignal<string | null>(null);
     const f = field();
-    let asked = 0;
-    async function find(value: string) {
-        setSearch(value);
-        const call = ++asked;
-        if (value.trim().length < 2) {
-            setFound([]);
-            return;
-        }
-        try {
-            const results = await rpc.api.search({ text: value.trim() });
-            if (call === asked) setFound(results.notes);
-        } catch (caught) {
-            setError(messageOf(caught));
-        }
-    }
     const link = (noteId: string | null) =>
-        void attempt(setError, async () => {
-            await rpc.api.chat.projects.update({ id: props.project.id, noteId });
-            setSearch("");
-            setFound([]);
-        });
+        void attempt(setError, () => rpc.api.chat.projects.update({ id: props.project.id, noteId }));
     return (
         <section class={styles.section} aria-labelledby="prompt-heading">
             <h3 id="prompt-heading" class={styles.heading}>
                 System prompt
             </h3>
             <div class={`${panel()} ${styles.section}`}>
-                <Show
-                    when={props.project.note}
-                    fallback={
-                        <label class={f.root}>
-                            <span class={f.label}>Or a note: it replaces the text while you can read it</span>
-                            <input
-                                {...noAutofill}
-                                id="project-note-search"
-                                value={search()}
-                                placeholder="Find a note by title…"
-                                onInput={(event) => void find(event.currentTarget.value)}
-                            />
-                        </label>
-                    }
-                >
-                    {
-                        <div class={styles.row}>
-                            <Link2 size={16} aria-hidden="true" />
-                            <Show
-                                when={linkedNote(props.project)}
-                                fallback={
-                                    <span class={styles.grow}>
-                                        The linked note can't be read (deleted, or no longer shared with you): the text
-                                        below is used.
-                                    </span>
-                                }
-                            >
-                                {(linked) => (
-                                    <span id="project-note" class={styles.grow}>
-                                        The prompt is{" "}
-                                        <Link href={`/spaces/${linked().spaceId}/notes/${linked().id}`}>
-                                            {linked().title}
-                                        </Link>{" "}
-                                        <span class={styles.hint}>
-                                            ({linked().spaceName}), rendered as its readers see it.
-                                        </span>
-                                    </span>
-                                )}
-                            </Show>
-                            <button
-                                type="button"
-                                class={button({ tone: "ghost", size: "sm" })}
-                                onClick={() => link(null)}
-                            >
-                                <Unlink size={14} aria-hidden="true" /> Unlink
-                            </button>
-                        </div>
-                    }
-                </Show>
-                <Show when={found().length > 0}>
-                    <ul class={styles.results}>
-                        <For each={found()} keyed={(note) => note.id}>
-                            {(note) => (
-                                <li>
-                                    <button
-                                        type="button"
-                                        class={button({ tone: "ghost", size: "sm" })}
-                                        onClick={() => link(note().id)}
-                                    >
-                                        {note().title} <span class={styles.hint}>{note().spaceName}</span>
-                                    </button>
-                                </li>
-                            )}
-                        </For>
-                    </ul>
-                </Show>
+                <div class={f.root}>
+                    <span class={f.label} id="project-note-label">
+                        A note as the prompt: it replaces the text below while you can read it
+                    </span>
+                    <Combobox<PromptNoteChoice>
+                        id="project-note"
+                        label="Prompt note"
+                        value={linkedNote(props.project) ?? null}
+                        placeholder={props.project.note === "missing" ? "A note you can't read" : "No note: the text"}
+                        none="No note: the text below"
+                        searchPlaceholder="Find a note by title…"
+                        key={(note) => note.id}
+                        text={(note) => note.title}
+                        hint={(note) => note.spaceName}
+                        options={(text) => rpc.api.chat.projects.notes({ text })}
+                        onChange={(note) => link(note?.id ?? null)}
+                    />
+                    <Show when={linkedNote(props.project)}>
+                        {(linked) => (
+                            <span class={f.hint}>
+                                Rendered as its readers see it.{" "}
+                                <Link href={`/spaces/${linked().spaceId}/notes/${linked().id}`}>Open the note</Link>
+                            </span>
+                        )}
+                    </Show>
+                    <Show when={props.project.note === "missing"}>
+                        <span class={f.hint}>
+                            The linked note can't be read (deleted, or no longer shared with you): the text below is
+                            used.
+                        </span>
+                    </Show>
+                </div>
                 <label class={f.root}>
                     <span class={f.label}>Text</span>
                     <textarea

@@ -853,7 +853,9 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   a group of its chats, newest first: a chevron folds it, its name opens its settings, a speech-bubble icon a new
   chat (the open chat's project open). In a chat, the head (title, model, menu) stays under the app's bar and the
   message box at the screen's bottom while the page scrolls (the window's scroll, so Back keeps the position);
-  messages are a step smaller than a note's text (`md`, not `lg`).
+  messages are a step smaller than a note's text (`md`, not `lg`). A project's note is picked with a searchable
+  select (the design system's `Combobox`, user 2026-12-16): before typing it offers the 20 readable notes changed
+  last, then those whose title holds the text; its first row is "no note".
   Settings are pages, not dialogs: `/chat/settings` (providers, models, the title model) and
   `/chat/projects/<id>` (prompt, note, model, parameters, tools). In the message box, Enter sends on a desktop
   (Shift+Enter for a new line) and is a new line on a touch screen, where the button sends; Ctrl or Cmd+Enter always

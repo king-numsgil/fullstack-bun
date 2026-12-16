@@ -35,7 +35,9 @@ preset.ts            Assembles the preset: tokens, semantic colors, conditions, 
 tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.ts (plain elements)
 recipes/             One recipe per file
 components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (an app's frame; revealSidebar()
-                     opens the drawer on phones), Menu (a dropdown), CommandPalette (Ctrl+K search; `suggest`
+                     opens the drawer on phones), Menu (a dropdown), Combobox (a searchable select: a
+                     control like a `<select>`, a popover with a search field over `options(text)`,
+                     asked with "" on opening), CommandPalette (Ctrl+K search; `suggest`
                      fills it before anything is typed), Toaster + toast() (short messages with an optional
                      button, `key` to replace one in place; module-wide like the drawer, so one Toaster per
                      page), Lightbox (pictures over the whole screen: arrows, keys, swipes, an

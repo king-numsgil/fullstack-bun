@@ -34,6 +34,7 @@ import authed_chat_models_update_procedure from "@/app/routes/api/(authed)/chat/
 import authed_chat_projects_add_procedure from "@/app/routes/api/(authed)/chat/projects/add.ts";
 import authed_chat_projects_deletion_procedure from "@/app/routes/api/(authed)/chat/projects/deletion.ts";
 import authed_chat_projects_get_procedure from "@/app/routes/api/(authed)/chat/projects/get.ts";
+import authed_chat_projects_notes_procedure from "@/app/routes/api/(authed)/chat/projects/notes.ts";
 import authed_chat_projects_remove_procedure from "@/app/routes/api/(authed)/chat/projects/remove.ts";
 import authed_chat_projects_update_procedure from "@/app/routes/api/(authed)/chat/projects/update.ts";
 import authed_chat_providers_add_procedure from "@/app/routes/api/(authed)/chat/providers/add.ts";
@@ -147,6 +148,7 @@ export const procedures = {
             add: guard(authed_middleware, authed_chat_projects_add_procedure),
             deletion: guard(authed_middleware, authed_chat_projects_deletion_procedure),
             get: guard(authed_middleware, authed_chat_projects_get_procedure),
+            notes: guard(authed_middleware, authed_chat_projects_notes_procedure),
             remove: guard(authed_middleware, authed_chat_projects_remove_procedure),
             update: guard(authed_middleware, authed_chat_projects_update_procedure),
         },

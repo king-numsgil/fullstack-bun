@@ -179,6 +179,49 @@ test("an old chat on an inactive model opens quietly; the picker comes at the se
     expect(await view.evaluate(`${count("#messages [data-message]")}`)).toBeGreaterThan(4);
 });
 
+test("a project's note is picked from a searchable list, and unpicked from it", async () => {
+    const chatPage = String(await view.evaluate("location.href"));
+    const space = await ok<{ id: string }>("spaces.create", { name: "Prompts" });
+    for (const title of ["Oriane", "Selene", "Tavern rules"]) {
+        await ok("notes.create", {
+            spaceId: space.id,
+            fields: {
+                title,
+                body: `${title}'s prompt.`,
+                parentId: null,
+                tags: [],
+                properties: [],
+                visibility: "private",
+                sharedWith: [],
+            },
+        });
+    }
+    await view.navigate(new URL(`/chat/projects/${projectId}`, server.url).href);
+    await view.click("#project-note");
+    await waitFor(`document.activeElement?.id === 'project-note-search'`);
+    // Recent notes before anything is typed, after the "no note" row.
+    await waitFor(`${count("#project-note-options [role=option]")} >= 4`);
+    await view.type("seLE");
+    await waitFor(
+        `${count("#project-note-options [role=option]")} === 1 && ${q("#project-note-options [role=option]")}.textContent.startsWith('Selene')`,
+    );
+    await view.press("Enter");
+    const linked = async () => (await ok<{ noteId: string | null }>("chat.projects.get", { id: projectId })).noteId;
+    for (let tries = 0; (await linked()) === null; tries++) {
+        if (tries > 100) throw new Error("The note was never linked");
+        await Bun.sleep(20);
+    }
+    await waitFor(`${q("#project-note")}.textContent.includes('Selene')`);
+
+    await view.click("#project-note");
+    await waitFor(`!!${q('#project-note-options [data-key=""]')}`);
+    await view.click('#project-note-options [data-key=""]');
+    await waitFor(`${q("#project-note")}.textContent.includes('No note')`);
+    expect(await linked()).toBeNull();
+    await view.navigate(chatPage);
+    await waitFor(`${lastReply}?.dataset.status === 'done'`);
+});
+
 test("the sidebar's + makes a project and opens its settings; a project's name opens them too", async () => {
     const chatPage = String(await view.evaluate("location.href"));
     await click("#sidebar-new-project");
