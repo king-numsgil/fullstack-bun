@@ -26,7 +26,15 @@ const styles = {
     reply: css({ display: "grid", gap: "2", minWidth: "0" }),
     // The notes' reading face, a step smaller (the body's size): a chat is many short blocks.
     plain: css({ whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0", textStyle: "prose", fontSize: "md" }),
-    html: css({ textStyle: "prose", fontSize: "md", overflowWrap: "anywhere" }),
+    html: css({
+        textStyle: "prose",
+        fontSize: "md",
+        overflowWrap: "anywhere",
+        // Smaller than a note's headings. `[data-reply]` outranks the note body's own rules.
+        "&[data-reply] h1, &[data-reply] h2": { fontSize: "xl" },
+        "&[data-reply] h3": { fontSize: "lg" },
+        "&[data-reply] h4, &[data-reply] h5, &[data-reply] h6": { fontSize: "md" },
+    }),
     meta: css({ display: "flex", alignItems: "center", gap: "1", flexWrap: "wrap", color: "muted", fontSize: "xs" }),
     actions: css({ display: "flex", alignItems: "center", gap: "0.5", flexWrap: "wrap" }),
     count: css({ textStyle: "mono", fontSize: "xs", color: "muted" }),
@@ -301,7 +309,11 @@ function RoundView(props: {
                 }
             >
                 {/* A note's look (code and tables scroll sideways, lists, quotes), at the chat's size. */}
-                <div class={`${noteBody} ${styles.html} ${noteBlocks} ${codeTheme}`} innerHTML={props.html} />
+                <div
+                    class={`${noteBody} ${styles.html} ${noteBlocks} ${codeTheme}`}
+                    data-reply
+                    innerHTML={props.html}
+                />
             </Show>
             <For each={props.round.calls} keyed={(call) => call.id}>
                 {(call) => <ToolCall call={call()} onAnswer={(allow) => props.onAnswer(call().id, allow)} />}

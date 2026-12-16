@@ -180,13 +180,21 @@ test("an old chat on an inactive model opens quietly; the picker comes at the se
 });
 
 test("on a phone, the title has its own line and a long code line scrolls in its block", async () => {
-    provider.scripts.push({ content: ["Here:\n\n```python\n" + `print("${"x".repeat(300)}")` + "\n```\n"] });
+    provider.scripts.push({
+        content: ["# Big\n\n### Small\n\nHere:\n\n```python\n" + `print("${"x".repeat(300)}")` + "\n```\n"],
+    });
     await say("Code please");
     await waitFor(`${lastReply}?.dataset.status === 'done' && !!${lastReply}.querySelector('pre')`);
     // A note's styles, at the chat's size (md, 15 px), not a note's.
     expect(await view.evaluate(`getComputedStyle(${lastReply}.querySelector('pre').parentElement).fontSize`)).toBe(
         "15px",
     );
+    // Headings a step or two below a note's (xl and lg: 22 and 17 px).
+    expect(
+        await view.evaluate(
+            `['h1', 'h3'].map((h) => getComputedStyle(${lastReply}.querySelector(h)).fontSize).join(' ')`,
+        ),
+    ).toBe("22px 17px");
     await view.resize(400, 800);
     try {
         await waitFor(`(() => {
