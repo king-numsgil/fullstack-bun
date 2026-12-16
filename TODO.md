@@ -178,6 +178,34 @@ spellbook import. Left:
   mounted `<Title>`, and the outer page's mounts after its data arrives, which can be after the inner one's.
   Found by `apps/numsgilco/tests/production.test.ts` (it checks those pages by content); dev does it too.
 
+### LLM chat (numsgil.co)
+
+Planned 2026-12-16, to replace the user's OpenWebUI; the design is in `docs/decisions.md`, "LLM chat in
+numsgil.co". Build order:
+
+1. **Framework**: pushing a payload to a socket group (Bun's `ws.publish`, over `socketGroups`), with a testbed test.
+2. **Server**: migration `0013_chat.sql` (providers, models' parameters, projects, chats, messages as a tree, the
+   user's title settings), key encryption (`CHAT_SECRET`), the provider client (SSE parser, the address check,
+   `reasoning_content`) with a fake provider for tests, the generation job, title generation.
+3. **Procedures**: providers, projects, chats and messages (send, regenerate, edit, switch sibling, stop, rename),
+   with access tests (owner only; a linked note through `notesVisibleTo`).
+4. **Pages**: `app/routes/chat/` (projects and chats in the sidebar, the chat, settings), a browser test, an entry
+   in `production.test.ts`.
+5. **Deploy**: `CHAT_SECRET` in `docs/deploy/`; then the CLAUDE.md and the user's docs.
+
+Later or open:
+
+- **The app's MCP tools in a chat** (the user's idea, 2026-12-16; possible, not decided): opt-in per project, the
+  procedures with a `tool` option offered as OpenAI `tools`, called in process through the same core as `/mcp`
+  (a framework export over `runProcedure` and the tools' JSON Schemas, with the chat user's context), looped until
+  the model stops calling. To decide: which tools (all, read-only ones, or picked per project), whether changes
+  (`write_file`, `edit_file`, `delete_file`, `generate`) ask first, what image answers become (`generate`,
+  `get_render`: a vision model needs them as a user message's image parts), a cap on rounds, and how tool calls
+  are stored in the message tree and shown. Decide that last one before `0013_chat.sql` if the tools are wanted.
+- **Long RP chats past the model's context**: nothing trims them yet.
+- **Importing OpenWebUI's chats and prompts** (its `webui.db` is SQLite, which Bun reads).
+- **Searching chats.**
+
 ### Sending email through FastMail (hypothetical)
 
 Only an option, if an app ever needs email: verification, password reset, notifications. Nothing needs it today. The

@@ -786,3 +786,43 @@ The user's previous MCP server (md-mcp) rendered through Tensor.Art (TAMS) and s
 - **iOS is untested** (nobody around has one): an installed app there keeps its own cookies, so the Discord login,
   which leaves for discord.com, may sign in Safari rather than the app. On Android (Pixel 10) it works.
 - **The maskable icon stays as it is** (user): the launcher crops the ear tips a little, which is fine.
+
+## LLM chat in numsgil.co (2026-12-16, planned, not built)
+
+To replace the user's OpenWebUI (over 10 GB on the droplet) with what they actually use: OpenAI-compatible
+providers (Z.AI, Together.AI, DigitalOcean Inference), inference parameters per model and per project, projects
+holding RP system prompts, and chats with regenerate and edit. Settled question by question:
+
+- **Any user, their own keys** (user): each user saves providers (a name, a base URL, a key), with presets for the
+  three above so only a key is pasted. Keys are encrypted in the database (AES-GCM, a server secret `CHAT_SECRET`
+  from `.env`) and never sent back to the browser (only their last 4 characters). Chats, projects and providers are
+  their owner's only: anyone else gets NOT_FOUND.
+- **Base URLs: HTTPS, public addresses only** (user, over presets only or no check): the server fetches whatever
+  address a user saved, so one resolving to a loopback, private or link-local address is refused, checked at
+  each request (not only on save), so a DNS change cannot get around it.
+- **One client, no SDK**: `fetch` to `{baseUrl}/chat/completions` with `stream: true` and a small SSE parser.
+  Models come from each provider's `/models`, cached. Z.AI's `reasoning_content` deltas show as a collapsed
+  thinking block.
+- **Parameters layer** `model → project → chat`, each a partial object of known keys (temperature, top_p, top_k,
+  min_p, max_tokens, penalties, stop, seed) plus an "extra body" passed as is for provider-specific keys. The UI
+  shows the merged values and where each comes from.
+- **A project is a system prompt** (user, over characters and personas as separate things): its text, and
+  optionally a linked note that **replaces** the text when set (user). The note is read at each send through
+  `notesVisibleTo` and given as `render_note` gives it (queries and `= values` computed, vars blocks left out; the
+  user's choice over the raw body); a note gone or hidden falls back to the text, and the chat says so.
+- **Messages are a tree**: `parent_id`, and the chat's `current_leaf`. Regenerate adds a sibling reply; editing one's
+  own message adds a sibling and continues from it; editing a reply changes it in place; `‹ n/m ›` arrows switch
+  siblings. The model gets the path from the root to the leaf. Each message keeps the model, parameters, usage and
+  status (`streaming | done | error | stopped`) it was made with.
+- **Generation is a server job, streamed over the socket** (user, over an SSE route per request and polling saved
+  rows): `send` / `regenerate` write the rows, start the job and return; the job streams from the provider, pushes
+  deltas to the chat's socket group (`chat:<id>`) and saves the text about every second and at the end. Closing the
+  tab loses nothing, and another device can watch. Stop aborts the job; a restart marks unfinished messages
+  `stopped` and keeps their text (no resuming a stream). It needs one framework addition: pushing a payload to a
+  socket group. Live queries would have refetched the whole message at each chunk.
+- **A message shows as plain text while it streams**, then as the server's Markdown HTML once done: no Markdown
+  parser in the browser bundle.
+- **Titles are generated from the first turn** (user): once the first reply is done, a per-user "title model" (a
+  provider and model) is asked for a title, with an optional prompt of the user's replacing the default one. Until
+  then, or without a title model, or when it fails, the title is the first message's start. A title can be renamed
+  by hand, which is then never replaced.
