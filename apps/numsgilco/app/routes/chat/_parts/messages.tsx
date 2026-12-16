@@ -9,6 +9,7 @@ import { button, tag } from "@/styled-system/recipes";
 import type { ChatModel, MessageBody, Round, ToolCallStep } from "@/server/chat/types.ts";
 import { noteBlocks } from "../../spaces/[spaceId]/_parts/note-blocks.ts";
 import { codeTheme } from "../../spaces/[spaceId]/_parts/code-theme.ts";
+import { noteBody } from "../../spaces/[spaceId]/_parts/note-body.tsx";
 
 const styles = {
     user: css({
@@ -299,7 +300,8 @@ function RoundView(props: {
                     </Show>
                 }
             >
-                <div class={`${styles.html} ${noteBlocks} ${codeTheme}`} innerHTML={props.html} />
+                {/* A note's look (code and tables scroll sideways, lists, quotes), at the chat's size. */}
+                <div class={`${noteBody} ${styles.html} ${noteBlocks} ${codeTheme}`} innerHTML={props.html} />
             </Show>
             <For each={props.round.calls} keyed={(call) => call.id}>
                 {(call) => <ToolCall call={call()} onAnswer={(allow) => props.onAnswer(call().id, allow)} />}

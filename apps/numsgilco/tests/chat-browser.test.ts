@@ -179,6 +179,26 @@ test("an old chat on an inactive model opens quietly; the picker comes at the se
     expect(await view.evaluate(`${count("#messages [data-message]")}`)).toBeGreaterThan(4);
 });
 
+test("on a phone, the title has its own line and a long code line scrolls in its block", async () => {
+    provider.scripts.push({ content: ["Here:\n\n```python\n" + `print("${"x".repeat(300)}")` + "\n```\n"] });
+    await say("Code please");
+    await waitFor(`${lastReply}?.dataset.status === 'done' && !!${lastReply}.querySelector('pre')`);
+    // A note's styles, at the chat's size (md, 15 px), not a note's.
+    expect(await view.evaluate(`getComputedStyle(${lastReply}.querySelector('pre').parentElement).fontSize`)).toBe(
+        "15px",
+    );
+    await view.resize(400, 800);
+    try {
+        await waitFor(`(() => {
+            const title = ${q("#chat-title")}.getBoundingClientRect();
+            const model = ${q("#chat-model")}.getBoundingClientRect();
+            return model.top >= title.bottom && document.documentElement.scrollWidth <= innerWidth;
+        })()`);
+    } finally {
+        await view.resize(1280, 900);
+    }
+});
+
 test("a project's note is picked from a searchable list, and unpicked from it", async () => {
     const chatPage = String(await view.evaluate("location.href"));
     const space = await ok<{ id: string }>("spaces.create", { name: "Prompts" });
