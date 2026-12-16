@@ -801,8 +801,7 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   address a user saved, so one resolving to a loopback, private or link-local address is refused, checked at
   each request (not only on save), so a DNS change cannot get around it.
 - **One client, no SDK**: `fetch` to `{baseUrl}/chat/completions` with `stream: true` and a small SSE parser.
-  Z.AI's `reasoning_content` deltas show as a collapsed
-  thinking block.
+  Z.AI's `reasoning_content` deltas show as a collapsed thinking block.
 - **Models are added by hand** (user): only models a user added show in chats, projects and the title-model
   picker; each is a row per provider (the same model on two providers is two rows), holding its parameters and
   its capabilities. A provider's `/models` (which reports no capabilities, and lists hundreds on Together) only
