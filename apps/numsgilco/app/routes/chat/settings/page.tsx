@@ -170,8 +170,17 @@ function AddProvider(props: { setup: ChatSetup }) {
                         value={preset()}
                         onChange={(event) => setPreset(event.currentTarget.value as PresetId | "")}
                     >
-                        <For each={props.setup.presets}>{(each) => <option value={each.id}>{each.name}</option>}</For>
-                        <option value="">Another address…</option>
+                        {/* `selected` on each: the options are rebuilt when the setup refetches. */}
+                        <For each={props.setup.presets}>
+                            {(each) => (
+                                <option value={each.id} selected={each.id === preset()}>
+                                    {each.name}
+                                </option>
+                            )}
+                        </For>
+                        <option value="" selected={preset() === ""}>
+                            Another address…
+                        </option>
                     </select>
                 </label>
                 <Show when={preset() === ""}>
@@ -252,7 +261,13 @@ function AddModel(props: { providers: ChatProvider[] }) {
                             setListed(null);
                         }}
                     >
-                        <For each={live()}>{(provider) => <option value={provider.id}>{provider.name}</option>}</For>
+                        <For each={live()}>
+                            {(provider) => (
+                                <option value={provider.id} selected={provider.id === providerId()}>
+                                    {provider.name}
+                                </option>
+                            )}
+                        </For>
                     </select>
                 </label>
                 <label class={`${f.root} ${styles.grow}`}>
@@ -386,8 +401,17 @@ function TitleSettings(props: { setup: ChatSetup }) {
                         )
                     }
                 >
-                    <option value="">None: the first message's start</option>
-                    <For each={active()}>{(model) => <option value={model.id}>{modelLabel(model)}</option>}</For>
+                    {/* `selected` on each: the options are rebuilt when the setup refetches after a change. */}
+                    <option value="" selected={props.setup.settings.titleModelId === null}>
+                        None: the first message's start
+                    </option>
+                    <For each={active()}>
+                        {(model) => (
+                            <option value={model.id} selected={model.id === props.setup.settings.titleModelId}>
+                                {modelLabel(model)}
+                            </option>
+                        )}
+                    </For>
                 </select>
             </label>
             <label class={f.root}>

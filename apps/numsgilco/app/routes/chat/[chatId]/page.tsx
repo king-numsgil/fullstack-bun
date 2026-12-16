@@ -203,11 +203,18 @@ function ChatView(props: { chatId: string; outline: () => Outline; setup: () => 
                     }
                 >
                     <Show when={model() && !model()?.active}>
-                        <option value={chat().modelId} disabled>
+                        <option value={chat().modelId} disabled selected>
                             {model()?.name} (no longer active)
                         </option>
                     </Show>
-                    <For each={active()}>{(each) => <option value={each.id}>{modelLabel(each)}</option>}</For>
+                    {/* `selected` on each: the options are rebuilt when the setup refetches. */}
+                    <For each={active()}>
+                        {(each) => (
+                            <option value={each.id} selected={each.id === chat().modelId}>
+                                {modelLabel(each)}
+                            </option>
+                        )}
+                    </For>
                 </select>
                 <Show when={model() && !model()?.active}>
                     <span

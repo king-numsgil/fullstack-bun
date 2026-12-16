@@ -98,6 +98,28 @@ test("a new chat streams its reply in, and the sidebar lists it under its projec
     );
 });
 
+test("a picked title model stays shown once the settings refetch", async () => {
+    const chatPage = String(await view.evaluate("location.href"));
+    await view.navigate(new URL("/chat/settings", server.url).href);
+    await waitFor(`${q("#title-model")}?.value === ''`);
+    await view.evaluate(
+        `(() => { const s = ${q("#title-model")}; s.value = ${JSON.stringify(modelId)}; s.dispatchEvent(new Event("change", { bubbles: true })); return true; })()`,
+    );
+    const saved = async () =>
+        (await ok<{ settings: { titleModelId: string | null } }>("chat.setup")).settings.titleModelId;
+    for (let tries = 0; (await saved()) !== modelId; tries++) {
+        if (tries > 100) throw new Error("The title model was never saved");
+        await Bun.sleep(20);
+    }
+    // The page's own setup refetched (its options rebuilt): the choice must still show.
+    await Bun.sleep(500);
+    expect(await view.evaluate(`${q("#title-model")}.value`)).toBe(modelId);
+    await ok("chat.updateSettings", { titleModelId: null });
+    await waitFor(`${q("#title-model")}.value === ''`);
+    await view.navigate(chatPage);
+    await waitFor(`${lastReply}?.dataset.status === 'done'`);
+});
+
 test("regenerate adds a version beside the reply; the arrows go between them", async () => {
     provider.scripts.push({ content: ["Second take."] });
     await view.evaluate(`(${lastReply}.querySelector('[aria-label=Regenerate]').click(), true)`);

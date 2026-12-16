@@ -55,8 +55,17 @@ function NewChat(props: { project: ProjectDetail; setup: ChatSetup }) {
                         value={modelId()}
                         onChange={(event) => setModelId(event.currentTarget.value)}
                     >
-                        <option value="">Pick a model…</option>
-                        <For each={active()}>{(model) => <option value={model.id}>{modelLabel(model)}</option>}</For>
+                        <option value="" selected={modelId() === ""}>
+                            Pick a model…
+                        </option>
+                        {/* `selected` on each: the options are rebuilt when the setup refetches. */}
+                        <For each={active()}>
+                            {(model) => (
+                                <option value={model.id} selected={model.id === modelId()}>
+                                    {modelLabel(model)}
+                                </option>
+                            )}
+                        </For>
                     </select>
                 </label>
             </div>

@@ -339,14 +339,17 @@ function ProjectSettings(props: { project: ProjectDetail; setup: ChatSetup }) {
                                 )
                             }
                         >
-                            <option value="">Pick at each new chat</option>
+                            {/* `selected` on each: the options are rebuilt when the setup refetches. */}
+                            <option value="" selected={props.project.modelId === null}>
+                                Pick at each new chat
+                            </option>
                             <For
                                 each={props.setup.models.filter(
                                     (each) => each.active || each.id === props.project.modelId,
                                 )}
                             >
                                 {(each) => (
-                                    <option value={each.id}>
+                                    <option value={each.id} selected={each.id === props.project.modelId}>
                                         {modelLabel(each)}
                                         {each.active ? "" : " (no longer active)"}
                                     </option>
