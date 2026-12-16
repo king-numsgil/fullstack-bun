@@ -184,42 +184,22 @@ Planned 2026-12-16, to replace the user's OpenWebUI; the design is in `docs/deci
 numsgil.co". Build order:
 
 1. **Framework**: pushing a payload to a socket group (Bun's `ws.publish`, over `socketGroups`), with a testbed test.
-2. **Server**: migration `0013_chat.sql` (providers, models' parameters and capabilities, projects, chats,
-   messages as a tree, the user's title settings; if the tools proposals below are accepted, the `steps` column
-   and the `awaiting_approval` status), key encryption (`CHAT_SECRET`), the provider client (SSE parser, the
-   address check, `reasoning_content`) with a fake provider for tests, the generation job, title generation.
-3. **Procedures**: providers, projects, chats and messages (send, regenerate, edit, switch sibling, stop, rename),
-   with access tests (owner only; a linked note through `notesVisibleTo`).
+2. **Server**: migration `0013_chat.sql` (providers, models' parameters and capabilities, projects with their tool
+   settings, chats, messages as a tree with `steps`, the user's title settings), key encryption (`CHAT_SECRET`),
+   the provider client (SSE parser, the address check, reasoning and tool-call deltas) with a fake provider for
+   tests, the generation job with its tool loop and approval pause, title generation. In the framework: running a
+   tool in process (over `runProcedure`) and listing the tools' JSON Schemas.
+3. **Procedures**: providers, models, projects, chats and messages (send, regenerate, edit, switch sibling, stop,
+   approve or refuse a call, rename, delete, export), with access tests (owner only; a linked note and the tools
+   through `notesVisibleTo`).
 4. **Pages**: `app/routes/chat/` (projects and chats in the sidebar, the chat, settings), a browser test, an entry
    in `production.test.ts`.
 5. **Deploy**: `CHAT_SECRET` in `docs/deploy/`; then the CLAUDE.md and the user's docs.
 
 Later or open:
 
-- **The app's MCP tools in a chat** (the user's idea, 2026-12-16): a plan only, not a go-ahead to build.
-    - **How**: the procedures with a `tool` option offered as OpenAI `tools`, called in process through the same
-      core as `/mcp` (a framework export over `runProcedure` and the tools' JSON Schemas), as the chat's user, so
-      middleware and `notesVisibleTo` apply; results go back as `role: "tool"` messages, looped until the model
-      answers without calling one, under a cap on rounds.
-    - **Capabilities are set by hand per model** (`/models` does not report them): `vision`, `tools` (tool calls
-      supported) and the context length (for trimming, below), on the model's row beside its default parameters.
-    - **Which tools: `model → project → chat`**, like the parameters: each level a partial map of tool to on or
-      off, a later level winning, the merged result shown with where each value comes from. The model's `tools`
-      flag is a ceiling, not a level: without it, no tools whatever the project or chat says.
-    - **Vision changes what image tools answer, not whether they are offered**: with it, `generate` and
-      `get_render` give images (as a user message's image parts, OpenAI tool messages being text); without it,
-      text with the renders' ids and links (enough for `![[render:<id>]]` in a note). When a chat switches to a
-      model without vision, earlier images go to it as a text placeholder.
-    - **Proposed, to decide: storing tool calls.** One row per assistant turn, with a `steps` JSON column holding
-      its tool calls and results in order (renders kept by id, never image data). The tree then branches only on
-      real messages, and regenerate redoes the whole turn, tool calls included. Separate tool rows would follow
-      the OpenAI format more closely but clutter the `‹ n/m ›` branches.
-    - **Proposed, to decide: confirming changes.** `write_file`, `edit_file`, `delete_file` and `generate` ask
-      first by default, with an "ask first" on or off at each `model → project → chat` level like the other
-      settings. Either way, `0013_chat.sql` reserves an `awaiting_approval` message status, so the job can pause
-      mid-turn without a second migration.
-- **Long RP chats past the model's context**: nothing trims them yet.
-- **Importing OpenWebUI's chats and prompts** (its `webui.db` is SQLite, which Bun reads).
+- **Whether Together and DigitalOcean accept `reasoning_content`** in sent messages (only Z.AI's docs were read).
+- **The cap on tool rounds per turn**: a number to pick when building.
 - **Searching chats.**
 
 ### Sending email through FastMail (hypothetical)

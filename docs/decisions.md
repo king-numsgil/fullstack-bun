@@ -824,7 +824,7 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
 - **Messages are a tree**: `parent_id`, and the chat's `current_leaf`. Regenerate adds a sibling reply; editing one's
   own message adds a sibling and continues from it; editing a reply changes it in place; `‹ n/m ›` arrows switch
   siblings. The model gets the path from the root to the leaf. Each message keeps the model, parameters, usage and
-  status (`streaming | done | error | stopped`) it was made with.
+  status (`streaming | awaiting_approval | done | error | stopped`) it was made with.
 - **Generation is a server job, streamed over the socket** (user, over an SSE route per request and polling saved
   rows): `send` / `regenerate` write the rows, start the job and return; the job streams from the provider, pushes
   deltas to the chat's socket group (`chat:<id>`) and saves the text about every second and at the end. Closing the
@@ -837,3 +837,38 @@ holding RP system prompts, and chats with regenerate and edit. Settled question 
   provider and model) is asked for a title, with an optional prompt of the user's replacing the default one. Until
   then, or without a title model, or when it fails, the title is the first message's start. A title can be renamed
   by hand, which is then never replaced.
+- **Every chat is in a project** (user): no chat outside one.
+- **Deleting a chat or a project asks, then it is gone** (user): no trash. A project's chats go with it, and its
+  confirmation counts them; a prompt kept in a note stays with the note. Removing a provider deletes its stored
+  key and leaves its models inactive (as removing a model does), so its chats stay readable.
+- **Capabilities are set by hand per model**, since `/models` reports none: `vision`, `tools` (tool calls supported)
+  and `send reasoning back` (below).
+- **Reasoning is kept verbatim, per round, and sent back for models that want it** (user, a per-model flag, on for
+  GLM): Z.AI's docs (checked 2026-12-16) say GLM thinks between tool calls, and from GLM-5.4 keeps earlier
+  turns' reasoning (`clear_thinking: false`), which must come back unmodified and in order, or it degrades and
+  misses the cache. Without the flag, reasoning is only shown (other providers may refuse the field; Together and
+  DigitalOcean not checked).
+- **The app's MCP tools, from the start** (user): only what `/mcp` serves, the notes' file tools and image
+  generation, offered as OpenAI `tools` and called in process through the same core as `/mcp` (a framework export
+  over `runProcedure` and the tools' JSON Schemas), as the chat's user, so middleware and `notesVisibleTo` apply.
+  The job loops until the model answers without calling one, under a cap on rounds; `generate` simply waits in
+  the job (no 230 s limit here).
+- **Tools are set per project only** (user, over `model → project → chat` and a chat narrowing them): each tool is
+  off, on, or ask first, so an RP project has none and an image project has `generate` and reading on, writing on
+  ask first. The model's `tools` flag is a ceiling: without it, no tools whatever the project says. Asking pauses
+  the job with the message `awaiting_approval` until the user allows or refuses the call; nothing runs while it
+  waits, so it survives a restart, and an answer continues the turn from its saved `steps`.
+- **A turn's tool rounds are `steps` on its reply** (user, over a tree row per round): an ordered list of the
+  model's rounds, each its reasoning, text, tool calls and their results (renders by id, never image data), turned
+  back into `assistant` and `tool` messages in the same order when sent. The tree branches only between whole
+  replies, and regenerate redoes the whole turn; branching from inside a turn is what separate rows would have
+  allowed.
+- **Vision changes what image tools answer, not whether they are offered**: with it, `generate` and `get_render`
+  give images (as a user message's image parts, tool messages being text); without it, text with the renders' ids
+  (enough for `![[render:<id>]]` in a note). A chat moved to a model without vision gets earlier images as a text
+  placeholder.
+- **No context trimming** (user): the models in use have 1M-token windows. A chat past one gets the provider's
+  error. Every turn sends the whole chat again, so very long chats cost more per turn unless the provider caches.
+- **No import from OpenWebUI** (user): prompts move into notes by hand.
+- **Export: a chat's current branch as JSONL** (user, over the whole tree): one line per message, the system prompt
+  first, in the OpenAI shape as sent (tool rounds unfolded), with each reply's model, parameters and time.
