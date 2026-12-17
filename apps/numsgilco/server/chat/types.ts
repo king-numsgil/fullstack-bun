@@ -95,6 +95,20 @@ export interface Round {
     reasoning: string;
     content: string;
     calls: ToolCallStep[];
+    /** How its stream ended (absent on rounds from before this was kept, and while streaming). */
+    end?: RoundEnd;
+}
+
+/** How a round's stream ended: what tells a complete answer from a broken connection. */
+export interface RoundEnd {
+    /** The provider's `finish_reason` (`stop`, `length`, `tool_calls`...), if it sent one. */
+    reason: string | null;
+    /** Whether the stream's closing `[DONE]` came. */
+    done: boolean;
+    /** Events (data lines) received. */
+    chunks: number;
+    /** From the request to the stream's end. */
+    ms: number;
 }
 
 /** A message in the chat's outline: enough to draw the tree and know when to fetch. */

@@ -356,6 +356,33 @@ test("stopping keeps the text so far; a provider's error is the reply's", async 
     expect(body).toMatchObject({ status: "error", error: "The provider answered 429: Slow down" });
 });
 
+test("a round keeps how its stream ended; a stream cut partway is an error that keeps its text", async () => {
+    const { model, project } = await setUp();
+    const { chatId, replyId } = await start(project.id, model.id, "hello");
+    const whole = await settled(chatId, replyId);
+    expect(whole.status).toBe("done");
+    expect(whole.steps[0]?.end).toMatchObject({ reason: "stop", done: true });
+    expect(whole.steps[0]?.end?.chunks).toBeGreaterThan(2);
+
+    // The token limit: done, its reason kept for the page's note.
+    provider.scripts.push({ content: ["Once upon a"], finish: "length" });
+    const long = await ok<{ replyId: string }>(owner, "chat.chats.regenerate", { id: chatId, replyId });
+    const limited = await settled(chatId, long.replyId);
+    expect(limited.status).toBe("done");
+    expect(limited.steps[0]?.end).toMatchObject({ reason: "length", done: true });
+
+    // The connection closes after some text, with no finish reason nor [DONE].
+    provider.scripts.push({ reasoning: ["Thinking..."], content: ["Half of the ", "answer"], cut: true });
+    const cut = await ok<{ replyId: string }>(owner, "chat.chats.regenerate", { id: chatId, replyId });
+    const broken = await settled(chatId, cut.replyId);
+    expect(broken).toMatchObject({
+        status: "error",
+        error: "The connection ended before the reply finished",
+        content: "Half of the answer",
+    });
+    expect(broken.steps[0]?.end).toMatchObject({ reason: null, done: false, chunks: 3 });
+});
+
 test("tools: offered as the project sets them, run as the user, results sent back", async () => {
     const { model, project } = await setUp({ tools: true });
     await ok(owner, "chat.projects.update", { id: project.id, tools: { list_directory: "on" } });

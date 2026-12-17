@@ -378,6 +378,11 @@ export function Reply(props: {
                     {props.body.error ?? "The reply failed"}
                 </p>
             </Show>
+            <Show when={rounds().some((round) => round.end?.reason === "length")}>
+                <p class={styles.error} data-cut="length">
+                    Cut short: max tokens reached.
+                </p>
+            </Show>
             <div class={styles.meta}>
                 <Siblings ids={props.siblings} current={props.body.id} onSelect={props.onSelect} />
                 <Show when={props.body.status === "stopped"}>

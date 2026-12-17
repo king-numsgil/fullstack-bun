@@ -179,6 +179,17 @@ test("an old chat on an inactive model opens quietly; the picker comes at the se
     expect(await view.evaluate(`${count("#messages [data-message]")}`)).toBeGreaterThan(4);
 });
 
+test("a reply that reached its token limit says so; one whose connection broke shows why", async () => {
+    provider.scripts.push({ content: ["Once upon a"], finish: "length" });
+    await say("Tell a long story");
+    await waitFor(`${lastReply}?.dataset.status === 'done' && !!${lastReply}.querySelector('[data-cut=length]')`);
+    provider.scripts.push({ content: ["Half of it"], cut: true });
+    await say("Again");
+    await waitFor(
+        `${lastReply}?.dataset.status === 'error' && ${lastReply}.textContent.includes('The connection ended before the reply finished') && ${lastReply}.textContent.includes('Half of it')`,
+    );
+});
+
 test("on a phone, the title has its own line and a long code line scrolls in its block", async () => {
     provider.scripts.push({
         content: ["# Big\n\n### Small\n\nHere:\n\n```python\n" + `print("${"x".repeat(300)}")` + "\n```\n"],

@@ -61,7 +61,11 @@ export type StreamEvent =
     /** A piece of a tool call: `index` says which; `id` and `name` come once, `arguments` in parts. */
     | { type: "tool_call"; index: number; id?: string; name?: string; arguments?: string }
     | { type: "usage"; usage: Usage }
-    | { type: "finish"; reason: string };
+    | { type: "finish"; reason: string }
+    /** The stream's closing `[DONE]`. */
+    | { type: "done" }
+    /** One data line received (each other event comes from one): for counting, and the last kept. */
+    | { type: "chunk"; data: string };
 
 /** Whether a host may be fetched: by default, only one resolving to public addresses. */
 export type HostCheck = (url: URL) => Promise<void>;
@@ -178,7 +182,8 @@ export function createProviderClient(options: ProviderClientOptions = {}) {
 
         /**
          * Streams a completion: `body` is sent as is, with `stream: true` and usage asked for.
-         * Aborting `signal` ends the stream (the loop then throws the abort).
+         * Aborting `signal` ends the stream (the loop then throws the abort). A stream that closes
+         * without `[DONE]` simply ends: the caller tells it apart by the `done` event's absence.
          */
         async *stream(
             endpoint: Endpoint,
@@ -199,7 +204,9 @@ export function createProviderClient(options: ProviderClientOptions = {}) {
                 throw new ProviderError("The provider sent no answer");
             }
             for await (const data of serverSentData(response.body, signal)) {
+                yield { type: "chunk", data };
                 if (data === "[DONE]") {
+                    yield { type: "done" };
                     return;
                 }
                 let chunk: unknown;

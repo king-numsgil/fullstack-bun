@@ -21,7 +21,7 @@ import {
 import type { Secrets } from "./secrets.ts";
 import { chatStore, type StoredMessage } from "./store.ts";
 import { chatTag, userChatsTag } from "./tags.ts";
-import type { ChatDelta, ChatModel, ChatProject, Round, StepRender, ToolCallStep } from "./types.ts";
+import type { ChatDelta, ChatModel, ChatProject, Round, RoundEnd, StepRender, ToolCallStep } from "./types.ts";
 
 /** The app's tools, as the chat offers and runs them. */
 export interface ChatTools {
@@ -211,9 +211,21 @@ export function createChatRuntime(options: ChatRuntimeOptions) {
         let usage: Usage | null = null;
         let lastPush = 0;
         let lastSave = Date.now();
+        const started = Date.now();
+        const end: RoundEnd = { reason: null, done: false, chunks: 0, ms: 0 };
+        let lastData = "";
         try {
             for await (const event of client.stream(endpoint, body, signal)) {
-                if (event.type === "reasoning" || event.type === "content") {
+                if (event.type === "chunk") {
+                    end.chunks += 1;
+                    lastData = event.data;
+                    continue;
+                }
+                if (event.type === "done") {
+                    end.done = true;
+                } else if (event.type === "finish") {
+                    end.reason = event.reason;
+                } else if (event.type === "reasoning" || event.type === "content") {
                     round[event.type] += event.text;
                 } else if (event.type === "tool_call") {
                     const part = parts.get(event.index) ?? { id: "", name: "", arguments: "" };
@@ -236,6 +248,17 @@ export function createChatRuntime(options: ChatRuntimeOptions) {
             }
         } finally {
             flush();
+            end.ms = Date.now() - started;
+            round.end = end;
+        }
+        // Neither a finish reason nor [DONE]: the connection closed partway. Kept, and said.
+        if (!end.done && end.reason === null) {
+            console.warn(
+                `Chat reply ${replyId}: the stream from ${endpoint.baseUrl} ended early after ${end.chunks} events ` +
+                    `in ${end.ms} ms (${round.reasoning.length} reasoning and ${round.content.length} text chars); ` +
+                    `last data: ${JSON.stringify(lastData.slice(0, 300))}`,
+            );
+            throw new ProviderError("The connection ended before the reply finished");
         }
         round.calls = [...parts.entries()]
             .sort(([a], [b]) => a - b)

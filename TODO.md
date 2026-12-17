@@ -198,6 +198,10 @@ Later or open:
   in dev on 2026-12-16 with GLM-5.3 (reasoning not sent back) and GLM-5.4 (sent back).
 - **A provider that stalls mid-stream** is waited on until Stop: there is a timeout for the answer to start
   (2 minutes), none between chunks.
+- **Z.AI streams that end early** (seen on the droplet 2026-12-16: replies cut after 17 to 77 s, no usage, same
+  text after a reload; OpenWebUI on the same droplet is not cut). Each round now keeps how its stream ended
+  (`Round.end`), a stream closed without a finish reason or `[DONE]` is an error ("The connection ended before the
+  reply finished"), and the server logs it with the last data received. Cause unknown: read that log line next.
 - **`generate` in a chat waits 200 s** (its wait outside an MCP task), then answers with the call's id for `get_job`:
   fine for most renders; a chat could wait longer.
 - **Removing a chat or a project while a reply streams** lets the job run on to its end, saving nowhere.

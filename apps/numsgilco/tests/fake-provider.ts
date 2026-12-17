@@ -11,6 +11,10 @@ export interface Script {
     error?: { status: number; message: string };
     /** Between two chunks (a slow stream, to stop it). */
     delayMs?: number;
+    /** The finish reason sent at the end (default: "stop", or "tool_calls" with calls). */
+    finish?: string;
+    /** Close the connection after the text, with no finish reason, usage or [DONE]. */
+    cut?: boolean;
 }
 
 export interface FakeProvider {
@@ -77,9 +81,11 @@ export function startFakeProvider(key = "sk-test-key-1234"): FakeProvider {
                 );
                 events.push(sse(chunk({ tool_calls: [{ index, function: { arguments: call.arguments } }] })));
             }
-            events.push(sse(chunk({}, script.calls?.length ? "tool_calls" : "stop")));
-            events.push(sse({ id: "usage", choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
-            events.push(sse("[DONE]"));
+            if (!script.cut) {
+                events.push(sse(chunk({}, script.finish ?? (script.calls?.length ? "tool_calls" : "stop"))));
+                events.push(sse({ id: "usage", choices: [], usage: { prompt_tokens: 10, completion_tokens: 5 } }));
+                events.push(sse("[DONE]"));
+            }
             const delay = script.delayMs ?? 0;
             const stream = new ReadableStream<Uint8Array>({
                 async start(controller) {
