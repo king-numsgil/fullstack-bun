@@ -322,6 +322,25 @@ function RoundView(props: {
     );
 }
 
+/** Finish reasons of a round that answered in full (the rest are cuts, said under the reply). */
+const NORMAL_ENDS = new Set(["stop", "tool_calls"]);
+
+/** What a cut says: Z.AI's own reasons named (its API reference), others shown as sent. */
+function cutNote(reason: string): string {
+    switch (reason) {
+        case "length":
+            return "Cut short: max tokens reached.";
+        case "sensitive":
+            return "Stopped by the provider's content filter.";
+        case "network_error":
+            return "Stopped by an error on the provider's side.";
+        case "model_context_window_exceeded":
+            return "Stopped: the chat no longer fits the model's context window.";
+        default:
+            return `Stopped by the provider (${reason}).`;
+    }
+}
+
 /** A reply: its rounds, its state, and Regenerate, Edit, Copy. */
 export function Reply(props: {
     body: MessageBody;
@@ -337,6 +356,11 @@ export function Reply(props: {
     const streaming = () => props.body.status === "streaming";
     const rounds = () =>
         props.body.steps.length > 0 ? props.body.steps : [{ reasoning: "", content: props.body.content, calls: [] }];
+    /** A round the provider ended for another reason than having answered. */
+    const cutReason = () =>
+        rounds()
+            .map((round) => round.end?.reason)
+            .find((reason) => reason !== undefined && reason !== null && !NORMAL_ENDS.has(reason));
     return (
         <article
             class={styles.reply}
@@ -378,10 +402,12 @@ export function Reply(props: {
                     {props.body.error ?? "The reply failed"}
                 </p>
             </Show>
-            <Show when={rounds().some((round) => round.end?.reason === "length")}>
-                <p class={styles.error} data-cut="length">
-                    Cut short: max tokens reached.
-                </p>
+            <Show when={cutReason()}>
+                {(reason) => (
+                    <p class={styles.error} data-cut={reason()}>
+                        {cutNote(reason())}
+                    </p>
+                )}
             </Show>
             <div class={styles.meta}>
                 <Siblings ids={props.siblings} current={props.body.id} onSelect={props.onSelect} />

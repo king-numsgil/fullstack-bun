@@ -183,6 +183,11 @@ test("a reply that reached its token limit says so; one whose connection broke s
     provider.scripts.push({ content: ["Once upon a"], finish: "length" });
     await say("Tell a long story");
     await waitFor(`${lastReply}?.dataset.status === 'done' && !!${lastReply}.querySelector('[data-cut=length]')`);
+    provider.scripts.push({ content: ["Well, I"], finish: "sensitive" });
+    await say("Something spicy");
+    await waitFor(
+        `${lastReply}?.querySelector('[data-cut=sensitive]')?.textContent === "Stopped by the provider's content filter."`,
+    );
     provider.scripts.push({ content: ["Half of it"], cut: true });
     await say("Again");
     await waitFor(

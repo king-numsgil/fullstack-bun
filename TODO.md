@@ -201,7 +201,9 @@ Later or open:
 - **Z.AI streams that end early** (seen on the droplet 2026-12-16: replies cut after 17 to 77 s, no usage, same
   text after a reload; OpenWebUI on the same droplet is not cut). Each round now keeps how its stream ended
   (`Round.end`), a stream closed without a finish reason or `[DONE]` is an error ("The connection ended before the
-  reply finished"), and the server logs it with the last data received. Cause unknown: read that log line next.
+  reply finished"), and the server logs it with the last data received. Found: Z.AI's content filter
+  (`finish_reason: "sensitive"`, with `[DONE]` and no usage), now said under the reply. Why OpenWebUI on the same
+  account is not cut is unknown.
 - **`generate` in a chat waits 200 s** (its wait outside an MCP task), then answers with the call's id for `get_job`:
   fine for most renders; a chat could wait longer.
 - **Removing a chat or a project while a reply streams** lets the job run on to its end, saving nowhere.
