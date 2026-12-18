@@ -3,7 +3,7 @@
 // done, its last round is the server's HTML.
 import { Brain, Check, ChevronLeft, ChevronRight, Copy, Pencil, RefreshCw, Wrench, X } from "@lucide/solid";
 import { createSignal, For, Show, untrack } from "solid-js";
-import { noAutofill } from "@numsgil/design";
+import { Lightbox, noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { button, tag } from "@/styled-system/recipes";
 import type { ChatModel, MessageBody, Round, ToolCallStep } from "@/server/chat/types.ts";
@@ -67,6 +67,7 @@ const styles = {
         overflowY: "auto",
     }),
     renders: css({ display: "flex", gap: "2", flexWrap: "wrap" }),
+    open: css({ cursor: "zoom-in" }),
     thumb: css({ display: "block", width: "[8rem]", height: "[8rem]", objectFit: "cover" }),
     error: css({ color: "danger", fontSize: "sm", margin: "0" }),
     edit: css({ display: "grid", gap: "2" }),
@@ -218,6 +219,14 @@ function ToolCall(props: { call: ToolCallStep; onAnswer: (allow: boolean) => voi
             return props.call.arguments;
         }
     };
+    const renders = () => props.call.result?.renders ?? [];
+    const [shown, setShown] = createSignal<number | null>(null);
+    /** A render opens in the lightbox, among the call's others; a modified click is the browser's (a new tab). */
+    function openRender(event: MouseEvent, index: number) {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        setShown(index);
+    }
     return (
         <div class={styles.call} data-call={props.call.id} data-approval={props.call.approval}>
             <div class={styles.callHead}>
@@ -261,8 +270,14 @@ function ToolCall(props: { call: ToolCallStep; onAnswer: (allow: boolean) => voi
                         <Show when={result().renders.length > 0}>
                             <div class={styles.renders}>
                                 <For each={result().renders} keyed={(render) => render.id}>
-                                    {(render) => (
-                                        <a href={render().url} target="_blank" rel="noopener">
+                                    {(render, index) => (
+                                        <a
+                                            href={render().url}
+                                            target="_blank"
+                                            rel="noopener"
+                                            class={styles.open}
+                                            onClick={(event) => openRender(event, index())}
+                                        >
                                             <img
                                                 class={styles.thumb}
                                                 src={render().thumbUrl}
@@ -273,6 +288,16 @@ function ToolCall(props: { call: ToolCallStep; onAnswer: (allow: boolean) => voi
                                     )}
                                 </For>
                             </div>
+                            <Lightbox
+                                label="Render"
+                                images={renders().map((render) => ({
+                                    src: render.url,
+                                    alt: `Render ${render.id}`,
+                                    full: render.url,
+                                }))}
+                                index={shown()}
+                                onIndex={setShown}
+                            />
                         </Show>
                         <details>
                             <summary class={styles.summary}>Result</summary>
