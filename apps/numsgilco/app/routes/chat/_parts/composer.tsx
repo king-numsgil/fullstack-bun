@@ -2,7 +2,7 @@
 // touch screen, where the button sends; Ctrl or Cmd+Enter always sends. While a reply streams,
 // the button stops it.
 import { Send, Square } from "@lucide/solid";
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import { noAutofill } from "@numsgil/design";
 import { css } from "@/styled-system/css";
 import { button } from "@/styled-system/recipes";
@@ -27,6 +27,41 @@ const styles = {
 /** A screen without a fine pointer: Enter there is a new line, the button sends. */
 const touchScreen = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 
+/** Where typing already goes somewhere: a field, or a dialog or menu that is open. */
+function typingElsewhere(): boolean {
+    const active = document.activeElement;
+    if (
+        active instanceof HTMLInputElement ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLSelectElement ||
+        (active instanceof HTMLElement && active.isContentEditable)
+    ) {
+        return true;
+    }
+    // A menu is an auto popover; the Toaster is a manual one, always open.
+    return document.querySelector("dialog:modal, :popover-open:not([popover=manual])") !== null;
+}
+
+/**
+ * A character typed anywhere on the page goes into the box. Focusing it in keydown is in time:
+ * the browser inserts the character after keydown, into what has focus then. Space is left
+ * alone (it presses a focused button; a message never starts with one).
+ */
+function focusOnTyping(target: () => HTMLTextAreaElement | undefined) {
+    function onKeyDown(event: KeyboardEvent) {
+        if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+        if (event.key.length !== 1 || event.key === " ") return;
+        const box = target();
+        if (!box || box.disabled || typingElsewhere()) return;
+        // After the draft, not where the cursor was last.
+        box.focus();
+        const end = box.value.length;
+        box.setSelectionRange(end, end);
+    }
+    document.addEventListener("keydown", onKeyDown);
+    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+}
+
 export function Composer(props: {
     id: string;
     /** A reply is streaming or waiting: the button stops it, and nothing can be sent. */
@@ -40,6 +75,7 @@ export function Composer(props: {
     const [text, setText] = createSignal("");
     const [sending, setSending] = createSignal(false);
     let box: HTMLTextAreaElement | undefined;
+    focusOnTyping(() => box);
 
     const fit = () => {
         if (!box) return;

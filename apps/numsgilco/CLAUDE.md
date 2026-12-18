@@ -419,6 +419,9 @@ which hides some bugs (Gotchas). The build knows only the real Discord, so it lo
 - **Tests type into the editor** with `view.click` on `.cm-content` and `view.type` (`writeText` in
   `tests/browser.test.ts`): CodeMirror ignores a `value` set from a script. Its text is in `#note-body-value`.
   Choose a completion with a click: Enter right after the list opens is ignored (`interactionDelay`).
+- **`view.type` fires no keydown**: it inserts text like a paste, into the last focused field even after a blur.
+  To test what keydown does, send real keystrokes through `view.cdp("Input.dispatchKeyEvent", ...)`
+  (`keystrokes` in `tests/chat-browser.test.ts`).
 - **A `<select>` whose options come from a live query** loses its choice when the query refetches: `<For>` keys
   by object, a refetch brings new ones, the options are rebuilt, and the browser falls back to the first while
   the `value` binding, unchanged, sets nothing. Give each option `selected={option === current}` (the chat's

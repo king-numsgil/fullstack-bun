@@ -1,5 +1,6 @@
 // The chat's pages in a browser, against a fake provider: a new chat streams its reply in, Enter
-// sends, regenerate adds a version with ‹ n/m ›, stop keeps the text, a tool waits for Allow, an
+// sends, regenerate adds a version with ‹ n/m ›, stop keeps the text, typing anywhere goes into the
+// box, a tool waits for Allow, an
 // inactive model is asked for only at the send, and the sidebar groups chats by project.
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { createTestDatabase, type TestDatabase } from "@numsgil/framework/testing";
@@ -139,6 +140,43 @@ test("Stop ends a reply and keeps its text", async () => {
     await waitFor(`${lastReply}?.dataset.status === 'stopped'`);
     expect(await view.evaluate(`${lastReply}.textContent.includes('six')`)).toBe(false);
     await waitFor(`!!${q("#composer-send")}`);
+});
+
+/**
+ * Real keystrokes, through CDP: keydown, then the character goes to what has focus then.
+ * (`view.type` inserts text with no keydown, like a paste, into the last focused field.)
+ */
+async function keystrokes(text: string) {
+    for (const key of text) {
+        await view.cdp("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
+        await view.cdp("Input.dispatchKeyEvent", { type: "keyUp", key });
+    }
+}
+
+test("typing anywhere on a chat goes into the box, first character included; a space does not", async () => {
+    const box = q("#composer-text");
+    const focused = `document.activeElement === ${box}`;
+    await view.evaluate(`(document.activeElement?.blur(), ${box}.value = "", true)`);
+    await keystrokes(" ");
+    expect(await view.evaluate(`${focused} || ${box}.value !== ""`)).toBe(false);
+    await keystrokes("Hi there");
+    await waitFor(`${focused} && ${box}.value === "Hi there"`);
+    // Typed again after leaving it: after the draft, wherever its cursor was.
+    await view.evaluate(`(${box}.setSelectionRange(0, 0), ${box}.blur(), true)`);
+    await keystrokes("!");
+    await waitFor(`${focused} && ${box}.value === "Hi there!"`);
+
+    // An open dialog keeps its keys.
+    await view.evaluate(`(${box}.blur(), true)`);
+    await view.evaluate(
+        `(() => { const d = document.createElement("dialog"); d.id = "probe-dialog"; document.body.append(d); d.showModal(); return true; })()`,
+    );
+    await keystrokes("x");
+    await Bun.sleep(100);
+    expect(await view.evaluate(`${focused} || ${box}.value !== "Hi there!"`)).toBe(false);
+    await view.evaluate(
+        `(${q("#probe-dialog")}.remove(), ${box}.value = "", ${box}.dispatchEvent(new Event("input", { bubbles: true })), true)`,
+    );
 });
 
 test("a tool set to ask waits for Allow, then the turn goes on", async () => {
