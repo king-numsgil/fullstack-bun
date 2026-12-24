@@ -1,6 +1,8 @@
 // Markdown constructs: the generic block syntax (app/markdown/blocks.ts) and what each
 // construct renders (server/blocks/).
 import { expect, test } from "bun:test";
+import { palette } from "@numsgil/design/palette";
+import { FS_INSTRUCTIONS } from "../server/fs/tool.ts";
 import { findBlocks } from "../app/markdown/blocks.ts";
 import { CONTAINERS, FENCES } from "../app/markdown/constructs.ts";
 import { CONTAINER_NAMES, FENCE_NAMES } from "../server/blocks/index.ts";
@@ -138,6 +140,17 @@ test("a drawing is an image, so nothing in it reaches the page", () => {
     expect(source).toEndWith("<script>alert(2)</script></svg>");
     // Inside other blocks too.
     expect(render(":::aside\n```svg\n<svg/>\n```\n:::")).toContain('<aside class="md-aside"><img class="md-svg"');
+});
+
+test("a drawing is given the theme's colors, and the model is told each one", () => {
+    const { source } = drawing('<svg viewBox="0 0 1 1"><rect fill="var(--accent)"/></svg>');
+    expect(source).toContain('viewBox="0 0 1 1"><style>:where(:root){');
+    expect(source).toContain(`--accent:${palette.accent.dark};`);
+    expect(source).toContain("color:var(--fg)}@media (prefers-color-scheme:light)");
+    expect(source).toContain(`--accent:${palette.accent.light};`);
+    // A color of its own on the <svg> is kept.
+    expect(drawing('<svg color="red"></svg>').source).not.toContain("color:var(--fg)");
+    for (const name of Object.keys(palette)) expect(FS_INSTRUCTIONS).toContain(`--${name} (`);
 });
 
 test("a drawing's size: the fence's width, then its own, then its viewBox's", () => {

@@ -23,7 +23,8 @@ It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
 
 - **No app or framework code.** Components import Solid, this package's own `@numsgil/design/css` / `/recipes`, and
   each other.
-- **Public surface**: `index.ts` (components, theme switching) and `fonts.ts`. Everything is browser code.
+- **Public surface**: `index.ts` (components, theme switching) and `fonts.ts`, browser code, and `palette.ts` (the
+  colors' values, plain data, for a server too: numsgil.co puts them in its ` ```svg ` drawings).
 - **A component** goes in `components/`, is exported from `index.ts`, and gets a section on `/styleguide`. Style it
   with the recipes and `css()`; a new look is a new recipe in `recipes/`, registered in `preset.ts`.
 - **Peer dependencies**: `solid-js`, `@solidjs/web` (the app's copy). Panda is a dev dependency: apps bring their own.
@@ -32,6 +33,7 @@ It is a Panda **design system** (Panda 2's `panda lib`), not a plain preset:
 
 ```
 preset.ts            Assembles the preset: tokens, semantic colors, conditions, global styles, recipes
+palette.ts           The colors' values, dark and light; colors.ts makes the semantic tokens of them
 tokens.ts, colors.ts, type.ts, conditions.ts (light/dark), keyframes.ts, global.ts (plain elements)
 recipes/             One recipe per file
 components/          Logo (the goblin), ThemeToggle, AppShell + SidebarSection (an app's frame; revealSidebar()

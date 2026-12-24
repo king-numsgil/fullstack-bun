@@ -339,9 +339,11 @@ rules joined it after (their own sections, below). Its notes hold two worlds, a 
 - **Drawings are ` ```svg ` blocks, shown as images** (2026-12-23): the source is in the note, so Claude writes one
   with the file tools it has and a drawing is versioned with its note; no upload, no new tool. It is shown as an
   `<img>` with a `data:` address, where browsers run no script and load nothing external, rather than put in the
-  page's HTML, which would need a sanitizer of our own. The cost: no links inside, and the page's styles do not reach
-  it (`currentColor` is black). `prefers-color-scheme` inside the SVG does follow the page's theme (measured in
-  Chromium), so there is no panel behind it. Size: a width on the fence (` ```svg 400 `), else the SVG's `width`
+  page's HTML, which would need a sanitizer of our own. The cost: no links inside, and the page's styles and fonts do
+  not reach it. So each drawing is given a copy of the theme's colors (user): `var(--accent)` and the rest of the
+  design system's `palette.ts`, with `currentColor` as the text's, about 1 KB each. `prefers-color-scheme` inside
+  the SVG follows the page's theme (measured in Chromium), so they do too, and there is no panel behind it. The MCP
+  instructions list the colors, from the same source. Size: a width on the fence (` ```svg 400 `), else the SVG's `width`
   and `height`, else its `viewBox`, never wider than the note, always in proportion. SVG uploads are still refused
   as images.
 - **Private files go through the app** (2026-12-02): files that must follow a reader's access, first of all the

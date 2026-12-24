@@ -5,6 +5,7 @@
     "exports": {
         ".": "./index.ts",
         "./fonts": "./fonts.ts",
+        "./palette": "./palette.ts",
         "./assets/*": "./assets/*",
         "./panda/*": "./dist/panda/*",
         "./css": {

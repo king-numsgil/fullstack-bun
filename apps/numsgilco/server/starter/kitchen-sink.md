@@ -281,24 +281,17 @@ yLabel: Modifier
 ## Drawings
 
 An `svg` block shows the drawing its source describes. A number after `svg` is its width in pixels; without one, the
-drawing's own size decides. It is never wider than the note. The page's colors do not reach inside it (`currentColor`
-is black), but its own style can follow the theme, as this one's lines and names do:
+drawing's own size decides. It is never wider than the note. The theme's colors work inside it, and follow light and
+dark: `currentColor` is the text's, and `var(--name)` gives `fg`, `muted`, `line`, `bg`, `surface`, `raised`, `accent`,
+`gold`, `danger`, `rose` or `sky`.
 
 ```svg 320
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 120">
     <title>The road from the camp to the vault</title>
-    <style>
-        .road { stroke: #d5d8de; }
-        .name { fill: #d5d8de; }
-        @media (prefers-color-scheme: light) {
-            .road { stroke: #3a3f48; }
-            .name { fill: #3a3f48; }
-        }
-    </style>
-    <path class="road" d="M40 80 C 110 10, 200 130, 280 50" fill="none" stroke-width="3" stroke-dasharray="8 6"/>
-    <circle cx="40" cy="80" r="9" fill="#3f9c6b"/>
-    <rect x="271" y="41" width="18" height="18" fill="#c8772e"/>
-    <g class="name" font-family="sans-serif" font-size="13" text-anchor="middle">
+    <path d="M40 80 C 110 10, 200 130, 280 50" fill="none" stroke="var(--muted)" stroke-width="3" stroke-dasharray="8 6"/>
+    <circle cx="40" cy="80" r="9" fill="var(--accent)"/>
+    <rect x="271" y="41" width="18" height="18" fill="var(--gold)"/>
+    <g fill="currentColor" font-family="sans-serif" font-size="13" text-anchor="middle">
         <text x="40" y="108">Camp</text>
         <text x="280" y="82">Vault</text>
     </g>

@@ -4,8 +4,10 @@
 //
 // Shown as an <img> with the source in its address, never as part of the page: a browser runs
 // no script in an SVG image and loads nothing it names, so the source needs no sanitizing. The
-// drawing sees none of the page's styles either (`currentColor` is black).
+// drawing sees none of the page's styles either, so it is given the theme's colors
+// (svg-colors.ts).
 import { mistakeHtml } from "@/app/markdown/compute/html.ts";
+import { colorStyle } from "./svg-colors.ts";
 import { escapeHtml, type BlockRenderer } from "./types.ts";
 
 /** What may come before the <svg> element, left out of the image: the XML declaration, comments, a doctype. */
@@ -101,7 +103,9 @@ export const svg: BlockRenderer = {
             added += ' xmlns:xlink="http://www.w3.org/1999/xlink"';
         }
         if (attribute(tag, "viewBox") === null && width && height) added += ` viewBox="0 0 ${width} ${height}"`;
-        const source = `<svg${added}${tag.slice("<svg".length)}${rest}`;
+        // An empty element (`<svg/>`) has no inside to put the colors in.
+        const colors = tag.endsWith("/>") ? "" : colorStyle({ text: attribute(tag, "color") === null });
+        const source = `<svg${added}${tag.slice("<svg".length)}${colors}${rest}`;
 
         const size = shownSize(asked, width, height, box);
         const shownWidth = size?.width ?? asked;
