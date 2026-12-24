@@ -110,7 +110,8 @@ export const noteBlocks = css({
         margin: "0",
         marginBlockEnd: "3",
     },
-    "& .md-infobox img": { display: "block", width: "full" },
+    // Pictures fill the box; a drawing (```svg) keeps the size it asks for.
+    "& .md-infobox img:not(.md-svg)": { display: "block", width: "full" },
 
     // :::aside Title: a quieter margin note.
     "& .md-aside": {
@@ -194,6 +195,9 @@ export const noteBlocks = css({
     "& .md-meters": { display: "grid", gap: "3", marginBlock: "4" },
     "& .md-meter-error": { fontSize: "sm", color: "danger" },
     "& figure": { marginBlock: "4" },
+
+    // ```svg: a drawing at its own size, never wider than the note (note-body.tsx, `img`).
+    "& .md-svg": { display: "block", marginBlock: "4" },
 
     // `= value` in the text: a value reads as text; one that has none, or a mistake, is marked.
     "& .md-value-empty": { color: "muted" },

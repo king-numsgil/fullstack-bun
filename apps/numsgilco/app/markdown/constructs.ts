@@ -23,4 +23,5 @@ export const FENCES: readonly ConstructName[] = [
     { name: "meter", detail: "a value between a min and a max, as a gauge" },
     { name: "plot", detail: "an expression in x, drawn as a line" },
     { name: "controls", detail: "sliders, knobs and switches that set the note's properties" },
+    { name: "svg", detail: "a drawing, from its SVG source; a number after it is its width" },
 ];

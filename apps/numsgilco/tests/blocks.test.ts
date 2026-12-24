@@ -119,6 +119,52 @@ test("what the author writes in a block's first line stays text", () => {
     expect(html).not.toContain("<script");
 });
 
+/** A ```svg block's <img>, and the source it carries. */
+function drawing(source: string, args = "") {
+    const html = render(`\`\`\`svg ${args}\n${source}\n\`\`\``);
+    const encoded = html.match(/src="data:image\/svg\+xml;base64,([^"]*)"/)?.[1] ?? "";
+    const size = ["width", "height"].map((name) => html.match(new RegExp(` ${name}="(\\d+)"`))?.[1] ?? null);
+    return { html, size, source: Buffer.from(encoded, "base64").toString() };
+}
+
+test("a drawing is an image, so nothing in it reaches the page", () => {
+    const { html, source } = drawing(
+        '<svg viewBox="0 0 10 10" onload="alert(1)"><title>A "map" &amp; key</title><script>alert(2)</script></svg>',
+    );
+    expect(html).toBe(html.match(/^<img class="md-svg" src="[^"]*" alt="[^"]*" width="10" height="10">\n$/)?.[0] ?? "");
+    expect(html).toContain('alt="A &quot;map&quot; &amp; key"');
+    // The source as written, with the namespace a file needs.
+    expect(source).toStartWith('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"');
+    expect(source).toEndWith("<script>alert(2)</script></svg>");
+    // Inside other blocks too.
+    expect(render(":::aside\n```svg\n<svg/>\n```\n:::")).toContain('<aside class="md-aside"><img class="md-svg"');
+});
+
+test("a drawing's size: the fence's width, then its own, then its viewBox's", () => {
+    const both = '<svg width="400" height="200" viewBox="0 0 800 400"/>';
+    expect(drawing(both, "100").size).toEqual(["100", "50"]);
+    expect(drawing(both, "100px").size).toEqual(["100", "50"]);
+    expect(drawing(both).size).toEqual(["400", "200"]);
+    expect(drawing('<svg viewBox="0 0 800 600"/>').size).toEqual(["800", "600"]);
+    expect(drawing('<svg width="100%" viewBox="0,0,800,600"/>').size).toEqual(["800", "600"]);
+    expect(drawing('<svg height="300" viewBox="0 0 800 600"/>').size).toEqual(["400", "300"]);
+    expect(drawing("<svg width='1in' height='0.5in'/>").size).toEqual(["96", "48"]);
+    // Without a viewBox it would be cropped, not scaled: it gets one.
+    expect(drawing('<svg width="40" height="20"/>', "80").source).toContain('viewBox="0 0 40 20"');
+    // No proportions at all: the browser's default.
+    expect(drawing("<svg/>").size).toEqual([null, null]);
+});
+
+test("a drawing's prolog is left out; a block without an <svg> says so", () => {
+    const file = '<?xml version="1.0"?>\n<!-- <svg> -->\n<!DOCTYPE svg>\n<svg xmlns="http://www.w3.org/2000/svg"/>';
+    expect(drawing(file).source).toBe('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    for (const wrong of ["", "just text", "<!-- never closed <svg/>", "<b>x</b><svg/>"]) {
+        const { html } = drawing(wrong);
+        expect(html).toContain("This drawing cannot be shown");
+        expect(html).not.toContain("<img");
+    }
+});
+
 test("the editor suggests exactly the constructs the server renders", () => {
     // `column` and `tab` are parts of `columns` and `tabs`, rendered by them.
     const parts = ["column", "tab"];
